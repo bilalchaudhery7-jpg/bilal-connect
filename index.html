@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+ <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Bilal Connect</title>
@@ -134,6 +135,18 @@ async function adminLoadLogs(){let {data,error}=await db.from("connect_admin_log
 function closeModal(){$("modal").classList.add("hidden")}
 async function init(){let {data:{session}}=await db.auth.getSession();if(session){me=session.user;await ensureProfile();showApp()}db.auth.onAuthStateChange(async(_event,session)=>{if(session&&!me){me=session.user;await ensureProfile();showApp()}else if(!session&&me){me=null;$("appView").classList.add("hidden");$("authView").classList.remove("hidden")}})}
 init();
+</script>
+ <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+const SUPABASE_URL = "https://prsephsbnjfyruyotvxx.supabase.co";
+
+const SUPABASE_ANON_KEY = "APNI_PUBLISHABLE_KEY_YAHAN_PASTE_KAREIN";
+
+const supabase = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+);
 </script>
 </body>
 </html>
