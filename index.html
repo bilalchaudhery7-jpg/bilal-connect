@@ -1,93 +1,211 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#075e54">
 <title>Bilal Connect</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <style>
-:root{--bg:#f3f6f8;--panel:#fff;--ink:#17212b;--muted:#718096;--line:#e5ebef;--green:#087f5b;--soft:#e6f5ef;--danger:#b93838;--shadow:0 8px 28px #173b2a12}
+:root{
+  color-scheme:light;
+  --bg:#f0f2f5;
+  --panel:#ffffff;
+  --panel2:#f7f9fa;
+  --ink:#17212b;
+  --muted:#718096;
+  --line:#e4e9ed;
+  --green:#087f5b;
+  --green2:#075e54;
+  --soft:#e4f5ed;
+  --bubble:#ffffff;
+  --mine:#d9fdd3;
+  --danger:#c0392b;
+  --shadow:0 5px 22px rgba(20,40,35,.07);
+}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#111b21;
+  --panel:#202c33;
+  --panel2:#182229;
+  --ink:#e9edef;
+  --muted:#aebac1;
+  --line:#34434b;
+  --green:#00a884;
+  --green2:#075e54;
+  --soft:#173c34;
+  --bubble:#202c33;
+  --mine:#005c4b;
+  --danger:#ef6464;
+  --shadow:0 5px 22px rgba(0,0,0,.18);
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  min-height:100vh;
+}
 button,input,textarea,select{font:inherit}
-button{cursor:pointer;border:0;border-radius:10px;padding:10px 14px;background:var(--green);color:white;font-weight:650}
-button.secondary{background:#edf2f4;color:var(--ink)}
-button.danger{background:var(--danger)}
-button:disabled{opacity:.5}
-input,textarea,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px;background:white;color:var(--ink);outline:none}
+button{cursor:pointer;border:0;border-radius:9px;padding:10px 14px;background:var(--green);color:white;font-weight:650;transition:.18s}
+button:hover{filter:brightness(1.08)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.secondary{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+button.danger{background:var(--danger);color:white}
+input,textarea,select{
+  width:100%;border:1px solid var(--line);border-radius:9px;
+  padding:11px 12px;background:var(--panel2);color:var(--ink);outline:none;
+}
+input:focus,textarea:focus,select:focus{border-color:var(--green);box-shadow:0 0 0 2px color-mix(in srgb,var(--green) 15%,transparent)}
 textarea{resize:vertical;min-height:75px}
+a{color:var(--green)}
+.hidden{display:none!important}
 .muted{color:var(--muted)}
 .small{font-size:12px}
-.hidden{display:none!important}
-.topbar{height:64px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 22px;position:sticky;top:0;z-index:10}
-.brand{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800;color:var(--green)}
-.logo{width:36px;height:36px;border-radius:12px;background:var(--green);color:white;display:grid;place-items:center}
-.layout{max-width:1450px;margin:auto;padding:18px;display:grid;grid-template-columns:220px minmax(0,1fr) 260px;gap:18px}
-.panel,.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
-.sidebar{padding:12px;height:max-content;position:sticky;top:82px}
-.navbtn{width:100%;text-align:left;background:transparent;color:var(--ink);margin:2px 0}
+h1,h2,h3{line-height:1.25}
+h2{font-size:21px}
+.topbar{
+  height:64px;background:var(--panel);border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 22px;position:sticky;top:0;z-index:15;
+}
+.brand{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:850;color:var(--green)}
+.logo{
+  width:38px;height:38px;border-radius:12px;background:var(--green);
+  color:white;display:grid;place-items:center;font-size:20px;font-weight:900;
+}
+.row{display:flex;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.layout{
+  max-width:1500px;margin:auto;padding:16px;
+  display:grid;grid-template-columns:220px minmax(0,1fr) 250px;gap:16px;
+}
+.panel,.card{
+  background:var(--panel);border:1px solid var(--line);
+  border-radius:14px;box-shadow:var(--shadow);
+}
+.sidebar{padding:10px;height:max-content;position:sticky;top:80px}
+.navbtn{
+  width:100%;text-align:left;background:transparent;color:var(--ink);
+  margin:3px 0;padding:11px 12px;border-radius:9px;
+}
 .navbtn.active,.navbtn:hover{background:var(--soft);color:var(--green)}
 .main{min-width:0}
 .section{display:none}
 .section.active{display:block}
 .card{padding:16px;margin-bottom:14px}
-.row{display:flex;align-items:center;gap:10px}
-.between{justify-content:space-between}
-.grow{flex:1;min-width:0}
-.field{display:grid;gap:5px;margin:10px 0}
+.field{display:grid;gap:6px;margin:11px 0}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .item{padding:12px 0;border-bottom:1px solid var(--line)}
 .item:last-child{border:0}
-.avatar{width:42px;height:42px;border-radius:50%;object-fit:cover;background:#d9eee5;display:grid;place-items:center;color:var(--green);font-weight:800;flex-shrink:0}
-.pill{background:var(--soft);color:var(--green);border-radius:99px;padding:4px 9px;font-size:12px;font-weight:700}
-.chatbox{height:55vh;min-height:300px;overflow:auto;padding:12px;background:#f7faf9;border-radius:12px}
-.bubble{max-width:78%;padding:10px 12px;border-radius:14px;margin:7px 0;background:white;border:1px solid var(--line);overflow-wrap:anywhere}
-.bubble.mine{margin-left:auto;background:#dff5e9}
+.avatar{
+  width:42px;height:42px;border-radius:50%;object-fit:cover;
+  background:var(--soft);display:grid;place-items:center;
+  color:var(--green);font-weight:800;flex-shrink:0;overflow:hidden;
+}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.pill{
+  background:var(--soft);color:var(--green);border-radius:99px;
+  padding:4px 9px;font-size:11px;font-weight:750;
+}
+.chat-layout{
+  display:grid;grid-template-columns:minmax(190px, .75fr) minmax(0,1.5fr);
+  min-height:570px;overflow:hidden;
+}
+.chat-list-panel{border-right:1px solid var(--line);padding:12px;min-width:0}
+.chat-conversation{padding:12px;min-width:0;display:flex;flex-direction:column}
+.chatbox{
+  height:430px;overflow:auto;padding:14px;background:var(--panel2);
+  border-radius:12px;display:flex;flex-direction:column;
+}
+.bubble{
+  max-width:78%;width:max-content;padding:9px 12px;
+  border-radius:12px;margin:5px 0;background:var(--bubble);
+  border:1px solid var(--line);overflow-wrap:anywhere;white-space:pre-wrap;
+}
+.bubble.mine{margin-left:auto;background:var(--mine);border-color:transparent}
+.bubble .small{display:block;text-align:right;margin-top:5px}
 .compose{display:flex;gap:8px;margin-top:10px}
-.compose input{flex:1}
-.auth-wrap{max-width:430px;margin:7vh auto;padding:24px}
+.compose input{flex:1;min-width:0}
+.auth-wrap{max-width:440px;margin:7vh auto;padding:25px}
 .auth-wrap h1{margin:0;color:var(--green)}
-.notice{padding:11px;border-radius:10px;background:#fff7df;color:#75540b;font-size:13px;margin:10px 0}
+.notice{padding:11px;border-radius:10px;background:var(--soft);color:var(--ink);font-size:13px;margin:12px 0}
 .error{color:var(--danger)}
 .success{color:var(--green)}
 .empty{text-align:center;padding:25px;color:var(--muted)}
-.modal{position:fixed;inset:0;background:#10251f88;display:grid;place-items:center;padding:18px;z-index:30}
-.modalbox{background:white;border-radius:16px;padding:20px;width:min(560px,100%);max-height:90vh;overflow:auto}
 .rightcol .card{padding:14px}
-.media{max-width:100%;max-height:420px;border-radius:12px;object-fit:contain}
+.media{max-width:100%;max-height:400px;border-radius:12px;object-fit:contain}
 .statuslist{display:grid;gap:10px}
-@media(max-width:1050px){.layout{grid-template-columns:190px minmax(0,1fr)}.rightcol{display:none}}
+.modal{
+  position:fixed;inset:0;background:#0009;display:grid;
+  place-items:center;padding:18px;z-index:40;
+}
+.modalbox{
+  background:var(--panel);border:1px solid var(--line);
+  border-radius:16px;padding:20px;width:min(560px,100%);
+  max-height:90vh;overflow:auto;
+}
+#toast{
+  position:fixed;bottom:25px;left:50%;transform:translateX(-50%);
+  background:#17212b;color:white;padding:11px 17px;border-radius:10px;
+  display:none;z-index:60;max-width:90%;text-align:center;
+  box-shadow:var(--shadow);
+}
+.theme-btn{min-width:42px;padding:9px 11px}
+.post-image{display:block;margin:10px 0}
+.chat-user{
+  display:flex;align-items:center;gap:9px;padding:10px;
+  border-radius:10px;cursor:pointer;border-bottom:1px solid var(--line);
+}
+.chat-user:hover,.chat-user.selected{background:var(--soft)}
+.chat-user-name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile-avatar-large{width:70px;height:70px}
+@media(max-width:1050px){
+  .layout{grid-template-columns:190px minmax(0,1fr)}
+  .rightcol{display:none}
+}
 @media(max-width:700px){
-.topbar{padding:0 12px}
-.layout{display:block;padding:10px}
-.sidebar{position:fixed;z-index:20;bottom:0;top:auto;left:0;right:0;border-radius:14px 14px 0 0;padding:5px;display:flex;overflow:auto;gap:3px}
-.navbtn{width:auto;min-width:max-content;text-align:center;font-size:12px;padding:9px}
-.main{padding-bottom:80px}
-.chatbox{height:50vh}
-.grid2{grid-template-columns:1fr}
+  .topbar{padding:0 11px}
+  .brand{font-size:17px}
+  .layout{display:block;padding:9px}
+  .sidebar{
+    position:fixed;z-index:25;bottom:0;top:auto;left:0;right:0;
+    border-radius:13px 13px 0 0;padding:5px;display:flex;
+    overflow-x:auto;gap:2px;background:var(--panel);
+  }
+  .navbtn{width:auto;min-width:max-content;text-align:center;font-size:11px;padding:9px}
+  .main{padding-bottom:78px}
+  .chat-layout{display:flex;flex-direction:column;min-height:0}
+  .chat-list-panel{border-right:0;border-bottom:1px solid var(--line)}
+  .chatbox{height:45vh;min-height:260px}
+  .grid2{grid-template-columns:1fr}
+  .card{padding:13px}
+  .bubble{max-width:88%}
+  .auth-wrap{margin:4vh 12px;padding:20px}
 }
 </style>
 </head>
-<body>
 
+<body>
 <header class="topbar">
   <div class="brand"><div class="logo">B</div>Bilal Connect</div>
   <div class="row">
     <span id="topUser" class="muted small"></span>
+    <button id="themeToggle" class="secondary theme-btn" onclick="toggleTheme()" title="Change theme">🌙</button>
     <button id="logoutBtn" class="secondary hidden" onclick="logout()">Logout</button>
   </div>
 </header>
 
-<!-- AUTHENTICATION -->
+<!-- AUTH -->
 <div id="authView" class="auth-wrap panel">
   <h1>Welcome to Bilal Connect</h1>
   <p class="muted">Connect, chat and share with people.</p>
-
   <div class="notice">
     Phone ya email aur password se login karein ya naya account banayein.
-    Phone signup par Supabase ki confirmation setting ke mutabiq SMS verification lag sakti hai.
+    Phone signup par Supabase SMS confirmation settings apply hongi.
   </div>
-
   <div class="field">
     <label>Login method</label>
     <select id="authMethod" onchange="updateAuthIdentity()">
@@ -95,32 +213,24 @@ textarea{resize:vertical;min-height:75px}
       <option value="email">Email address</option>
     </select>
   </div>
-
   <div class="field">
     <label id="identityLabel">Phone number with country code</label>
     <input id="authIdentity" placeholder="+923001234567" autocomplete="username">
   </div>
-
   <div class="field">
     <label>Password</label>
-    <input id="authPassword" type="password" minlength="6"
-      placeholder="At least 6 characters" autocomplete="current-password">
+    <input id="authPassword" type="password" minlength="6" placeholder="At least 6 characters" autocomplete="current-password">
   </div>
-
   <div class="grid2">
     <button id="authSubmit" onclick="handleAuth()">Login</button>
     <button class="secondary" id="authModeBtn" onclick="toggleAuthMode()">Create account</button>
   </div>
   <p id="authMsg" class="small muted"></p>
-  <p class="small muted">
-    Existing OTP-only accounts mein password set karna zaroori ho sakta hai.
-    Email confirmation enabled ho to signup ke baad email verify karein.
-  </p>
+  <p class="small muted">Email confirmation enabled ho to signup ke baad email verify karein.</p>
 </div>
 
 <!-- MAIN APP -->
 <div id="appView" class="layout hidden">
-
 <aside class="sidebar panel">
   <button class="navbtn active" data-page="home">⌂ Home</button>
   <button class="navbtn" data-page="chats">▣ Chats</button>
@@ -137,15 +247,10 @@ textarea{resize:vertical;min-height:75px}
 <section id="page-home" class="section active">
   <div class="card">
     <div class="row between">
-      <div>
-        <h2 style="margin:0">Community feed</h2>
-        <span class="muted small">Share with your network</span>
-      </div>
+      <div><h2 style="margin:0">Community feed</h2><span class="muted small">Share with your network</span></div>
       <span class="pill">Bilal Connect</span>
     </div>
-    <div class="field">
-      <textarea id="postText" placeholder="What's on your mind?"></textarea>
-    </div>
+    <div class="field"><textarea id="postText" placeholder="What's on your mind?"></textarea></div>
     <div class="grid2">
       <select id="postPrivacy">
         <option value="public">Public</option>
@@ -161,32 +266,35 @@ textarea{resize:vertical;min-height:75px}
 
 <section id="page-chats" class="section">
   <div class="card">
-    <h2>Chats</h2>
-    <div class="grid2">
-      <input id="chatPhone" placeholder="User phone number">
-      <button onclick="startChatByPhone()">Find / Start chat</button>
+    <div class="row between">
+      <div><h2 style="margin:0">Messages</h2><span class="muted small">Your conversations</span></div>
+      <button class="secondary" onclick="loadChatList()">↻ Refresh</button>
     </div>
-    <p class="small muted">
-      Chat messages are stored as text in this version. Genuine end-to-end encryption is not implemented.
-    </p>
+    <div class="grid2" style="margin-top:12px">
+      <input id="chatPhone" placeholder="Find user by phone number">
+      <button onclick="startChatByPhone()">Start new chat</button>
+    </div>
+    <p class="small muted">Messages are stored as text in this version. Genuine end-to-end encryption is not implemented.</p>
   </div>
 
-  <div class="card">
-    <div class="row between">
-      <strong id="chatTitle">Select a conversation</strong>
-      <button class="secondary" onclick="loadChatList()">Refresh</button>
+  <div class="card chat-layout">
+    <div class="chat-list-panel">
+      <input id="chatSearch" placeholder="Search conversations..." oninput="filterChatList()">
+      <div id="chatList" style="margin-top:10px">
+        <div class="empty">Loading conversations...</div>
+      </div>
     </div>
-    <div class="grid2">
-      <div id="chatList"></div>
-      <div>
-        <div id="chatMessages" class="chatbox">
-          <div class="empty">Select a chat.</div>
-        </div>
-        <div class="compose">
-          <input id="messageText" placeholder="Write a message..."
-            onkeydown="if(event.key==='Enter')sendMessage()">
-          <button onclick="sendMessage()">Send</button>
-        </div>
+    <div class="chat-conversation">
+      <div class="row between" style="padding:5px 0 12px;border-bottom:1px solid var(--line)">
+        <div><strong id="chatTitle">Select a conversation</strong><div class="small muted" id="chatSubtitle">Bilal Connect</div></div>
+        <button class="secondary" onclick="loadMessages()">↻</button>
+      </div>
+      <div id="chatMessages" class="chatbox">
+        <div class="empty">Select a chat to start messaging.</div>
+      </div>
+      <div class="compose">
+        <input id="messageText" placeholder="Write a message..." onkeydown="if(event.key==='Enter')sendMessage()">
+        <button onclick="sendMessage()">Send</button>
       </div>
     </div>
   </div>
@@ -233,14 +341,17 @@ textarea{resize:vertical;min-height:75px}
 <section id="page-profile" class="section">
   <div class="card">
     <h2>Your profile</h2>
+    <div class="row" style="margin-bottom:12px">
+      <div class="avatar profile-avatar-large" id="profilePreview">B</div>
+      <div><strong id="profilePreviewName">Your profile</strong><div class="small muted">Profile information</div></div>
+    </div>
     <div class="field"><label>Full name</label><input id="profileName"></div>
     <div class="field"><label>Username</label><input id="profileUsername"></div>
-    <div class="field"><label>Avatar URL</label><input id="profileAvatar"></div>
+    <div class="field"><label>Avatar URL</label><input id="profileAvatar" oninput="previewAvatar()"></div>
     <div class="field"><label>Bio</label><textarea id="profileBio"></textarea></div>
     <button onclick="saveProfile()">Save profile</button>
     <p id="profileMsg" class="small"></p>
   </div>
-
   <div class="card">
     <h3>Privacy settings</h3>
     <div class="field">
@@ -264,20 +375,13 @@ textarea{resize:vertical;min-height:75px}
 </section>
 
 <section id="page-notifications" class="section">
-  <div class="card">
-    <h2>Notifications</h2>
-    <div id="notificationList"></div>
-  </div>
+  <div class="card"><h2>Notifications</h2><div id="notificationList"></div></div>
 </section>
 
-<!-- ADMIN DASHBOARD -->
 <section id="page-admin" class="section">
   <div class="card">
     <h2>Admin dashboard</h2>
-    <p class="muted small">
-      Admin users can also use all normal user dashboard sections.
-      Database authorization must be enforced by Supabase RLS.
-    </p>
+    <p class="muted small">Admin access is determined by your protected Supabase profile role and RLS policies.</p>
     <div class="grid2">
       <button onclick="adminLoadReports()">Load reports</button>
       <button class="secondary" onclick="adminLoadLogs()">Load logs</button>
@@ -285,7 +389,6 @@ textarea{resize:vertical;min-height:75px}
     <div id="adminResults"></div>
   </div>
 </section>
-
 </main>
 
 <aside class="rightcol">
@@ -293,7 +396,7 @@ textarea{resize:vertical;min-height:75px}
     <h3>Your account</h3>
     <div class="row">
       <div class="avatar" id="miniAvatar">B</div>
-      <div>
+      <div class="grow">
         <strong id="miniName">User</strong>
         <div class="small muted" id="miniPhone"></div>
         <div class="small muted" id="miniRole"></div>
@@ -318,14 +421,12 @@ textarea{resize:vertical;min-height:75px}
     <div id="modalBody"></div>
   </div>
 </div>
-
-<div id="toast" style="position:fixed;bottom:85px;left:50%;transform:translateX(-50%);background:#17212b;color:white;padding:11px 16px;border-radius:10px;display:none;z-index:50"></div>
+<div id="toast"></div>
 
 <script>
 /* SUPABASE CONFIG */
 const SUPABASE_URL="https://prsephsbnjfyruyotvxx.supabase.co";
 const SUPABASE_ANON_KEY="sb_publishable_lUOaVadb7XeHsiqE-no0aA_OUz8q5FE";
-
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 
 let me=null;
@@ -333,30 +434,46 @@ let myProfile=null;
 let activeChat=null;
 let chatChannel=null;
 let authMode="login";
+let allChatButtons=[];
 
 const $=id=>document.getElementById(id);
-
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({
   "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
 }[c]));
 
-function toast(t){
-  $("toast").textContent=t;
+function toast(message){
+  $("toast").textContent=message;
   $("toast").style.display="block";
-  setTimeout(()=>$("toast").style.display="none",2800);
+  clearTimeout(window.toastTimer);
+  window.toastTimer=setTimeout(()=>$("toast").style.display="none",3000);
 }
-
-function setMsg(id,t,bad=false){
-  $(id).textContent=t;
+function setMsg(id,message,bad=false){
+  $(id).textContent=message;
   $(id).className="small "+(bad?"error":"success");
 }
-
 function isAdmin(){
   return String(myProfile?.role||"").toLowerCase()==="admin";
 }
 
-/* AUTHENTICATION */
+/* THEME */
+function applyTheme(theme){
+  const chosen=theme==="dark"?"dark":"light";
+  document.documentElement.dataset.theme=chosen;
+  $("themeToggle").textContent=chosen==="dark"?"☀️":"🌙";
+  $("themeToggle").title=chosen==="dark"?"Switch to white mode":"Switch to dark mode";
+  try{localStorage.setItem("bilal_connect_theme",chosen)}catch(e){}
+}
+function toggleTheme(){
+  const current=document.documentElement.dataset.theme||"light";
+  applyTheme(current==="dark"?"light":"dark");
+}
+(function loadTheme(){
+  let saved="light";
+  try{saved=localStorage.getItem("bilal_connect_theme")||"light"}catch(e){}
+  document.documentElement.dataset.theme=saved==="dark"?"dark":"light";
+})();
 
+/* AUTH */
 function updateAuthIdentity(){
   const method=$("authMethod").value;
   if(method==="email"){
@@ -369,7 +486,6 @@ function updateAuthIdentity(){
     $("authIdentity").type="tel";
   }
 }
-
 function toggleAuthMode(){
   authMode=authMode==="login"?"signup":"login";
   $("authSubmit").textContent=authMode==="login"?"Login":"Create account";
@@ -377,23 +493,14 @@ function toggleAuthMode(){
   $("authPassword").autocomplete=authMode==="login"?"current-password":"new-password";
   $("authMsg").textContent="";
 }
-
 async function handleAuth(){
   const method=$("authMethod").value;
   const identity=$("authIdentity").value.trim();
   const password=$("authPassword").value;
-
-  if(!identity||!password){
-    return setMsg("authMsg","Phone/email aur password enter karein.",true);
-  }
-
-  if(password.length<6){
-    return setMsg("authMsg","Password kam az kam 6 characters ka hona chahiye.",true);
-  }
-
-  if(method==="email"&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity)){
+  if(!identity||!password)return setMsg("authMsg","Phone/email aur password enter karein.",true);
+  if(password.length<6)return setMsg("authMsg","Password kam az kam 6 characters ka hona chahiye.",true);
+  if(method==="email"&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity))
     return setMsg("authMsg","Valid email address enter karein.",true);
-  }
 
   $("authSubmit").disabled=true;
   $("authModeBtn").disabled=true;
@@ -401,56 +508,34 @@ async function handleAuth(){
 
   try{
     let result;
+    const credentials={password};
+    if(method==="email")credentials.email=identity;
+    else credentials.phone=identity;
 
     if(authMode==="signup"){
-      const credentials={password};
-
-      if(method==="email"){
-        credentials.email=identity;
-      }else{
-        credentials.phone=identity;
-      }
-
       result=await db.auth.signUp({
         ...credentials,
         options:{data:{full_name:"New User"}}
       });
-
       if(result.error)throw result.error;
-
       if(result.data.session){
         me=result.data.user;
         await ensureProfile();
         showApp();
         toast("Account created successfully");
       }else{
-        setMsg(
-          "authMsg",
-          method==="email"
-            ?"Account created. Apni email verify karein, phir login karein."
-            :"Account request submitted. Phone confirmation required ho sakti hai."
-        );
+        setMsg("authMsg",method==="email"
+          ?"Account created. Apni email verify karein, phir login karein."
+          :"Account request submitted. Phone confirmation required ho sakti hai.");
       }
-
     }else{
-      const credentials={password};
-
-      if(method==="email"){
-        credentials.email=identity;
-      }else{
-        credentials.phone=identity;
-      }
-
       result=await db.auth.signInWithPassword(credentials);
-
       if(result.error)throw result.error;
-
       me=result.data.user;
       await ensureProfile();
       showApp();
       toast("Login successful");
     }
-
   }catch(error){
     setMsg("authMsg",error.message||"Authentication failed.",true);
   }finally{
@@ -460,113 +545,75 @@ async function handleAuth(){
 }
 
 /* NAVIGATION */
-
-function go(p){
-  if(p==="admin"&&!isAdmin()){
-    toast("Admin access denied");
-    return;
-  }
-
-  const target=$("page-"+p);
+function go(page){
+  if(page==="admin"&&!isAdmin())return toast("Admin access denied");
+  const target=$("page-"+page);
   if(!target)return;
-
   document.querySelectorAll(".section").forEach(x=>x.classList.remove("active"));
   target.classList.add("active");
-
   document.querySelectorAll(".navbtn").forEach(x=>{
-    x.classList.toggle("active",x.dataset.page===p);
+    x.classList.toggle("active",x.dataset.page===page);
   });
-
   const loaders={
-    home:loadFeed,
-    chats:loadChatList,
-    contacts:loadContacts,
-    groups:loadGroups,
-    statuses:loadStatuses,
-    notifications:loadNotifications,
-    profile:loadProfile,
-    admin:()=>{}
+    home:loadFeed,chats:loadChatList,contacts:loadContacts,
+    groups:loadGroups,statuses:loadStatuses,
+    notifications:loadNotifications,profile:loadProfile,admin:()=>{}
   };
-
-  if(loaders[p])loaders[p]();
+  if(loaders[page])loaders[page]();
 }
-
 document.querySelectorAll(".navbtn").forEach(b=>{
   b.addEventListener("click",()=>go(b.dataset.page));
 });
 
-/* PROFILE AND SESSION */
-
+/* SESSION AND PROFILE */
 function showApp(){
   $("authView").classList.add("hidden");
   $("appView").classList.remove("hidden");
   $("logoutBtn").classList.remove("hidden");
-
   $("adminNav").classList.toggle("hidden",!isAdmin());
-
   $("topUser").textContent=myProfile?.full_name||me?.phone||me?.email||"";
   $("miniName").textContent=myProfile?.full_name||"User";
   $("miniPhone").textContent=me?.phone||me?.email||"";
   $("miniRole").textContent=isAdmin()?"Administrator":"User";
-
-  $("miniAvatar").textContent=(myProfile?.full_name||"B").slice(0,1).toUpperCase();
-
-  if(myProfile?.avatar_url){
-    $("miniAvatar").style.backgroundImage=`url("${esc(myProfile.avatar_url)}")`;
-    $("miniAvatar").style.backgroundSize="cover";
-  }else{
-    $("miniAvatar").style.backgroundImage="";
-  }
-
+  renderAvatar("miniAvatar",myProfile?.avatar_url,myProfile?.full_name);
   go("home");
   loadProfile();
   loadNotifications();
-  loadStatuses();
 }
-
+function renderAvatar(id,url,name){
+  const el=$(id);
+  if(!el)return;
+  if(url){
+    el.innerHTML=`<img src="${esc(url)}" alt="Avatar" onerror="this.parentElement.textContent='${esc((name||"U").slice(0,1))}'">`;
+  }else{
+    el.textContent=(name||"U").slice(0,1).toUpperCase();
+  }
+}
 async function ensureProfile(){
   if(!me)return;
-
-  const {data,error}=await db.from("profiles")
-    .select("*").eq("id",me.id).maybeSingle();
-
-  if(error){
-    console.warn(error);
-    toast(error.message);
-  }
-
+  const {data,error}=await db.from("profiles").select("*").eq("id",me.id).maybeSingle();
+  if(error){console.warn(error);toast("Profile load: "+error.message)}
   if(!data){
-    const {data:d,error:e}=await db.from("profiles")
-      .insert({
-        id:me.id,
-        phone_number:me.phone||null,
-        role:"customer",
-        full_name:"New User"
-      })
-      .select().single();
-
-    if(e){
-      console.warn(e);
-      toast("Profile create error: "+e.message);
+    const {data:created,error:createError}=await db.from("profiles").insert({
+      id:me.id,
+      phone_number:me.phone||null,
+      role:"customer",
+      full_name:"New User"
+    }).select().single();
+    if(createError){
+      console.warn(createError);
+      toast("Profile create error: "+createError.message);
     }
-    myProfile=d||null;
-  }else{
-    myProfile=data;
-  }
+    myProfile=created||null;
+  }else myProfile=data;
 }
-
 async function logout(){
   if(chatChannel){
     await db.removeChannel(chatChannel);
     chatChannel=null;
   }
-
   await db.auth.signOut();
-
-  me=null;
-  myProfile=null;
-  activeChat=null;
-
+  me=null;myProfile=null;activeChat=null;
   $("appView").classList.add("hidden");
   $("authView").classList.remove("hidden");
   $("logoutBtn").classList.add("hidden");
@@ -574,95 +621,72 @@ async function logout(){
   $("authPassword").value="";
   $("authIdentity").value="";
 }
-
 async function loadProfile(){
   if(!me)return;
-
-  const {data,error}=await db.from("profiles")
-    .select("*").eq("id",me.id).maybeSingle();
-
-  if(error)return;
-
+  const {data,error}=await db.from("profiles").select("*").eq("id",me.id).maybeSingle();
+  if(error)return toast(error.message);
   if(data)myProfile=data;
 
   $("profileName").value=myProfile?.full_name||"";
   $("profileUsername").value=myProfile?.username||"";
   $("profileAvatar").value=myProfile?.avatar_url||"";
   $("profileBio").value=myProfile?.bio||"";
-
   $("topUser").textContent=myProfile?.full_name||me.phone||me.email||"";
   $("miniName").textContent=myProfile?.full_name||"User";
   $("miniRole").textContent=isAdmin()?"Administrator":"User";
   $("adminNav").classList.toggle("hidden",!isAdmin());
+  $("profilePreviewName").textContent=myProfile?.full_name||"Your profile";
+  renderAvatar("miniAvatar",myProfile?.avatar_url,myProfile?.full_name);
+  renderAvatar("profilePreview",myProfile?.avatar_url,myProfile?.full_name);
 }
-
+function previewAvatar(){
+  renderAvatar("profilePreview",$("profileAvatar").value.trim(),$("profileName").value.trim());
+}
 async function saveProfile(){
+  if(!me)return;
   const payload={
     full_name:$("profileName").value.trim(),
     username:$("profileUsername").value.trim()||null,
     avatar_url:$("profileAvatar").value.trim()||null,
-    bio:$("profileBio").value.trim(),
-    updated_at:new Date().toISOString()
+    bio:$("profileBio").value.trim()
   };
-
-  const {error}=await db.from("profiles")
-    .update(payload).eq("id",me.id);
-
+  const {error}=await db.from("profiles").update(payload).eq("id",me.id);
   if(error)return setMsg("profileMsg",error.message,true);
-
   await loadProfile();
-  showApp();
+  setMsg("profileMsg","Profile saved successfully.");
   toast("Profile saved");
 }
-
 async function savePrivacy(){
+  if(!me)return;
   const payload={
     user_id:me.id,
     status_visibility:$("privacyStatus").value,
     profile_visibility:$("privacyProfile").value
   };
-
-  const {error}=await db.from("user_privacy_settings")
-    .upsert(payload,{onConflict:"user_id"});
-
+  const {error}=await db.from("user_privacy_settings").upsert(payload,{onConflict:"user_id"});
   if(error)return toast(error.message);
   toast("Privacy settings saved");
 }
 
 /* POSTS */
-
 async function createPost(){
   const content=$("postText").value.trim();
   const url=$("postMedia").value.trim();
   const privacy=$("postPrivacy").value;
-
   if(!content&&!url)return toast("Post text ya media URL enter karein");
-
   const {error}=await db.from("posts").insert({
-    user_id:me.id,
-    content,
-    media_url:url||null,
-    privacy
+    user_id:me.id,content,media_url:url||null,privacy
   });
-
   if(error)return toast(error.message);
-
-  $("postText").value="";
-  $("postMedia").value="";
-  toast("Post published");
-  loadFeed();
+  $("postText").value="";$("postMedia").value="";
+  toast("Post published");loadFeed();
 }
-
 async function loadFeed(){
+  if(!me)return;
   const {data,error}=await db.from("posts")
     .select("*,profiles:user_id(full_name,username,avatar_url)")
     .order("created_at",{ascending:false}).limit(50);
-
-  if(error){
-    $("feedList").innerHTML=`<div class="card error">${esc(error.message)}</div>`;
-    return;
-  }
-
+  if(error){$("feedList").innerHTML=`<div class="card error">${esc(error.message)}</div>`;return}
   $("feedList").innerHTML=(data||[]).map(p=>`
     <article class="card">
       <div class="row">
@@ -683,543 +707,345 @@ async function loadFeed(){
     </article>
   `).join("")||'<div class="card empty">No posts yet.</div>';
 }
-
 function mediaMarkup(url){
-  const u=esc(url);
+  const safe=esc(url);
   return /\.(mp4|webm|ogg)(\?.*)?$/i.test(url)
-    ?`<video class="media" controls src="${u}"></video>`
-    :`<img class="media" src="${u}" alt="Media" onerror="this.style.display='none'">`;
+    ?`<video class="media post-image" controls src="${safe}"></video>`
+    :`<img class="media post-image" src="${safe}" alt="Media" onerror="this.style.display='none'">`;
 }
-
 async function likePost(post_id){
-  const {data:old,error:e}=await db.from("likes")
-    .select("id").eq("post_id",post_id).eq("user_id",me.id).maybeSingle();
-
-  if(e)return toast(e.message);
-
-  const r=old
+  const {data:old,error}=await db.from("likes").select("id")
+    .eq("post_id",post_id).eq("user_id",me.id).maybeSingle();
+  if(error)return toast(error.message);
+  const result=old
     ?await db.from("likes").delete().eq("id",old.id)
     :await db.from("likes").insert({post_id,user_id:me.id});
-
-  if(r.error)toast(r.error.message);
-  else{
-    toast(old?"Like removed":"Liked");
-    loadFeed();
-  }
+  if(result.error)toast(result.error.message);
+  else{toast(old?"Like removed":"Liked");loadFeed()}
 }
-
 async function deletePost(id){
   if(!confirm("Delete this post?"))return;
-
-  const {error}=await db.from("posts")
-    .delete().eq("id",id).eq("user_id",me.id);
-
-  toast(error?.message||"Post deleted");
-  loadFeed();
+  const {error}=await db.from("posts").delete().eq("id",id).eq("user_id",me.id);
+  toast(error?.message||"Post deleted");loadFeed();
 }
 
 /* COMMENTS */
-
 async function openComments(post_id){
   $("modalTitle").textContent="Comments";
   $("modalBody").innerHTML=`
     <div id="commentsArea">Loading...</div>
     <textarea id="commentText" placeholder="Write a comment"></textarea>
-    <button onclick="addComment('${post_id}')">Comment</button>
-  `;
-
+    <button onclick="addComment('${post_id}')">Comment</button>`;
   $("modal").classList.remove("hidden");
-
   const {data,error}=await db.from("post_comments")
     .select("*,profiles:user_id(full_name)")
     .eq("post_id",post_id).order("created_at");
-
-  $("commentsArea").innerHTML=error
-    ?esc(error.message)
-    :(data||[]).map(c=>`
-      <div class="item">
-        <strong>${esc(c.profiles?.full_name||"Member")}</strong>
-        <p>${esc(c.content||"")}</p>
-      </div>
-    `).join("")||"No comments yet";
+  $("commentsArea").innerHTML=error?esc(error.message):
+    (data||[]).map(c=>`<div class="item"><strong>${esc(c.profiles?.full_name||"Member")}</strong><p>${esc(c.content||"")}</p></div>`).join("")||"No comments yet";
 }
-
 async function addComment(post_id){
   const content=$("commentText").value.trim();
   if(!content)return;
-
-  const {error}=await db.from("post_comments").insert({
-    post_id,user_id:me.id,content
-  });
-
+  const {error}=await db.from("post_comments").insert({post_id,user_id:me.id,content});
   if(error)return toast(error.message);
   openComments(post_id);
 }
 
 /* CONTACTS */
-
 async function addContact(){
   const phone=$("contactPhone").value.trim();
   const name=$("contactName").value.trim();
-
   if(!phone)return toast("Phone number required");
-
   const {error}=await db.from("contacts").insert({
-    user_id:me.id,
-    contact_phone:phone,
-    contact_name:name||phone
+    user_id:me.id,contact_phone:phone,contact_name:name||phone
   });
-
   if(error)return toast(error.message);
-
-  $("contactPhone").value="";
-  $("contactName").value="";
-  loadContacts();
-  toast("Contact saved");
+  $("contactPhone").value="";$("contactName").value="";
+  loadContacts();toast("Contact saved");
 }
-
 async function loadContacts(){
-  const {data,error}=await db.from("contacts")
-    .select("*").eq("user_id",me.id)
-    .order("created_at",{ascending:false});
-
-  $("contactsList").innerHTML=error
-    ?esc(error.message)
-    :(data||[]).map(c=>`
+  if(!me)return;
+  const {data,error}=await db.from("contacts").select("*")
+    .eq("user_id",me.id).order("created_at",{ascending:false});
+  $("contactsList").innerHTML=error?esc(error.message):
+    (data||[]).map(c=>`
       <div class="item row between">
-        <div>
-          <strong>${esc(c.contact_name||"Contact")}</strong>
-          <div class="small muted">${esc(c.contact_phone)}</div>
-        </div>
+        <div><strong>${esc(c.contact_name||"Contact")}</strong><div class="small muted">${esc(c.contact_phone||"")}</div></div>
         <div class="row">
-          <button class="secondary" onclick="startChatByPhone('${esc(c.contact_phone)}')">Chat</button>
+          <button class="secondary" onclick="startChatByPhone('${esc(c.contact_phone||"")}')">Chat</button>
           <button class="danger" onclick="removeContact('${c.id}')">×</button>
         </div>
-      </div>
-    `).join("")||'<div class="empty">No contacts saved.</div>';
+      </div>`).join("")||'<div class="empty">No contacts saved.</div>';
 }
-
 async function removeContact(id){
-  const {error}=await db.from("contacts")
-    .delete().eq("id",id).eq("user_id",me.id);
-
+  const {error}=await db.from("contacts").delete().eq("id",id).eq("user_id",me.id);
   if(error)toast(error.message);
   loadContacts();
 }
 
 /* DIRECT CHATS */
-
 async function startChatByPhone(phoneArg){
   const phone=(phoneArg||$("chatPhone").value).trim();
-
   if(!phone)return toast("Phone number enter karein");
-
   const {data:user,error}=await db.from("profiles")
-    .select("id,full_name,phone_number")
-    .eq("phone_number",phone).maybeSingle();
-
+    .select("id,full_name,phone_number").eq("phone_number",phone).maybeSingle();
   if(error||!user)return toast("Registered user nahi mila: "+(error?.message||""));
   if(user.id===me.id)return toast("Apne aap ko message nahi kar sakte");
-
-  activeChat={
-    type:"direct",
-    id:user.id,
-    name:user.full_name||phone
-  };
-
+  activeChat={type:"direct",id:user.id,name:user.full_name||phone};
   $("chatTitle").textContent=activeChat.name;
+  $("chatSubtitle").textContent=phone;
   go("chats");
   await loadMessages();
   subscribeChat();
 }
-
 async function loadChatList(){
   if(!me)return;
-
   const {data:rows,error}=await db.from("chat_messages")
     .select("sender_id,receiver_id,group_id,created_at")
     .or(`sender_id.eq.${me.id},receiver_id.eq.${me.id}`)
-    .order("created_at",{ascending:false}).limit(100);
+    .order("created_at",{ascending:false}).limit(150);
+  if(error){$("chatList").innerHTML=`<p class="small error">${esc(error.message)}</p>`;return}
 
-  if(error){
-    $("chatList").innerHTML=`<p class="small error">${esc(error.message)}</p>`;
-    return;
-  }
-
-  const ids=[...new Set((rows||[])
-    .flatMap(r=>[r.sender_id,r.receiver_id])
-    .filter(x=>x&&x!==me.id))];
-
+  const directIds=[...new Set((rows||[]).flatMap(r=>[r.sender_id,r.receiver_id]).filter(x=>x&&x!==me.id))];
   let users=[];
-  if(ids.length){
-    const res=await db.from("profiles")
-      .select("id,full_name,phone_number").in("id",ids);
+  if(directIds.length){
+    const res=await db.from("profiles").select("id,full_name,phone_number").in("id",directIds);
     users=res.data||[];
   }
-
-  const groups=[...new Set((rows||[]).map(r=>r.group_id).filter(Boolean))];
-  let gr=[];
-
-  if(groups.length){
-    const res=await db.from("groups").select("id,name").in("id",groups);
-    gr=res.data||[];
+  const groupIds=[...new Set((rows||[]).map(r=>r.group_id).filter(Boolean))];
+  let groups=[];
+  if(groupIds.length){
+    const res=await db.from("groups").select("id,name").in("id",groupIds);
+    groups=res.data||[];
   }
-
-  const html=[
-    ...users.map(u=>`
-      <button class="navbtn" onclick="chooseChat('${u.id}','${esc(u.full_name||u.phone_number)}')">
-        ${esc(u.full_name||u.phone_number||"Member")}
-      </button>
-    `),
-    ...gr.map(g=>`
-      <button class="navbtn" onclick="chooseGroupChat('${g.id}','${esc(g.name)}')">
-        ♧ ${esc(g.name)}
-      </button>
-    `)
+  const entries=[
+    ...users.map(u=>({type:"direct",id:u.id,name:u.full_name||u.phone_number||"Member",sub:u.phone_number||"Direct chat"})),
+    ...groups.map(g=>({type:"group",id:g.id,name:g.name,sub:"Group conversation"}))
   ];
-
-  $("chatList").innerHTML=html.join("")||
-    '<div class="small muted">No conversations yet. Find a user by phone above.</div>';
+  const unique=[...new Map(entries.map(x=>[x.type+":"+x.id,x])).values()];
+  $("chatList").innerHTML=unique.map(x=>`
+    <div class="chat-user" data-search="${esc((x.name+" "+x.sub).toLowerCase())}"
+      onclick="${x.type==="direct"?"chooseChat":"chooseGroupChat"}('${x.id}','${esc(x.name)}')">
+      <div class="avatar">${x.type==="group"?"♧":esc(x.name.slice(0,1).toUpperCase())}</div>
+      <div class="grow" style="min-width:0">
+        <div class="chat-user-name">${esc(x.name)}</div>
+        <div class="small muted">${esc(x.sub)}</div>
+      </div>
+    </div>`).join("")||'<div class="empty">No conversations yet. Find a user by phone above.</div>';
 }
-
+function filterChatList(){
+  const q=$("chatSearch").value.toLowerCase();
+  document.querySelectorAll("#chatList .chat-user").forEach(el=>{
+    el.style.display=el.dataset.search.includes(q)?"flex":"none";
+  });
+}
 function chooseChat(id,name){
   activeChat={type:"direct",id,name};
   $("chatTitle").textContent=name;
-  loadMessages();
-  subscribeChat();
+  $("chatSubtitle").textContent="Direct conversation";
+  loadMessages();subscribeChat();
 }
-
 function chooseGroupChat(id,name){
   activeChat={type:"group",id,name};
   $("chatTitle").textContent=name;
-  loadMessages();
-  subscribeChat();
+  $("chatSubtitle").textContent="Group conversation";
+  loadMessages();subscribeChat();
 }
-
 async function loadMessages(){
-  if(!activeChat)return;
-
-  let q=db.from("chat_messages")
-    .select("*").order("created_at",{ascending:true}).limit(100);
-
+  if(!activeChat||!me)return;
+  let q=db.from("chat_messages").select("*").order("created_at",{ascending:true}).limit(150);
   if(activeChat.type==="direct"){
-    q=q.or(
-      `and(sender_id.eq.${me.id},receiver_id.eq.${activeChat.id}),and(sender_id.eq.${activeChat.id},receiver_id.eq.${me.id})`
-    );
-  }else{
-    q=q.eq("group_id",activeChat.id);
-  }
-
+    q=q.or(`and(sender_id.eq.${me.id},receiver_id.eq.${activeChat.id}),and(sender_id.eq.${activeChat.id},receiver_id.eq.${me.id})`);
+  }else q=q.eq("group_id",activeChat.id);
   const {data,error}=await q;
-
-  if(error){
-    $("chatMessages").innerHTML=`<p class="error">${esc(error.message)}</p>`;
-    return;
-  }
-
+  if(error){$("chatMessages").innerHTML=`<p class="error">${esc(error.message)}</p>`;return}
   $("chatMessages").innerHTML=(data||[]).map(m=>`
     <div class="bubble ${m.sender_id===me.id?"mine":""}">
       ${m.deleted_at?"<i>Message deleted</i>":esc(m.encrypted_content)}
-      <div class="small muted">
-        ${new Date(m.created_at).toLocaleTimeString()}
-        ${m.edited_at?"· edited":""}
-      </div>
+      <div class="small muted">${new Date(m.created_at).toLocaleTimeString()} ${m.edited_at?"· edited":""}</div>
       ${m.sender_id===me.id&&!m.deleted_at?`
-        <button class="secondary small" onclick="editMessage('${m.id}','${esc(m.encrypted_content)}')">Edit</button>
-        <button class="secondary small" onclick="deleteMessage('${m.id}')">Delete</button>
-      `:""}
-    </div>
-  `).join("")||'<div class="empty">No messages yet.</div>';
-
+        <div class="row" style="justify-content:flex-end;margin-top:5px">
+          <button class="secondary small" onclick="editMessage('${m.id}',${JSON.stringify(m.encrypted_content||"").replace(/</g,"\\u003c")})">Edit</button>
+          <button class="secondary small" onclick="deleteMessage('${m.id}')">Delete</button>
+        </div>`:""}
+    </div>`).join("")||'<div class="empty">No messages yet.</div>';
   $("chatMessages").scrollTop=$("chatMessages").scrollHeight;
 }
-
 function subscribeChat(){
   if(!activeChat)return;
-
   if(chatChannel)db.removeChannel(chatChannel);
-
   chatChannel=db.channel("chat-"+activeChat.id)
-    .on("postgres_changes",{
-      event:"*",
-      schema:"public",
-      table:"chat_messages"
-    },()=>loadMessages())
+    .on("postgres_changes",{event:"*",schema:"public",table:"chat_messages"},()=>loadMessages())
     .subscribe();
 }
-
 async function sendMessage(){
   if(!activeChat)return toast("Pehle chat select karein");
-
   const content=$("messageText").value.trim();
   if(!content)return;
-
-  const payload={
-    sender_id:me.id,
-    encrypted_content:content,
-    message_type:"text"
-  };
-
-  if(activeChat.type==="direct"){
-    payload.receiver_id=activeChat.id;
-  }else{
-    payload.group_id=activeChat.id;
-  }
-
+  const payload={sender_id:me.id,encrypted_content:content,message_type:"text"};
+  if(activeChat.type==="direct")payload.receiver_id=activeChat.id;
+  else payload.group_id=activeChat.id;
   const {error}=await db.from("chat_messages").insert(payload);
-
   if(error)return toast(error.message);
-
   $("messageText").value="";
-  loadMessages();
+  await loadMessages();
 }
-
 async function editMessage(id,oldText){
   const value=prompt("Edit message:",oldText);
-
   if(value===null||!value.trim())return;
-
-  const {error}=await db.from("chat_messages")
-    .update({
-      encrypted_content:value.trim(),
-      edited_at:new Date().toISOString()
-    })
-    .eq("id",id).eq("sender_id",me.id);
-
+  const {error}=await db.from("chat_messages").update({
+    encrypted_content:value.trim(),edited_at:new Date().toISOString()
+  }).eq("id",id).eq("sender_id",me.id);
   if(error)toast(error.message);
   loadMessages();
 }
-
 async function deleteMessage(id){
   if(!confirm("Delete this message?"))return;
-
-  const {error}=await db.from("chat_messages")
-    .update({
-      deleted_at:new Date().toISOString(),
-      encrypted_content:""
-    })
-    .eq("id",id).eq("sender_id",me.id);
-
+  const {error}=await db.from("chat_messages").update({
+    deleted_at:new Date().toISOString(),encrypted_content:""
+  }).eq("id",id).eq("sender_id",me.id);
   if(error)toast(error.message);
   loadMessages();
 }
 
-/* GROUPS */
-
+/* GROUPS — uses created_by, matching your supplied schema */
 async function createGroup(){
   const name=$("groupName").value.trim();
   if(!name)return toast("Group name required");
-
   const {data,error}=await db.from("groups")
-    .insert({name,creator_id:me.id})
-    .select().single();
-
+    .insert({name,created_by:me.id}).select().single();
   if(error)return toast(error.message);
-
-  // Add creator to group membership.
   const {error:memberError}=await db.from("group_members")
     .insert({group_id:data.id,user_id:me.id});
-
   $("groupName").value="";
-
-  if(memberError){
-    toast("Group created, but creator membership failed: "+memberError.message);
-  }else{
-    toast("Group created");
-  }
-
+  if(memberError)toast("Group created, membership issue: "+memberError.message);
+  else toast("Group created");
   loadGroups();
-
-  if(data){
-    activeChat={type:"group",id:data.id,name:data.name};
-  }
 }
-
 async function loadGroups(){
+  if(!me)return;
   const {data,error}=await db.from("group_members")
-    .select("group_id,groups(id,name,creator_id)")
+    .select("group_id,groups(id,name,created_by)")
     .eq("user_id",me.id);
-
-  $("groupsList").innerHTML=error
-    ?esc(error.message)
-    :(data||[]).map(x=>`
+  $("groupsList").innerHTML=error?esc(error.message):
+    (data||[]).map(x=>`
       <div class="item row between">
         <strong>${esc(x.groups?.name||"Group")}</strong>
         <button class="secondary" onclick="chooseGroupChat('${x.group_id}','${esc(x.groups?.name||"Group")}');go('chats')">Open chat</button>
-      </div>
-    `).join("")||'<div class="empty">No groups joined yet.</div>';
+      </div>`).join("")||'<div class="empty">No groups joined yet.</div>';
 }
 
 /* STATUSES */
-
 async function createStatus(){
   const content=$("statusText").value.trim();
   const type=$("statusType").value;
   const url=$("statusMedia").value.trim();
-
   if(!content&&!url)return toast("Status text ya URL enter karein");
-
   const {error}=await db.from("statuses").insert({
-    user_id:me.id,
-    content:content||null,
-    media_url:url||null,
-    media_type:type,
-    expires_at:new Date(Date.now()+86400000).toISOString()
+    user_id:me.id,content:content||null,media_url:url||null,
+    media_type:type,expires_at:new Date(Date.now()+86400000).toISOString()
   });
-
   if(error)return toast(error.message);
-
-  $("statusText").value="";
-  $("statusMedia").value="";
-  toast("Status posted");
-  loadStatuses();
+  $("statusText").value="";$("statusMedia").value="";
+  toast("Status posted");loadStatuses();
 }
-
 async function loadStatuses(){
+  if(!me)return;
   const {data,error}=await db.from("statuses")
     .select("*,profiles:user_id(full_name,avatar_url)")
     .gt("expires_at",new Date().toISOString())
     .order("created_at",{ascending:false}).limit(80);
-
-  $("statusList").innerHTML=error
-    ?esc(error.message)
-    :(data||[]).map(s=>`
+  $("statusList").innerHTML=error?esc(error.message):
+    (data||[]).map(s=>`
       <div class="item">
         <strong>${esc(s.profiles?.full_name||"Member")}</strong>
         <div class="small muted">${new Date(s.created_at).toLocaleString()}</div>
         <p>${esc(s.content||"")}</p>
         ${s.media_url?mediaMarkup(s.media_url):""}
-      </div>
-    `).join("")||'<div class="empty">No active statuses.</div>';
+      </div>`).join("")||'<div class="empty">No active statuses.</div>';
 }
 
 /* NOTIFICATIONS */
-
 async function loadNotifications(){
   if(!me)return;
-
-  const {data,error}=await db.from("notifications")
-    .select("*").eq("user_id",me.id)
-    .order("created_at",{ascending:false}).limit(50);
-
-  $("notificationList").innerHTML=error
-    ?esc(error.message)
-    :(data||[]).map(n=>`
+  const {data,error}=await db.from("notifications").select("*")
+    .eq("user_id",me.id).order("created_at",{ascending:false}).limit(50);
+  $("notificationList").innerHTML=error?esc(error.message):
+    (data||[]).map(n=>`
       <div class="item">
         <strong>${esc(n.title||n.type||"Notification")}</strong>
         <p>${esc(n.body||n.message||"")}</p>
-        <div class="small muted">${new Date(n.created_at).toLocaleString()}</div>
-        ${!n.read_at
-          ?`<button class="secondary" onclick="readNotification('${n.id}')">Mark read</button>`
-          :"<span class='pill'>Read</span>"}
-      </div>
-    `).join("")||'<div class="empty">No notifications.</div>';
+        <div class="small muted">${n.created_at?new Date(n.created_at).toLocaleString():""}</div>
+        ${!n.read_at?`<button class="secondary" onclick="readNotification('${n.id}')">Mark read</button>`:"<span class='pill'>Read</span>"}
+      </div>`).join("")||'<div class="empty">No notifications.</div>';
 }
-
 async function readNotification(id){
-  const {error}=await db.from("notifications")
-    .update({read_at:new Date().toISOString()})
+  const {error}=await db.from("notifications").update({read_at:new Date().toISOString()})
     .eq("id",id).eq("user_id",me.id);
-
   if(error)toast(error.message);
   loadNotifications();
 }
 
 /* REPORTING */
-
 async function reportItem(target_type,target_id){
   const reason=prompt("Report reason?");
   if(!reason)return;
-
   const {error}=await db.from("user_reports").insert({
-    reporter_id:me.id,
-    target_type,
-    target_id,
-    reason
+    reporter_id:me.id,target_type,target_id,reason
   });
-
   toast(error?.message||"Report submitted");
 }
 
-/* ADMIN DASHBOARD */
-
+/* ADMIN */
 function checkAdminAccess(){
-  if(!me||!isAdmin()){
-    toast("Admin access denied");
-    return false;
-  }
+  if(!me||!isAdmin()){toast("Admin access denied");return false}
   return true;
 }
-
 async function adminLoadReports(){
   if(!checkAdminAccess())return;
-
   const {data,error}=await db.from("user_reports")
     .select("*").order("created_at",{ascending:false}).limit(100);
-
-  $("adminResults").innerHTML=error
-    ?`<p class="error">${esc(error.message)}</p>`
-    :(data||[]).map(r=>`
+  $("adminResults").innerHTML=error?`<p class="error">${esc(error.message)}</p>`:
+    (data||[]).map(r=>`
       <div class="item">
         <strong>${esc(r.target_type)} · ${esc(r.reason)}</strong>
         <div class="small muted">Status: ${esc(r.status||"open")}</div>
-      </div>
-    `).join("")||"No reports.";
+      </div>`).join("")||"No reports.";
 }
-
 async function adminLoadLogs(){
   if(!checkAdminAccess())return;
-
   const {data,error}=await db.from("connect_admin_logs")
     .select("*").order("created_at",{ascending:false}).limit(100);
-
-  $("adminResults").innerHTML=error
-    ?`<p class="error">${esc(error.message)}</p>`
-    :(data||[]).map(r=>`
-      <div class="item">${esc(JSON.stringify(r))}</div>
-    `).join("")||"No logs.";
+  $("adminResults").innerHTML=error?`<p class="error">${esc(error.message)}</p>`:
+    (data||[]).map(r=>`<div class="item">${esc(JSON.stringify(r))}</div>`).join("")||"No logs.";
 }
 
 /* MODAL */
-
-function closeModal(){
-  $("modal").classList.add("hidden");
-}
+function closeModal(){$("modal").classList.add("hidden")}
 
 /* APP INITIALIZATION */
-
 async function init(){
   const {data,error}=await db.auth.getSession();
-
   if(error)console.error(error);
-
   if(data.session){
     me=data.session.user;
     await ensureProfile();
     showApp();
   }
-
-  db.auth.onAuthStateChange(async(_event,session)=>{
+  db.auth.onAuthStateChange(async(event,session)=>{
     if(session&&!me){
       me=session.user;
       await ensureProfile();
       showApp();
     }else if(!session&&me){
-      me=null;
-      myProfile=null;
-
+      me=null;myProfile=null;activeChat=null;
       $("appView").classList.add("hidden");
       $("authView").classList.remove("hidden");
       $("logoutBtn").classList.add("hidden");
-
-      if(chatChannel){
-        db.removeChannel(chatChannel);
-        chatChannel=null;
-      }
+      if(chatChannel){db.removeChannel(chatChannel);chatChannel=null}
     }
   });
 }
-
 updateAuthIdentity();
 init();
 </script>
