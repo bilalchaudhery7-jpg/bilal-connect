@@ -946,8 +946,7 @@ async function loadProfile() {
     $("profileBio").value = data.bio || "";
   }
 
-  if ($("profileAvatar")) {
-    $("profileAvatar").value = data.avatar_url || "";
+  updateProfilePicturePreview(data.avatar_url || "");
   }
 
   if ($("profilePhone")) {
