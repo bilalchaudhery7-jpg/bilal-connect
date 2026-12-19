@@ -839,13 +839,15 @@ async function sendOTP() {
 
 // Verify OTP and login
 async function verifyOTP() {
-  const phone = $("phoneNumber")?.value.trim();
-  const token = $("otpCode")?.value.trim();
+  const phone = $("authPhone")?.value.trim();
+  const token = $("authOtp")?.value.trim();
 
   if (!phone || !token) {
     toast("Enter phone number and OTP.");
     return;
   }
+
+  setMsg("authMsg", "Verifying OTP...");
 
   const { data, error } = await db.auth.verifyOtp({
     phone: phone,
@@ -854,6 +856,7 @@ async function verifyOTP() {
   });
 
   if (error) {
+    setMsg("authMsg", error.message);
     toast(error.message);
     return;
   }
@@ -865,11 +868,13 @@ async function verifyOTP() {
     return;
   }
 
+  setMsg("authMsg", "Login successful!");
+
   await ensureProfile();
-  await loadProfile();
+  await loadAllData();
   showApp();
 
-  toast("Login successful.");
+  toast("Welcome to Bilal Connect!");
 }
 
 // Logout
