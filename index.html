@@ -964,7 +964,7 @@ async function saveProfile() {
   const full_name = $("profileName")?.value.trim() || "";
   const username = $("profileUsername")?.value.trim() || "";
   const bio = $("profileBio")?.value.trim() || "";
-  const avatar_url = $("profileAvatar")?.value.trim() || "";
+  const file = $("profileAvatarFile")?.files?.[0] || null;
 
   if (!full_name || !username) {
     toast("Name and username are required.");
