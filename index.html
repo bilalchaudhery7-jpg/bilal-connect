@@ -789,8 +789,35 @@ function showApp(){
 ================================ */
 
 // Send OTP to user's phone number
+// Send OTP to user's phone number
 async function sendOTP() {
-  const phone = $("phoneNumber")?.value.trim();
+  const phone = $("authPhone")?.value.trim();
+
+  if (!phone) {
+    toast("Please enter your phone number.");
+    return;
+  }
+
+  if (!/^\+92\d{10}$/.test(phone)) {
+    toast("Enter phone like +923001234567");
+    return;
+  }
+
+  setMsg("authMsg", "Sending OTP...");
+
+  const { error } = await db.auth.signInWithOtp({
+    phone: phone
+  });
+
+  if (error) {
+    setMsg("authMsg", error.message);
+    toast(error.message);
+    return;
+  }
+
+  setMsg("authMsg", "OTP sent. Please check your SMS.");
+  toast("OTP sent successfully.");
+}
 
   if (!phone) {
     toast("Please enter your phone number.");
@@ -805,6 +832,7 @@ async function sendOTP() {
     toast(error.message);
     return;
   }
+  
 
   setMsg("otpMessage", "OTP sent. Please check your phone.");
   toast("OTP sent successfully.");
