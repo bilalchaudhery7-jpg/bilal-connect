@@ -537,9 +537,28 @@ textarea{resize:vertical;min-height:75px}
         </div>
 
         <div class="field">
-          <label>Avatar URL</label>
-          <input id="profileAvatar">
-        </div>
+  <label>Profile Picture</label>
+
+  <div class="profile-photo-box">
+    <img
+      id="profileAvatarPreview"
+      class="profile-photo-preview"
+      src=""
+      alt="Profile picture preview"
+    >
+
+    <div class="profile-photo-actions">
+      <input
+        type="file"
+        id="profileAvatarFile"
+        accept="image/png,image/jpeg,image/webp"
+      >
+      <p class="small muted">
+        JPG, PNG ya WEBP. Maximum size 15 MB.
+      </p>
+    </div>
+  </div>
+</div>
 
         <div class="field">
           <label>Bio</label>
