@@ -398,7 +398,7 @@ async function uploadMedia(file,folder="uploads"){
   throw new Error("Video format MP4, WEBM ya MOV hona chahiye.");
  }
 
- const maxSize=isVideo?100*1024*1024:15*1024*1024;
+ const maxSize=isVideo?50*1024*1024:15*1024*1024;
  if(file.size>maxSize){
   throw new Error(isVideo?"Video maximum 100 MB ho sakti hai.":"Photo maximum 15 MB ho sakti hai.");
  }
