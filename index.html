@@ -138,7 +138,7 @@ body.dark-mode .chat-compose input{background:#202c33;color:#e9edef}
 body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#202c33;color:#e9edef;border-color:#34434c}
 </style>
 
-</head>
+<link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#075e54"></head>
 <body>
 <header class="topbar"><div class="brand"><div class="logo">B</div>Bilal Connect</div><div class="row"><span id="topUser" class="muted small"></span><button id="themeToggle" class="secondary" type="button" onclick="toggleDarkMode()" aria-label="Toggle dark mode">🌙 Dark</button><button id="logoutBtn" class="secondary hidden" onclick="logout()">Logout</button></div></header>
 <div id="authView" class="auth-wrap panel">
@@ -249,7 +249,29 @@ async function loadStatuses(){const {data,error}=await db.from("statuses").selec
 async function loadNotifications(){if(!me)return;const {data,error}=await db.from("notifications").select("*").eq("user_id",me.id).order("created_at",{ascending:false}).limit(50);$("notificationList").innerHTML=error?esc(error.message):(data||[]).map(n=>`<div class="item"><strong>${esc(n.title||n.type||"Notification")}</strong><p>${esc(n.body||n.message||"")}</p><div class="small muted">${new Date(n.created_at).toLocaleString()}</div>${!n.is_read?`<button class="secondary" onclick="readNotification('${n.id}')">Mark read</button>`:"<span class='pill'>Read</span>"}</div>`).join("")||'<div class="empty">No notifications.</div>'}
 async function readNotification(id){const {error}=await db.from("notifications").update({is_read:true}).eq("id",id).eq("user_id",me.id);if(error)toast(error.message);loadNotifications()}
 async function reportItem(target_type,target_id){const reason=prompt("Report reason?");if(!reason)return;const {error}=await db.from("user_reports").insert({reporter_id:me.id,target_type,target_id,reason,description:reason,status:"open"});toast(error?.message||"Report submitted")}
-async function adminLoadReports(){const {data,error}=await db.from("user_reports").select("*").order("created_at",{ascending:false}).limit(100);$("adminResults").innerHTML=error?`<p class="error">${esc(error.message)}</p>`:(data||[]).map(r=>`<div class="item"><strong>${esc(r.target_type)} · ${esc(r.reason)}</strong><div class="small muted">Status: ${esc(r.status||"open")}</div></div>`).join("")||"No reports."}
+async function adminLoadReports(){
+ if(!isAdmin())return toast("Admin access required");
+ const {data,error}=await db.from("user_reports").select("*").order("created_at",{ascending:false}).limit(200);
+ if(error){$("adminResults").innerHTML='<p class="error">'+esc(error.message)+'</p>';return}
+ const rows=data||[];
+ $("adminResults").innerHTML='<h3>Reported content ('+rows.length+')</h3>'+ (rows.map(r=>{
+  const status=String(r.status||"open");
+  return '<article class="card"><div class="row between"><strong>'+esc(r.target_type)+' · #'+esc(r.target_id)+'</strong><span class="pill">'+esc(status)+'</span></div><p><b>Reason:</b> '+esc(r.reason)+'</p><p class="small">'+esc(r.description||"No additional details")+'</p><div class="small muted">Report ID: '+esc(r.id)+' · Reporter: '+esc(r.reporter_id)+' · '+(r.created_at?new Date(r.created_at).toLocaleString():"Date unavailable")+'</div><div class="row" style="flex-wrap:wrap;margin-top:10px"><button class="secondary" onclick="adminSetReportStatus('+Number(r.id)+',\'reviewing\')">Review</button><button onclick="adminSetReportStatus('+Number(r.id)+',\'resolved\')">Resolve</button><button class="secondary" onclick="adminSetReportStatus('+Number(r.id)+',\'rejected\')">Reject</button>'+(String(r.target_type).toLowerCase()==="post"?'<button class="danger" onclick="adminHideReportedPost(\''+String(r.target_id).replace(/\\/g,"\\\\").replace(/'/g,"\\'")+'\','+Number(r.id)+')">Hide reported post</button>':'')+'</div></article>';
+ }).join("")||'<div class="empty">No reports have been submitted.</div>');
+}
+async function adminSetReportStatus(id,status){
+ if(!isAdmin())return toast("Admin access required");
+ const {error}=await db.from("user_reports").update({status}).eq("id",id);
+ if(error)return toast("Could not update report: "+error.message);
+ toast("Report marked "+status);adminLoadReports();
+}
+async function adminHideReportedPost(targetId,reportId){
+ if(!isAdmin()||!confirm("Hide this reported post from the feed?"))return;
+ const {error}=await db.from("posts").update({is_active:false}).eq("id",targetId);
+ if(error)return toast("Post hide failed: "+error.message);
+ await adminSetReportStatus(reportId,"resolved");
+ toast("Reported post hidden");
+}
 async function adminLoadLogs(){const {data,error}=await db.from("connect_admin_logs").select("*").order("created_at",{ascending:false}).limit(100);$("adminResults").innerHTML=error?`<p class="error">${esc(error.message)}</p>`:(data||[]).map(r=>`<div class="item">${esc(JSON.stringify(r))}</div>`).join("")||"No logs."}
 function closeModal(){$("modal").classList.add("hidden")}
 async function init(){if(SUPABASE_ANON_KEY.includes("PASTE_")){console.warn("Add Supabase Publishable key before using the app.");return}const {data,error}=await db.auth.getSession();if(error)console.error(error);if(data.session){me=data.session.user;await ensureProfile();showApp()}db.auth.onAuthStateChange(async(_event,session)=>{if(session&&!me){me=session.user;await ensureProfile();showApp()}else if(!session&&me){me=null;myProfile=null;$("appView").classList.add("hidden");$("authView").classList.remove("hidden");$("logoutBtn").classList.add("hidden")}})}
@@ -2590,5 +2612,20 @@ body.dark-mode .chat-compose{background:#111b21}
 })();
 </script>
 
+<script id="bilal-super-admin-owner-guard">
+function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="super_admin" || String(me?.email||"").toLowerCase()==="bilalchaudhery7@gmail.com";}
+</script>
+<script id="bilal-pwa-offline">
+(function(){
+ const bar=document.createElement("div");bar.id="bcOfflineBar";bar.textContent="You are offline — cached app shell and saved local drafts remain available; calls and server sync need internet.";
+ bar.style.cssText="display:none;position:sticky;top:66px;z-index:9;background:#7a4b00;color:#fff;padding:8px 12px;text-align:center;font-size:13px";
+ document.body.insertBefore(bar,document.body.firstChild);
+ function state(){bar.style.display=navigator.onLine?"none":"block";}
+ addEventListener("online",state);addEventListener("offline",state);state();
+ if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
+  addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(e=>console.warn("Offline support registration failed",e)));
+ }
+})();
+</script>
 </body>
 </html>
