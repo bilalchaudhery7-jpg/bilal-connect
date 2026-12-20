@@ -1018,6 +1018,7 @@ async function handleCallSignal(msg){
     if(callPeer||incomingCallOffer){await sendCallSignal(msg.from,{type:"busy"});return;}
     callRemoteId=msg.from;incomingCallOffer=msg;callIsVideo=!!msg.video;
     showCallOverlay(msg.fromName||"Incoming call","Incoming "+(callIsVideo?"video":"voice")+" call",callIsVideo,true);
+    if(window.bilalStartIncomingRing)window.bilalStartIncomingRing();
   }else if(msg.type==="answer"&&callPeer){
     await callPeer.setRemoteDescription(new RTCSessionDescription(msg.answer));
     for(const c of callIceQueue)await callPeer.addIceCandidate(new RTCIceCandidate(c));callIceQueue=[];
@@ -1033,6 +1034,7 @@ async function handleCallSignal(msg){
 }
 async function answerIncomingCall(){
   if(!incomingCallOffer)return;
+  if(window.bilalStopIncomingRing)window.bilalStopIncomingRing();
   try{
     callLocalStream=await bcGetMediaStream(callIsVideo);
     $("localVideo").srcObject=callLocalStream;
@@ -1051,6 +1053,7 @@ async function toggleCallMic(){if(!callLocalStream)return;const t=callLocalStrea
 async function toggleCallCamera(){if(!callLocalStream)return;const t=callLocalStream.getVideoTracks()[0];if(t)t.enabled=!t.enabled;}
 async function endCall(silent=false){
   const other=callRemoteId;
+  if(window.bilalStopIncomingRing)window.bilalStopIncomingRing();
   if(other&&!silent)await sendCallSignal(other,{type:"end"});
   if(callPeer){callPeer.ontrack=null;callPeer.onicecandidate=null;callPeer.close();callPeer=null;}
   if(callLocalStream){callLocalStream.getTracks().forEach(t=>t.stop());callLocalStream=null;}
@@ -2049,6 +2052,55 @@ body.dark-mode .chat-compose{background:#111b21}
   window.addEventListener("online",checkMaintenance);
   const oldToggle=window.adminToggleMaintenance;
   if(typeof oldToggle==="function")window.adminToggleMaintenance=async function(current){await oldToggle(current);setTimeout(checkMaintenance,500);};
+})();
+</script>
+<script id="bilal-connect-call-ring-and-media-v2">
+(function(){
+  let ringContext=null,ringTimer=null;
+  function stopIncomingRing(){
+    if(ringTimer){clearInterval(ringTimer);ringTimer=null;}
+    if(ringContext){try{ringContext.close();}catch(e){}ringContext=null;}
+    const b=document.getElementById("callRingBadge");if(b)b.remove();
+  }
+  function startIncomingRing(){
+    stopIncomingRing();
+    const overlay=document.getElementById("callOverlay");
+    if(overlay&&!document.getElementById("callRingBadge")){
+      const b=document.createElement("div");b.id="callRingBadge";b.textContent="🔔 Incoming call — Ringing…";
+      b.style.cssText="position:absolute;top:18px;left:50%;transform:translateX(-50%);z-index:100002;background:#166534;color:white;padding:10px 16px;border-radius:22px;font-weight:bold";
+      overlay.appendChild(b);
+    }
+    const ringOnce=()=>{
+      try{
+        const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+        if(!ringContext)ringContext=new AC();
+        if(ringContext.state==="suspended")ringContext.resume();
+        const osc=ringContext.createOscillator(),gain=ringContext.createGain();
+        osc.type="sine";osc.frequency.value=880;gain.gain.setValueAtTime(0.0001,ringContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.12,ringContext.currentTime+0.03);
+        gain.gain.setValueAtTime(0.12,ringContext.currentTime+0.22);
+        gain.gain.exponentialRampToValueAtTime(0.0001,ringContext.currentTime+0.28);
+        osc.connect(gain);gain.connect(ringContext.destination);osc.start();osc.stop(ringContext.currentTime+0.3);
+      }catch(e){console.warn("Call ringtone unavailable:",e);}
+    };
+    ringOnce();ringTimer=setInterval(ringOnce,1200);
+    if(navigator.vibrate)navigator.vibrate([400,250,400,250,700]);
+  }
+  window.bilalStartIncomingRing=startIncomingRing;
+  window.bilalStopIncomingRing=stopIncomingRing;
+  window.bilalAttachRemoteCallMedia=function(stream){
+    const v=document.getElementById("remoteVideo");if(!v)return;
+    v.autoplay=true;v.playsInline=true;v.muted=false;v.volume=1;v.srcObject=stream;
+    const p=v.play();if(p&&p.catch)p.catch(err=>{
+      console.warn("Call media autoplay blocked:",err);
+      let btn=document.getElementById("callEnableAudio");
+      if(!btn){btn=document.createElement("button");btn.id="callEnableAudio";btn.textContent="🔊 Tap to enable sound";
+        btn.style.cssText="position:absolute;z-index:100003;bottom:88px;left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:24px;background:#d8b45a;color:#111;font-weight:bold";
+        btn.onclick=()=>{v.muted=false;v.volume=1;v.play().then(()=>btn.remove()).catch(e=>toast("Audio play error: "+e.message));};
+        document.getElementById("callOverlay")?.appendChild(btn);
+      }
+    });
+  };
 })();
 </script>
 <script id="bilal-connect-call-audio-fix">
