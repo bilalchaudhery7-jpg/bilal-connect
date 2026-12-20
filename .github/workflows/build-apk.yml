@@ -145,6 +145,15 @@ jobs:
         run: |
           grep -E 'RECORD_AUDIO|CAMERA|MODIFY_AUDIO_SETTINGS|INTERNET' android/app/src/main/AndroidManifest.xml
 
+      - name: Retry Maven dependencies on rate limits
+        run: |
+          mkdir -p "$HOME/.gradle"
+          cat >> "$HOME/.gradle/gradle.properties" <<'PROPS'
+          org.gradle.parallel=false
+          org.gradle.workers.max=2
+          org.gradle.daemon=false
+          PROPS
+
       - name: Build APK
         run: |
           cd android
