@@ -2054,13 +2054,13 @@ body.dark-mode .chat-compose{background:#111b21}
   if(typeof oldToggle==="function")window.adminToggleMaintenance=async function(current){await oldToggle(current);setTimeout(checkMaintenance,500);};
 })();
 </script>
-<script id="bilal-connect-call-ring-and-media-v2">
+<script id="bilal-connect-call-ring-and-media-v3">
 (function(){
   let ringContext=null,ringTimer=null;
   function stopIncomingRing(){
     if(ringTimer){clearInterval(ringTimer);ringTimer=null;}
     if(ringContext){try{ringContext.close();}catch(e){}ringContext=null;}
-    const b=document.getElementById("callRingBadge");if(b)b.remove();
+    document.getElementById("callRingBadge")?.remove();
   }
   function startIncomingRing(){
     stopIncomingRing();
@@ -2070,19 +2070,16 @@ body.dark-mode .chat-compose{background:#111b21}
       b.style.cssText="position:absolute;top:18px;left:50%;transform:translateX(-50%);z-index:100002;background:#166534;color:white;padding:10px 16px;border-radius:22px;font-weight:bold";
       overlay.appendChild(b);
     }
-    const ringOnce=()=>{
-      try{
-        const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-        if(!ringContext)ringContext=new AC();
-        if(ringContext.state==="suspended")ringContext.resume();
-        const osc=ringContext.createOscillator(),gain=ringContext.createGain();
-        osc.type="sine";osc.frequency.value=880;gain.gain.setValueAtTime(0.0001,ringContext.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.12,ringContext.currentTime+0.03);
-        gain.gain.setValueAtTime(0.12,ringContext.currentTime+0.22);
-        gain.gain.exponentialRampToValueAtTime(0.0001,ringContext.currentTime+0.28);
-        osc.connect(gain);gain.connect(ringContext.destination);osc.start();osc.stop(ringContext.currentTime+0.3);
-      }catch(e){console.warn("Call ringtone unavailable:",e);}
-    };
+    const ringOnce=()=>{try{
+      const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+      if(!ringContext)ringContext=new AC();if(ringContext.state==="suspended")ringContext.resume();
+      const osc=ringContext.createOscillator(),gain=ringContext.createGain();
+      osc.type="sine";osc.frequency.value=880;gain.gain.setValueAtTime(.0001,ringContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(.12,ringContext.currentTime+.03);
+      gain.gain.setValueAtTime(.12,ringContext.currentTime+.22);
+      gain.gain.exponentialRampToValueAtTime(.0001,ringContext.currentTime+.28);
+      osc.connect(gain);gain.connect(ringContext.destination);osc.start();osc.stop(ringContext.currentTime+.3);
+    }catch(e){console.warn("Call ringtone unavailable:",e);}};
     ringOnce();ringTimer=setInterval(ringOnce,1200);
     if(navigator.vibrate)navigator.vibrate([400,250,400,250,700]);
   }
@@ -2090,16 +2087,26 @@ body.dark-mode .chat-compose{background:#111b21}
   window.bilalStopIncomingRing=stopIncomingRing;
   window.bilalAttachRemoteCallMedia=function(stream){
     const v=document.getElementById("remoteVideo");if(!v)return;
-    v.autoplay=true;v.playsInline=true;v.muted=false;v.volume=1;v.srcObject=stream;
-    const p=v.play();if(p&&p.catch)p.catch(err=>{
-      console.warn("Call media autoplay blocked:",err);
-      let btn=document.getElementById("callEnableAudio");
-      if(!btn){btn=document.createElement("button");btn.id="callEnableAudio";btn.textContent="🔊 Tap to enable sound";
-        btn.style.cssText="position:absolute;z-index:100003;bottom:88px;left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:24px;background:#d8b45a;color:#111;font-weight:bold";
-        btn.onclick=()=>{v.muted=false;v.volume=1;v.play().then(()=>btn.remove()).catch(e=>toast("Audio play error: "+e.message));};
-        document.getElementById("callOverlay")?.appendChild(btn);
-      }
-    });
+    let audio=document.getElementById("remoteCallAudio");
+    if(!audio){audio=document.createElement("audio");audio.id="remoteCallAudio";audio.autoplay=true;audio.playsInline=true;audio.style.display="none";document.getElementById("callOverlay")?.appendChild(audio);}
+    const audioTracks=stream.getAudioTracks?stream.getAudioTracks():[];
+    const videoTracks=stream.getVideoTracks?stream.getVideoTracks():[];
+    console.info("Remote call tracks:",{audio:audioTracks.length,video:videoTracks.length});
+    // Keep video muted and play voice through a dedicated audio element.
+    v.muted=true;v.autoplay=true;v.playsInline=true;
+    if(videoTracks.length){v.srcObject=new MediaStream(videoTracks);v.play().catch(e=>console.warn("Remote video playback:",e));}
+    if(audioTracks.length){
+      audio.srcObject=new MediaStream(audioTracks);audio.muted=false;audio.volume=1;
+      audio.play().then(()=>document.getElementById("callEnableAudio")?.remove()).catch(err=>{
+        console.warn("Remote audio playback blocked:",err);
+        let btn=document.getElementById("callEnableAudio");
+        if(!btn){btn=document.createElement("button");btn.id="callEnableAudio";btn.textContent="🔊 Tap here to enable call sound";
+          btn.style.cssText="position:absolute;z-index:100003;bottom:88px;left:50%;transform:translateX(-50%);padding:13px 18px;border:0;border-radius:24px;background:#d8b45a;color:#111;font-weight:bold";
+          btn.onclick=async()=>{try{audio.muted=false;audio.volume=1;await audio.play();btn.remove();}catch(e){toast("Audio player error: "+(e.message||e));}};
+          document.getElementById("callOverlay")?.appendChild(btn);
+        }
+      });
+    }else{console.warn("Remote stream has no audio track.");}
   };
 })();
 </script>
