@@ -2546,7 +2546,6 @@ window.loadStatuses = async function(){
   window.getMyLegacyUserId=async function(){
     const {data,error}=await db.rpc('get_my_legacy_user_id');
     if(error)throw new Error('Legacy user mapping error: '+error.message);
-    if(data===null||data===undefined)throw new Error('Aapka Gmail public.users table mein match nahi hua. Admin se matching users record link karwayein.');
     return data;
   };
 
@@ -2613,7 +2612,7 @@ window.loadStatuses = async function(){
     if(!box)return;
 
     try{
-      const legacyId=await getMyLegacyUserId();
+      const legacyId=await getMyLegacyUserId().catch(()=>null);
       const {data,error}=await db.rpc('get_social_feed',{p_limit:80});
       if(error)throw error;
       const rows=Array.isArray(data)?data:[];
@@ -2636,7 +2635,7 @@ window.loadStatuses = async function(){
         const author=row.author||{};
         const id=esc(String(p.id));
         const ownerId=esc(String(p.user_id));
-        const owner=String(p.user_id)===String(legacyId);
+        const owner=String(p.auth_user_id||'')===String(me.id)||(legacyId!==null&&legacyId!==undefined&&String(p.user_id)===String(legacyId));
         const admin=isAdmin();
         const active=p.is_active!==false;
         const info=likesByPost[String(p.id)]||{likes_count:0,liked:false};
@@ -2686,10 +2685,10 @@ window.loadStatuses = async function(){
   window.editPost=async function(id){
     if(!me)return toast('Pehle login karein.');
     try{
-      const legacyId=await getMyLegacyUserId();
-      const {data:p,error}=await db.from('posts').select('id,user_id,caption').eq('id',id).maybeSingle();
+      const legacyId=await getMyLegacyUserId().catch(()=>null);
+      const {data:p,error}=await db.from('posts').select('id,user_id,auth_user_id,caption').eq('id',id).maybeSingle();
       if(error)return toast(error.message);if(!p)return toast('Post nahi mili.');
-      if(String(p.user_id)!==String(legacyId)&&!isAdmin())return toast('Sirf post owner ya admin edit kar sakta hai.');
+      if(String(p.auth_user_id||'')!==String(me.id)&&(legacyId===null||String(p.user_id)!==String(legacyId))&&!isAdmin())return toast('Sirf post owner ya admin edit kar sakta hai.');
       const value=prompt('Post text edit karein:',p.caption||'');if(value===null)return;
       const {error:updateError}=await db.from('posts').update({caption:value.trim()}).eq('id',id);
       if(updateError)return toast(updateError.message);
@@ -2700,9 +2699,9 @@ window.loadStatuses = async function(){
   window.deletePost=async function(id){
     if(!me||!confirm('Is post ko delete karna hai?'))return;
     try{
-      const legacyId=await getMyLegacyUserId();
+      const legacyId=await getMyLegacyUserId().catch(()=>null);
       let q=db.from('posts').delete().eq('id',id);
-      if(!isAdmin())q=q.eq('user_id',legacyId);
+      if(!isAdmin()){q=q.eq('auth_user_id',me.id);if(legacyId!==null&&legacyId!==undefined)q=q.or('auth_user_id.eq.'+me.id+',user_id.eq.'+legacyId);}
       const {error}=await q;if(error)return toast(error.message);
       toast('Post deleted');await loadFeed();
     }catch(e){toast(e.message||String(e));}
@@ -2711,9 +2710,9 @@ window.loadStatuses = async function(){
   window.setPostActive=async function(id,next){
     if(!me)return toast('Pehle login karein.');
     try{
-      const legacyId=await getMyLegacyUserId();
+      const legacyId=await getMyLegacyUserId().catch(()=>null);
       let q=db.from('posts').update({is_active:!!next}).eq('id',id);
-      if(!isAdmin())q=q.eq('user_id',legacyId);
+      if(!isAdmin()){q=q.eq('auth_user_id',me.id);if(legacyId!==null&&legacyId!==undefined)q=q.or('auth_user_id.eq.'+me.id+',user_id.eq.'+legacyId);}
       const {error}=await q;if(error)return toast(error.message);
       toast(next?'Post activated':'Post deactivated');await loadFeed();
     }catch(e){toast(e.message||String(e));}
