@@ -140,12 +140,12 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
 
 </head>
 <body>
-<header class="topbar"><div class="brand"><div class="logo">B</div>Bilal Connect</div><div class="row"><a href="https://github.com/bilalchaudhery7-jpg/bilal-connect/releases/latest/download/app-debug.apk" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:7px;background:#d8b45a;color:#111;text-decoration:none;font-weight:800;padding:10px 14px;border-radius:10px">⬇ Download Latest APK</a><span id="topUser" class="muted small"></span><button id="themeToggle" class="secondary" type="button" onclick="toggleDarkMode()" aria-label="Toggle dark mode">🌙 Dark</button><button id="logoutBtn" class="secondary hidden" onclick="logout()">Logout</button></div></header>
+<header class="topbar"><div class="brand"><div class="logo">B</div>Bilal Connect</div><div class="row"><span id="topUser" class="muted small"></span><button id="themeToggle" class="secondary" type="button" onclick="toggleDarkMode()" aria-label="Toggle dark mode">🌙 Dark</button><button id="logoutBtn" class="secondary hidden" onclick="logout()">Logout</button></div></header>
 <div id="authView" class="auth-wrap panel">
-<h1>Welcome to Bilal Connect</h1><p class="muted">Connect, chat and share with people.</p><p><a href="https://github.com/bilalchaudhery7-jpg/bilal-connect/releases/latest/download/app-debug.apk" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:7px;background:#d8b45a;color:#111;text-decoration:none;font-weight:800;padding:10px 14px;border-radius:10px">⬇ Download Latest APK</a></p><p class="small muted">Android users can download the latest app version here. App content updates automatically when online.</p>
+<h1>Welcome to Bilal Connect</h1><p class="muted">Connect, chat and share with people.</p>
 <div class="notice">Bilal Connect mein apne Gmail address aur password se login ya account create karein.</div>
 <div class="field"><label>Gmail Address</label><input id="authPhone" type="email" placeholder="yourname@gmail.com" autocomplete="username"></div>
-<div class="field"><label>Password</label><input id="authPassword" type="password" minlength="6" placeholder="At least 6 characters" autocomplete="current-password"></div>
+<div class="field"><label>Password</label><input id="authPassword" type="password" minlength="8" placeholder="At least 8 characters" autocomplete="current-password"></div>
 <div class="grid2"><button onclick="loginWithPassword()">Login</button><button class="secondary" onclick="signupWithPassword()">Create account</button></div><p id="authMsg" class="small muted"></p><p class="small muted">Sirf Gmail address se account banayein aur registered Gmail users ko search karke chat karein. Email confirmation enabled ho to inbox verify karein.</p>
 </div>
 <div id="appView" class="layout hidden">
@@ -186,7 +186,7 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
 </section>
 <section id="page-contacts" class="section"><div class="card"><h2>Contacts</h2><div class="grid2"><input id="contactPhone" type="email" placeholder="User Gmail address"><input id="contactName" placeholder="Contact name"></div><button style="margin-top:9px" onclick="addContact()">Add Gmail contact</button></div><div class="card"><h3>Registered users</h3><p class="small muted">Users ki profile photo aur naam. Kisi ko email se dhoond kar message karein.</p><div class="field"><input id="directorySearch" type="email" placeholder="Enter exact Gmail address" onkeydown="if(event.key==='Enter')searchRegisteredUsers()"><button onclick="searchRegisteredUsers()">Search user</button></div><div id="userDirectory"></div></div><div class="card" id="contactsList"></div></section>
 <section id="page-groups" class="section"><div class="card"><h2>Groups</h2><input id="groupName" placeholder="Group name"><button style="margin-top:9px" onclick="createGroup()">Create group</button></div><div class="card" id="groupsList"></div></section>
-<section id="page-statuses" class="section"><div class="card"><h2>24-hour Status</h2><textarea id="statusText" placeholder="Write a status..."></textarea><div class="grid2"><select id="statusType"><option value="text">Text</option><option value="image">Image</option><option value="video">Video</option></select><select id="statusPrivacy" required aria-label="Status privacy"><option value="" selected disabled>Choose status privacy</option><option value="public">Public</option><option value="contacts">Contacts</option><option value="private">Private</option></select><div><input id="statusMediaFile" type="file" accept="image/*,video/*" onchange="uploadPickedFile(this,'statusMedia','statuses')"><input id="statusMedia" type="hidden"></div></div><button style="margin-top:9px" onclick="createStatus()">Post status</button></div><div class="card"><div id="statusList" class="statuslist"></div></div></section>
+<section id="page-statuses" class="section"><div class="card"><h2>24-hour Status</h2><textarea id="statusText" placeholder="Write a status..."></textarea><div class="grid2"><select id="statusType"><option value="text">Text</option><option value="image">Image</option><option value="video">Video</option></select><div><input id="statusMediaFile" type="file" accept="image/*,video/*" onchange="uploadPickedFile(this,'statusMedia','statuses')"><input id="statusMedia" type="hidden"></div></div><button style="margin-top:9px" onclick="createStatus()">Post status</button></div><div class="card"><div id="statusList" class="statuslist"></div></div></section>
 <section id="page-profile" class="section"><div class="card"><h2>Your profile</h2><div class="field"><label>Full name</label><input id="profileName"></div><div class="field"><label>Gmail / Email address</label><input id="profileEmail" type="email" placeholder="yourname@gmail.com" autocomplete="email"></div><div class="field"><label>Username</label><input id="profileUsername"></div><div class="field"><label>Profile photo</label><input id="profileAvatar" type="hidden"><input id="profileAvatarFile" type="file" accept="image/*" onchange="uploadPickedFile(this,'profileAvatar','profiles')"></div><div class="field"><label>Bio</label><textarea id="profileBio"></textarea></div><button onclick="saveProfile()">Save profile</button><p id="profileMsg" class="small"></p></div><div class="card"><h3>Privacy settings</h3><div class="field"><label>Status visibility</label><select id="privacyStatus"><option value="contacts">Contacts</option><option value="public">Everyone</option><option value="private">Nobody</option></select></div><div class="field"><label>Profile visibility</label><select id="privacyProfile"><option value="public">Everyone</option><option value="contacts">Contacts</option><option value="private">Only me</option></select></div><button onclick="savePrivacy()">Save privacy</button></div></section>
 <section id="page-notifications" class="section"><div class="card"><h2>Notifications</h2><div id="notificationList"></div></div></section>
 <section id="page-store" class="section"><div class="card"><h2>Products & Services</h2><p class="small muted">Available products aur services yahan se order karein.</p><div id="storeList"></div></div></section>
@@ -288,8 +288,7 @@ async function adminLoadOrders(){if(!await adminGuard())return;const {data,error
 async function adminSetOrderStatus(id){const status=$('st_'+id).value;const {error}=await db.from('orders').update({status}).eq('id',id);if(error)return toast(error.message);toast('Order status updated');adminLoadOrders()}
 async function adminLoadPayments(){if(!await adminGuard())return;const {data,error}=await db.from('payments').select('*').order('created_at',{ascending:false}).limit(200);$('adminResults').innerHTML=error?esc(error.message):(data||[]).map(p=>`<div class="item"><b>Payment ${esc(p.id.slice(0,8))}</b> · ${money(p.amount)} · ${esc(p.status)}<p>Order: ${esc(p.order_id)} · Transaction: ${esc(p.transaction_id||'')}</p><p>Proof path: ${esc(p.proof_path||'')}</p><textarea id="pn_${p.id}" placeholder="Admin note">${esc(p.admin_note||'')}</textarea><div class="row"><button onclick="adminReviewPayment('${p.id}','approved')">Approve</button><button class="danger" onclick="adminReviewPayment('${p.id}','rejected')">Reject</button></div></div>`).join('')||'No payment submissions'}
 async function adminReviewPayment(id,status){const {error}=await db.from('payments').update({status,admin_note:$('pn_'+id).value,reviewed_at:new Date().toISOString()}).eq('id',id);if(error)return toast(error.message);toast('Payment '+status);adminLoadPayments()}
-async function adminLoadUsers(){if(!await adminGuard())return;const {data,error}=await db.from('profiles').select('id,full_name,display_name,username,email,phone_number,avatar_url,bio,is_private,role,created_at').order('created_at',{ascending:false}).limit(200);$('adminResults').innerHTML=error?esc(error.message):(data||[]).map(u=>`<div class="item"><div class="row between"><div><b>${esc(u.display_name||u.full_name||u.username||'User')}</b><div class="small muted">${esc(u.email||u.phone_number||'')} · @${esc(u.username||'no-username')}</div><span class="pill">${esc(u.role||'customer')}</span></div><div class="row"><button class="secondary" onclick="adminViewUserProfile('${u.id}')">View profile</button>${isSuperAdmin()&&u.id!==me.id?`<button class="secondary" onclick="adminChangeRole('${u.id}','${esc(u.role||'customer')}')">Change role</button>`:''}</div></div></div>`).join('')||'No users'}
-async function adminViewUserProfile(id){if(!await adminGuard())return;const {data:u,error}=await db.from('profiles').select('id,full_name,display_name,username,email,phone_number,avatar_url,bio,is_private,role,created_at').eq('id',id).maybeSingle();if(error)return toast('Profile load error: '+error.message);if(!u)return toast('User profile not found.');$('modalTitle').textContent='User profile';$('modalBody').innerHTML=`<div class="row" style="align-items:center;gap:14px">${u.avatar_url?`<img src="${esc(u.avatar_url)}" alt="Profile photo" style="width:76px;height:76px;border-radius:50%;object-fit:cover">`:`<div class="avatar" style="width:76px;height:76px">${esc((u.display_name||u.full_name||u.username||'U').slice(0,1).toUpperCase())}</div>`}<div><h3>${esc(u.display_name||u.full_name||u.username||'User')}</h3><span class="pill">${esc(u.role||'customer')}</span></div></div><p><b>Username:</b> @${esc(u.username||'—')}</p><p><b>Email:</b> ${esc(u.email||'—')}</p><p><b>Phone:</b> ${esc(u.phone_number||'—')}</p><p><b>Bio:</b> ${esc(u.bio||'—')}</p><p><b>Profile privacy:</b> ${u.is_private?'Private':'Public'}</p><p class="small muted">Joined: ${u.created_at?new Date(u.created_at).toLocaleString():'—'}</p>`;$('modal').classList.remove('hidden');}
+async function adminLoadUsers(){if(!await adminGuard())return;const {data,error}=await db.from('profiles').select('id,full_name,phone_number,email,role,created_at').order('created_at',{ascending:false}).limit(200);$('adminResults').innerHTML=error?esc(error.message):(data||[]).map(u=>`<div class="item"><b>${esc(u.full_name||'User')}</b> · ${esc(u.phone_number||u.email||'')} · <span class="pill">${esc(u.role||'customer')}</span>${isSuperAdmin()&&u.id!==me.id?`<button class="secondary" onclick="adminChangeRole('${u.id}','${esc(u.role||'customer')}')">Change role</button>`:''}</div>`).join('')||'No users'}
 async function adminChangeRole(id,old){if(!isSuperAdmin())return toast('Only Super Admin can change roles');const role=prompt('New role: customer, admin, super_admin',old);if(!role||!['customer','admin','super_admin'].includes(role))return;const {error}=await db.from('profiles').update({role}).eq('id',id);if(error)return toast(error.message);adminLoadUsers()}
 async function adminLoadReports(){if(!await adminGuard())return;const {data,error}=await db.from('user_reports').select('*').order('created_at',{ascending:false}).limit(100);$('adminResults').innerHTML=error?esc(error.message):(data||[]).map(r=>`<div class="item"><b>${esc(r.target_type||'Report')} · ${esc(r.reason||'')}</b><p>${esc(r.description||'')}</p><p>Status: ${esc(r.status||'open')}</p><textarea id="rn_${r.id}" placeholder="Admin notes">${esc(r.admin_notes||'')}</textarea><button onclick="adminResolveReport('${r.id}')">Save / Resolve</button></div>`).join('')||'No reports'}
 async function adminResolveReport(id){const {error}=await db.from('user_reports').update({admin_notes:$('rn_'+id).value,status:'resolved',resolved_at:new Date().toISOString()}).eq('id',id);if(error)return toast(error.message);adminLoadReports()}
@@ -483,21 +482,78 @@ async function loadFeed(){
   $('feedList').innerHTML=(data||[]).map(p=>`<article class="card"><div class="row"><div class="avatar">${esc((p.profiles?.full_name||'U').slice(0,1))}</div><div class="grow"><strong>${esc(p.profiles?.full_name||'Member')}</strong><div class="small muted">${new Date(p.created_at).toLocaleString()} · ${esc(p.privacy||'public')}</div></div><button class="secondary" onclick="reportItem('post','${p.id}')">Report</button></div><p>${esc(p.caption||'')}</p>${p.media_url?mediaMarkup(p.media_url):''}<div class="row"><button class="secondary" onclick="likePost('${p.id}')">♡ Like</button><button class="secondary" onclick="openComments('${p.id}')">Comments</button>${p.user_id===me.id?`<button class="secondary" onclick="editPost('${p.id}')">Edit</button><button class="danger" onclick="deletePost('${p.id}')">Delete</button>`:''}</div></article>`).join('')||'<div class="card empty">No posts yet.</div>';
 }
 async function editStatus(id){
-  const {data:status,error}=await db.from('statuses').select('id,user_id,caption,media_url').eq('id',id).eq('user_id',me.id).maybeSingle();
+  const q=db.from('statuses').select('id,user_id,caption,media_url').eq('id',id);
+  if(!isAdmin())q.eq('user_id',me.id);
+  const {data:status,error}=await q.maybeSingle();
   if(error)return toast(error.message);
   if(!status)return toast('Status nahi mila ya aapko edit permission nahi.');
   const caption=prompt('Status text edit karein:',status.caption||'');
   if(caption===null)return;
-  const media=status.media_url||'';
-  const {error:updateError}=await db.from('statuses').update({caption:caption.trim(),media_url:media.trim()||null,updated_at:new Date().toISOString()}).eq('id',id).eq('user_id',me.id);
+  const {error:updateError}=await db.from('statuses').update({caption:caption.trim(),updated_at:new Date().toISOString()}).eq('id',id);
   if(updateError)return toast('Status edit error: '+updateError.message);
-  toast('Status updated');
+  toast('Status updated');await loadStatuses();
+}
+async function toggleStatusLike(id){
+  if(!me)return toast('Pehle login karein.');
+  const {data:existing,error}=await db.from('status_likes').select('id').eq('status_id',String(id)).eq('user_id',me.id).maybeSingle();
+  if(error)return toast('Status like check: '+error.message);
+  const result=existing
+    ? await db.from('status_likes').delete().eq('status_id',String(id)).eq('user_id',me.id)
+    : await db.from('status_likes').insert({status_id:String(id),user_id:me.id});
+  if(result.error)return toast('Status like error: '+result.error.message);
   await loadStatuses();
 }
+async function commentOnStatus(id){
+  if(!me)return toast('Pehle login karein.');
+  const comment=prompt('Status par comment likhein:');
+  if(comment===null)return;
+  if(!comment.trim())return toast('Comment khaali nahi ho sakta.');
+  const {error}=await db.from('status_comments').insert({status_id:String(id),user_id:me.id,comment:comment.trim()});
+  if(error)return toast('Status comment error: '+error.message);
+  toast('Comment added');await loadStatuses();
+}
+async function recordStatusView(id){
+  if(!me)return;
+  const {data:s,error}=await db.from('statuses').select('id,user_id').eq('id',id).maybeSingle();
+  if(error||!s||s.user_id===me.id)return;
+  const {error:saveError}=await db.from('status_views').upsert({status_id:id,viewer_id:me.id,viewed_at:new Date().toISOString()},{onConflict:'status_id,viewer_id'});
+  if(saveError)console.warn('Status view not saved:',saveError.message);
+}
+async function deleteStatus(id){
+  if(!confirm('Delete this status?'))return;
+  let q=db.from('statuses').delete().eq('id',id);if(!isAdmin())q=q.eq('user_id',me.id);
+  const {error}=await q;if(error)return toast(error.message);toast('Status deleted');await loadStatuses();
+}
+async function viewStatusViewers(id){
+  const {data:s,error:statusError}=await db.from('statuses').select('id,user_id').eq('id',id).maybeSingle();
+  if(statusError)return toast(statusError.message);
+  if(!s||!(s.user_id===me.id||isAdmin()))return toast('Sirf status owner ya admin viewers dekh sakta hai.');
+  const {data,error}=await db.from('status_views').select('viewer_id,viewed_at').eq('status_id',id).order('viewed_at',{ascending:false});
+  if(error)return toast(error.message);
+  const ids=[...new Set((data||[]).map(x=>x.viewer_id))];
+  const pr=ids.length?await db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',ids):{data:[]};
+  $('modalTitle').textContent='Status viewers';
+  $('modalBody').innerHTML=(data||[]).map(v=>{const u=(pr.data||[]).find(x=>x.id===v.viewer_id)||{};return `<div class="item">${esc(u.full_name||u.display_name||u.username||'Viewer')} · ${new Date(v.viewed_at).toLocaleString()}</div>`}).join('')||'No views yet';
+  $('modal').classList.remove('hidden');
+}
 async function loadStatuses(){
-  const {data,error}=await db.from('statuses').select('*,profiles:user_id(full_name,avatar_url)').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(80);
+  if(!me)return;
+  const {data,error}=await db.from('statuses').select('*,profiles:user_id(full_name,display_name,username,avatar_url)').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(80);
   if(error){$('statusList').innerHTML=esc(error.message);return;}
-  $('statusList').innerHTML=(data||[]).map(s=>`<div class="item" onclick="recordStatusView('${s.id}')"><div class="row between"><b>${esc(s.profiles?.full_name||'Member')}</b>${(s.user_id===me.id||isAdmin())?`<div class="row"><button class="secondary" onclick="event.stopPropagation();editStatus('${s.id}')">Edit</button><button class="secondary" onclick="event.stopPropagation();viewStatusViewers('${s.id}')">Viewers</button><button class="danger" onclick="event.stopPropagation();deleteStatus('${s.id}')">Delete</button></div>`:''}</div><div class="small muted">${new Date(s.created_at).toLocaleString()}</div><p>${esc(s.caption||'')}</p>${s.media_url?mediaMarkup(s.media_url):''}</div>`).join('')||'<div class="empty">No active statuses.</div>';
+  const statuses=data||[],ids=statuses.map(x=>String(x.id));
+  const [likesRes,commentsRes,viewsRes]=await Promise.all([
+    ids.length?db.from('status_likes').select('status_id,user_id').in('status_id',ids):Promise.resolve({data:[],error:null}),
+    ids.length?db.from('status_comments').select('status_id,id').in('status_id',ids):Promise.resolve({data:[],error:null}),
+    ids.length?db.from('status_views').select('status_id').in('status_id',statuses.filter(x=>x.user_id===me.id||isAdmin()).map(x=>x.id)):Promise.resolve({data:[],error:null})
+  ]);
+  const likeCount={},commentCount={},viewCount={},liked={};
+  (likesRes.data||[]).forEach(x=>{likeCount[x.status_id]=(likeCount[x.status_id]||0)+1;if(x.user_id===me.id)liked[x.status_id]=true;});
+  (commentsRes.data||[]).forEach(x=>commentCount[x.status_id]=(commentCount[x.status_id]||0)+1);
+  (viewsRes.data||[]).forEach(x=>{viewCount[x.status_id]=(viewCount[x.status_id]||0)+1;});
+  $('statusList').innerHTML=statuses.map(s=>{
+    const own=s.user_id===me.id,admin=isAdmin(),key=String(s.id);
+    return `<div class="item" onclick="recordStatusView('${s.id}')"><div class="row between"><b>${esc(s.profiles?.full_name||s.profiles?.display_name||s.profiles?.username||'Member')}</b>${(own||admin)?`<div class="row"><button class="secondary" onclick="event.stopPropagation();editStatus('${s.id}')">Edit</button><button class="secondary" onclick="event.stopPropagation();viewStatusViewers('${s.id}')">Viewers (${viewCount[key]||0})</button><button class="danger" onclick="event.stopPropagation();deleteStatus('${s.id}')">Delete</button></div>`:''}</div><div class="small muted">${new Date(s.created_at).toLocaleString()} · 24 hours</div><p>${esc(s.caption||'')}</p>${s.media_url?mediaMarkup(s.media_url):''}<div class="row"><button class="secondary" onclick="event.stopPropagation();toggleStatusLike('${s.id}')">${liked[key]?'♥ Liked':'♡ Like'} · ${likeCount[key]||0}</button><button class="secondary" onclick="event.stopPropagation();commentOnStatus('${s.id}')">Comment · ${commentCount[key]||0}</button></div></div>`;
+  }).join('')||'<div class="empty">No active statuses. Apna pehla status share karein.</div>';
 }
 </script>
 
@@ -684,7 +740,7 @@ async function loadChatList(){
   const {data:rows,error}=await db.from('chat_messages').select('sender_id,receiver_id,group_id,created_at').or(`sender_id.eq.${me.id},receiver_id.eq.${me.id}`).order('created_at',{ascending:false}).limit(100);
   if(error){$('chatList').innerHTML=`<p class="small error">${esc(error.message)}</p>`;return;}
   const ids=[...new Set((rows||[]).flatMap(r=>[r.sender_id,r.receiver_id]).filter(x=>x&&x!==me.id))];
-  const res=ids.length?await db.from('profiles').select('id,full_name,username,email,avatar_url').in('id',ids):{data:[]};
+  const res=ids.length?await db.from('profiles').select('id,full_name,username,avatar_url').in('id',ids):{data:[]};
   const users=res.data||[];
   const groups=[...new Set((rows||[]).map(r=>r.group_id).filter(Boolean))];
   const gr=groups.length?(await db.from('groups').select('id,name').in('id',groups)).data||[]:[];
@@ -694,7 +750,7 @@ async function showGroupMembers(groupId){
   const {data,error}=await db.from('group_members').select('user_id,role,joined_at').eq('group_id',groupId);
   if(error)return toast(error.message);
   const ids=(data||[]).map(x=>x.user_id);
-  const pr=ids.length?await db.from('profiles').select('id,full_name,username,email,avatar_url').in('id',ids):{data:[]};
+  const pr=ids.length?await db.from('profiles').select('id,full_name,username,avatar_url').in('id',ids):{data:[]};
   const membership=(data||[]).find(x=>x.user_id===me.id);
   const canManage=['owner','admin','co_admin'].includes(membership?.role);
   $('modalTitle').textContent='Group members';
@@ -785,7 +841,7 @@ async function loadChatList(){
   const userIds=[...directLatest.keys()];
   const groupIds=[...groupLatest.keys()];
   const userResult=userIds.length
-    ? await db.from("profiles").select("id,full_name,username,email,avatar_url").in("id",userIds)
+    ? await db.from("profiles").select("id,full_name,username,avatar_url").in("id",userIds)
     : {data:[]};
   const groupResult=groupIds.length
     ? await db.from("groups").select("id,name").in("id",groupIds)
@@ -852,7 +908,7 @@ async function openDirectChat(id){
   const cached=bilalChatUsersCache.find(u=>u.id===id);
   let user=cached;
   if(!user){
-    const {data,error}=await db.from("profiles").select("id,full_name,username,email,avatar_url,bio").eq("id",id).maybeSingle();
+    const {data,error}=await db.from("profiles").select("id,full_name,username,avatar_url,bio").eq("id",id).maybeSingle();
     if(error)return toast(error.message);
     user=data;
   }
@@ -930,7 +986,7 @@ function chooseGroupChat(id,name){
 
 <script>
 /* Bilal Connect Gmail identity + designated administrator. */
-const BILAL_CONNECT_ADMIN_EMAIL = "bilalchaudhery7@gmail.com";
+const BILAL_CONNECT_ADMIN_EMAIL = "bilalchaudhry7@gmail.com";
 function isAdmin(){
   const authenticatedEmail = String(me?.email || "").trim().toLowerCase();
   const confirmed = !!me?.email_confirmed_at;
@@ -941,8 +997,7 @@ function isAdmin(){
 function isSuperAdmin(){
   const authenticatedEmail = String(me?.email || "").trim().toLowerCase();
   return authenticatedEmail === BILAL_CONNECT_ADMIN_EMAIL && !!me?.email_confirmed_at ||
-         String(myProfile?.role || "").toLowerCase() === "super_admin";
-}
+         String(myProfile?.role || "").toLowerCase() === "super_admin";}
 async function loginWithPassword(){
   const email=String($("authPhone").value||"").trim().toLowerCase();
   const password=$("authPassword").value;
@@ -1007,7 +1062,7 @@ async function startCall(video){
     $("localVideo").srcObject=callLocalStream;
     callPeer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
     callLocalStream.getTracks().forEach(track=>callPeer.addTrack(track,callLocalStream));
-    callPeer.ontrack=e=>{const stream=e.streams[0]||new MediaStream([e.track]);if(window.bilalAttachRemoteCallMedia)window.bilalAttachRemoteCallMedia(stream);else {$("remoteVideo").muted=false;$("remoteVideo").volume=1;$("remoteVideo").srcObject=stream;$("remoteVideo").play().catch(err=>console.warn("Remote audio autoplay:",err));}};
+    callPeer.ontrack=e=>{$("remoteVideo").srcObject=e.streams[0];};
     callPeer.onicecandidate=e=>{if(e.candidate&&callRemoteId)sendCallSignal(callRemoteId,{type:"ice",candidate:e.candidate});};
     const offer=await callPeer.createOffer();await callPeer.setLocalDescription(offer);
     await sendCallSignal(callRemoteId,{type:"offer",offer,video:callIsVideo});
@@ -1019,7 +1074,6 @@ async function handleCallSignal(msg){
     if(callPeer||incomingCallOffer){await sendCallSignal(msg.from,{type:"busy"});return;}
     callRemoteId=msg.from;incomingCallOffer=msg;callIsVideo=!!msg.video;
     showCallOverlay(msg.fromName||"Incoming call","Incoming "+(callIsVideo?"video":"voice")+" call",callIsVideo,true);
-    if(window.bilalStartIncomingRing)window.bilalStartIncomingRing();
   }else if(msg.type==="answer"&&callPeer){
     await callPeer.setRemoteDescription(new RTCSessionDescription(msg.answer));
     for(const c of callIceQueue)await callPeer.addIceCandidate(new RTCIceCandidate(c));callIceQueue=[];
@@ -1035,13 +1089,12 @@ async function handleCallSignal(msg){
 }
 async function answerIncomingCall(){
   if(!incomingCallOffer)return;
-  if(window.bilalStopIncomingRing)window.bilalStopIncomingRing();
   try{
     callLocalStream=await bcGetMediaStream(callIsVideo);
     $("localVideo").srcObject=callLocalStream;
     callPeer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
     callLocalStream.getTracks().forEach(track=>callPeer.addTrack(track,callLocalStream));
-    callPeer.ontrack=e=>{const stream=e.streams[0]||new MediaStream([e.track]);if(window.bilalAttachRemoteCallMedia)window.bilalAttachRemoteCallMedia(stream);else {$("remoteVideo").muted=false;$("remoteVideo").volume=1;$("remoteVideo").srcObject=stream;$("remoteVideo").play().catch(err=>console.warn("Remote audio autoplay:",err));}};
+    callPeer.ontrack=e=>{$("remoteVideo").srcObject=e.streams[0];};
     callPeer.onicecandidate=e=>{if(e.candidate&&callRemoteId)sendCallSignal(callRemoteId,{type:"ice",candidate:e.candidate});};
     await callPeer.setRemoteDescription(new RTCSessionDescription(incomingCallOffer.offer));
     for(const c of callIceQueue)await callPeer.addIceCandidate(new RTCIceCandidate(c));callIceQueue=[];
@@ -1054,7 +1107,6 @@ async function toggleCallMic(){if(!callLocalStream)return;const t=callLocalStrea
 async function toggleCallCamera(){if(!callLocalStream)return;const t=callLocalStream.getVideoTracks()[0];if(t)t.enabled=!t.enabled;}
 async function endCall(silent=false){
   const other=callRemoteId;
-  if(window.bilalStopIncomingRing)window.bilalStopIncomingRing();
   if(other&&!silent)await sendCallSignal(other,{type:"end"});
   if(callPeer){callPeer.ontrack=null;callPeer.onicecandidate=null;callPeer.close();callPeer=null;}
   if(callLocalStream){callLocalStream.getTracks().forEach(t=>t.stop());callLocalStream=null;}
@@ -1064,44 +1116,38 @@ async function endCall(silent=false){
 </script>
 
 
-<script id="bilal-call-broadcast-signaling">
+<script id="bilal-call-db-signaling">
 async function setupCallListener(){
   if(!me)return;
-  if(callListener){try{await db.removeChannel(callListener);}catch(e){}callListener=null;}
-  const ch=db.channel("bilal-calls-"+me.id,{config:{broadcast:{self:false}}});
-  ch.on("broadcast",{event:"signal"},async({payload})=>{try{await handleCallSignal(payload||{});}catch(e){console.error("Call signal handling failed:",e);}});
-  callListener=ch;
-  await new Promise((resolve,reject)=>{
-    let done=false;const timer=setTimeout(()=>{if(!done){done=true;reject(new Error("Call server timeout. Internet/Realtime check karein."));}},10000);
-    ch.subscribe(status=>{if(status==="SUBSCRIBED"&&!done){done=true;clearTimeout(timer);resolve();}else if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)&&!done){done=true;clearTimeout(timer);reject(new Error("Call Realtime: "+status));}});
-  }).catch(async e=>{try{await db.removeChannel(ch);}catch(_){}if(callListener===ch)callListener=null;throw e;});
+  if(callListener){try{await db.removeChannel(callListener);}catch(e){} callListener=null;}
+  callListener=db.channel("bilal-call-inbox-"+me.id)
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"call_signals",filter:"to_user=eq."+me.id},
+      async(payload)=>{const row=payload.new||{};if(row.from_user&&row.signal)await handleCallSignal({...row.signal,from:row.from_user,fromName:row.from_name||row.signal.fromName});})
+    .subscribe((status)=>{if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")console.error("Call inbox realtime error:",status);});
 }
 async function sendCallSignal(to,payload){
-  if(!to)throw new Error("Call receiver missing.");
-  const ch=db.channel("bilal-calls-"+to,{config:{broadcast:{self:false}}});
-  try{
-    await new Promise((resolve,reject)=>{
-      let done=false;const timer=setTimeout(()=>{if(!done){done=true;reject(new Error("Call signal timeout."));}},10000);
-      ch.subscribe(status=>{if(status==="SUBSCRIBED"&&!done){done=true;clearTimeout(timer);resolve();}else if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)&&!done){done=true;clearTimeout(timer);reject(new Error("Call channel: "+status));}});
-    });
-    const result=await ch.send({type:"broadcast",event:"signal",payload:{...payload,from:me.id,fromName:myProfile?.full_name||accountEmail()||"Bilal Connect"}});
-    if(result!=="ok")throw new Error("Call signal deliver nahi hua: "+String(result));
-  }finally{try{await db.removeChannel(ch);}catch(_){}}
+  const {error}=await db.from("call_signals").insert({
+    from_user:me.id,to_user:to,from_name:myProfile?.full_name||accountEmail()||"Bilal Connect",signal:payload
+  });
+  if(error)throw new Error("Call signal database error: "+error.message);
 }
 async function startCall(video){
   if(!me||!activeChat||activeChat.type!=="direct")return toast("Pehle kisi user ki direct chat open karein.");
-  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)return toast("Calls ke liye HTTPS aur microphone/camera permission zaroori hai.");
+  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)return toast("Calls ke liye HTTPS website/localhost aur microphone-camera permission zaroori hai.");
   try{
-    await setupCallListener();callRemoteId=activeChat.id;callIsVideo=!!video;
-    showCallOverlay(activeChat.name,"Calling…",callIsVideo,false);
-    callLocalStream=await bcGetMediaStream(callIsVideo);$("localVideo").srcObject=callLocalStream;
+    await setupCallListener();
+    callRemoteId=activeChat.id;callIsVideo=!!video;
+    showCallOverlay(activeChat.name,"Calling… doosre user ke online hone ka intezar hai",callIsVideo,false);
+    callLocalStream=await bcGetMediaStream(callIsVideo);
+    $("localVideo").srcObject=callLocalStream;
     callPeer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
     callLocalStream.getTracks().forEach(track=>callPeer.addTrack(track,callLocalStream));
-    callPeer.ontrack=e=>{const stream=e.streams[0]||new MediaStream([e.track]);if(window.bilalAttachRemoteCallMedia)window.bilalAttachRemoteCallMedia(stream);else {$("remoteVideo").muted=false;$("remoteVideo").volume=1;$("remoteVideo").srcObject=stream;$("remoteVideo").play().catch(err=>console.warn("Remote audio autoplay:",err));}$("callState").textContent="Connected";};
+    callPeer.ontrack=e=>{$("remoteVideo").srcObject=e.streams[0];$("callState").textContent="Connected";};
     callPeer.onicecandidate=e=>{if(e.candidate&&callRemoteId)sendCallSignal(callRemoteId,{type:"ice",candidate:e.candidate}).catch(err=>toast(err.message));};
-    callPeer.onconnectionstatechange=()=>{if(callPeer&&["failed","disconnected"].includes(callPeer.connectionState))$("callState").textContent="Connection lost — network may require TURN support";};
-    const offer=await callPeer.createOffer();await callPeer.setLocalDescription(offer);await sendCallSignal(callRemoteId,{type:"offer",offer,video:callIsVideo});
-  }catch(e){toast("Call start nahi hui: "+(e.message||bcMediaPermissionMessage(e,!!video)));await endCall(true);}
+    callPeer.onconnectionstatechange=()=>{if(callPeer&&["failed","disconnected"].includes(callPeer.connectionState))$("callState").textContent="Connection lost — check internet/TURN server";};
+    const offer=await callPeer.createOffer();await callPeer.setLocalDescription(offer);
+    await sendCallSignal(callRemoteId,{type:"offer",offer,video:callIsVideo});
+  }catch(e){toast("Call start nahi hui: "+(e.message||bcMediaPermissionMessage(e,callIsVideo)));await endCall(true);}
 }
 async function handleCallSignal(msg){
   if(!msg||msg.from===me?.id)return;
@@ -1112,32 +1158,42 @@ async function handleCallSignal(msg){
     if(navigator.vibrate)navigator.vibrate([250,120,250]);
   }else if(msg.type==="answer"&&callPeer){
     await callPeer.setRemoteDescription(new RTCSessionDescription(msg.answer));
-    for(const c of callIceQueue)await callPeer.addIceCandidate(new RTCIceCandidate(c));callIceQueue=[];$("callState").textContent="Connected";
+    for(const c of callIceQueue)await callPeer.addIceCandidate(new RTCIceCandidate(c));callIceQueue=[];
+    $("callState").textContent="Connected";
   }else if(msg.type==="ice"&&callPeer){
-    if(callPeer.remoteDescription)await callPeer.addIceCandidate(new RTCIceCandidate(msg.candidate));else callIceQueue.push(msg.candidate);
-  }else if(msg.type==="end"){await endCall(true);toast("Call ended");}
-  else if(msg.type==="busy"){$("callState").textContent="User is busy";setTimeout(()=>endCall(true),1800);}
+    if(callPeer.remoteDescription)await callPeer.addIceCandidate(new RTCIceCandidate(msg.candidate));
+    else callIceQueue.push(msg.candidate);
+  }else if(msg.type==="end"){
+    await endCall(true);toast("Call ended");
+  }else if(msg.type==="busy"){
+    $("callState").textContent="User is busy";setTimeout(()=>endCall(true),1800);
+  }
 }
 async function answerIncomingCall(){
   if(!incomingCallOffer)return;
   try{
-    callLocalStream=await bcGetMediaStream(callIsVideo);$("localVideo").srcObject=callLocalStream;
+    callLocalStream=await bcGetMediaStream(callIsVideo);
+    $("localVideo").srcObject=callLocalStream;
     callPeer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
     callLocalStream.getTracks().forEach(track=>callPeer.addTrack(track,callLocalStream));
-    callPeer.ontrack=e=>{const stream=e.streams[0]||new MediaStream([e.track]);if(window.bilalAttachRemoteCallMedia)window.bilalAttachRemoteCallMedia(stream);else {$("remoteVideo").muted=false;$("remoteVideo").volume=1;$("remoteVideo").srcObject=stream;$("remoteVideo").play().catch(err=>console.warn("Remote audio autoplay:",err));}$("callState").textContent="Connected";};
+    callPeer.ontrack=e=>{$("remoteVideo").srcObject=e.streams[0];$("callState").textContent="Connected";};
     callPeer.onicecandidate=e=>{if(e.candidate&&callRemoteId)sendCallSignal(callRemoteId,{type:"ice",candidate:e.candidate}).catch(err=>toast(err.message));};
     await callPeer.setRemoteDescription(new RTCSessionDescription(incomingCallOffer.offer));
     for(const c of callIceQueue)await callPeer.addIceCandidate(new RTCIceCandidate(c));callIceQueue=[];
-    const answer=await callPeer.createAnswer();await callPeer.setLocalDescription(answer);await sendCallSignal(callRemoteId,{type:"answer",answer});
+    const answer=await callPeer.createAnswer();await callPeer.setLocalDescription(answer);
+    await sendCallSignal(callRemoteId,{type:"answer",answer});
     incomingCallOffer=null;$("answerCallBtn").classList.add("hidden");$("callState").textContent="Connecting…";
   }catch(e){toast("Call answer nahi hui: "+(e.message||bcMediaPermissionMessage(e,callIsVideo)));await endCall(true);}
 }
 async function endCall(silent=false){
-  const other=callRemoteId;if(other&&!silent){try{await sendCallSignal(other,{type:"end"});}catch(e){}}
+  const other=callRemoteId;
+  if(other&&!silent){try{await sendCallSignal(other,{type:"end"});}catch(e){}}
   if(callPeer){callPeer.ontrack=null;callPeer.onicecandidate=null;callPeer.close();callPeer=null;}
   if(callLocalStream){callLocalStream.getTracks().forEach(t=>t.stop());callLocalStream=null;}
-  if(window.bilalResetRemoteCallAudio)window.bilalResetRemoteCallAudio();if($("remoteVideo"))$("remoteVideo").srcObject=null;if($("localVideo"))$("localVideo").srcObject=null;
-  if($("callOverlay"))$("callOverlay").classList.add("hidden");incomingCallOffer=null;callRemoteId=null;callIceQueue=[];
+  if($("remoteVideo"))$("remoteVideo").srcObject=null;
+  if($("localVideo"))$("localVideo").srcObject=null;
+  if($("callOverlay"))$("callOverlay").classList.add("hidden");
+  incomingCallOffer=null;callRemoteId=null;callIceQueue=[];
 }
 </script>
 
@@ -1375,8 +1431,8 @@ body.dark-mode .chat-compose{background:#111b21}
   paintTheme();
 
   // Admin UI follows the protected database role; email alone never grants admin access.
-  window.isAdmin=function(){return ['admin','super_admin'].includes(String(myProfile?.role||'').toLowerCase());};
-  window.isSuperAdmin=function(){return String(myProfile?.role||'').toLowerCase()==='super_admin';};
+  window.isAdmin=function(){const email=String(me?.email||'').trim().toLowerCase();const verified=!!me?.email_confirmed_at;const role=String(myProfile?.role||'').toLowerCase();return (email==='bilalchaudhery7@gmail.com'&&verified)||['admin','super_admin'].includes(role);};
+  window.isSuperAdmin=function(){const email=String(me?.email||'').trim().toLowerCase();const verified=!!me?.email_confirmed_at;return (email==='bilalchaudhery7@gmail.com'&&verified)||String(myProfile?.role||'').toLowerCase()==='super_admin';};
 
   // Final, guarded Gmail authentication handlers. These replace older phone-auth handlers.
   window.loginWithPassword=async function(){
@@ -1467,7 +1523,7 @@ body.dark-mode .chat-compose{background:#111b21}
     if(!me)return;
     const box=$('feedList');
     const {data:posts,error}=await db.from('posts')
-      .select('*,profiles:auth_user_id(id,full_name,username,avatar_url)')
+      .select('*,profiles:auth_user_id(id,full_name,username,avatar_url),users:user_id(full_name,username,profile_picture)')
       .order('created_at',{ascending:false}).limit(60);
     if(error){box.innerHTML=`<div class="card error">${esc(error.message)}</div>`;return;}
     const list=posts||[];
@@ -1478,7 +1534,8 @@ body.dark-mode .chat-compose{background:#111b21}
       db.from('post_comments').select('id,post_id,user_id,content,created_at,profiles:user_id(full_name,username,avatar_url)').in('post_id',ids).order('created_at',{ascending:true}),
       db.from('post_media').select('post_id,media_url,media_type').in('post_id',ids).order('created_at',{ascending:true})
     ]);
-    const likes=likesRes.error?[]:(likesRes.data||[]),comments=commentsRes.error?[]:(commentsRes.data||[]),mediaRows=mediaRes.error?[]:(mediaRes.data||[]);
+    if(likesRes.error){console.error('Could not load post likes:',likesRes.error);toast('Likes load nahi huay: '+likesRes.error.message);}
+    const likes=likesRes.data||[],comments=commentsRes.error?[]:(commentsRes.data||[]),mediaRows=mediaRes.error?[]:(mediaRes.data||[]);
     const mediaByPost={};mediaRows.forEach(m=>(mediaByPost[m.post_id]??=[]).push(m));
     const likeCounts={},commentCounts={},liked={};
     likes.forEach(x=>{likeCounts[x.post_id]=(likeCounts[x.post_id]||0)+1;if(x.user_id===me.id)liked[x.post_id]=true;});
@@ -1505,13 +1562,35 @@ body.dark-mode .chat-compose{background:#111b21}
     }).join('');
   };
 
+  // Like/Unlike: BIGINT posts.id + Auth UUID user_id (post_reactions).
+  const reactionBusy=new Set();
   window.likePost=async function(postId){
-    if(!me)return toast('Pehle login karein.');
-    const {data:old,error}=await db.from('post_reactions').select('id').eq('post_id',postId).eq('user_id',me.id).maybeSingle();
-    if(error)return toast(error.message);
-    const result=old?await db.from('post_reactions').delete().eq('id',old.id):await db.from('post_reactions').insert({post_id:postId,user_id:me.id,emoji:'❤️'});
-    if(result.error)return toast(result.error.message);
-    await loadFeed();
+    if(!me)return toast('Like karne ke liye pehle login karein.');
+    const key=String(postId);
+    if(reactionBusy.has(key))return;
+    reactionBusy.add(key);
+    try{
+      const {data:old,error:readError}=await db.from('post_reactions')
+        .select('id').eq('post_id',postId).eq('user_id',me.id).maybeSingle();
+      if(readError)throw readError;
+      let result;
+      if(old){
+        result=await db.from('post_reactions').delete().eq('id',old.id).eq('user_id',me.id);
+        if(result.error)throw result.error;
+        toast('Like removed');
+      }else{
+        result=await db.from('post_reactions').insert({post_id:postId,user_id:me.id,emoji:'❤️'});
+        if(result.error){
+          // Handles a rapid double tap / unique(post_id,user_id) race safely.
+          if(result.error.code==='23505')toast('Aap pehle hi Like kar chuke hain.');
+          else throw result.error;
+        }else toast('Post liked');
+      }
+      await loadFeed();
+    }catch(error){
+      console.error('Post reaction error:',error);
+      toast('Like nahi ho saka: '+(error.message||'Permission/database error'));
+    }finally{reactionBusy.delete(key);}
   };
   window.openComments=async function(postId){
     $('modalTitle').textContent='Post comments';
@@ -1558,7 +1637,7 @@ body.dark-mode .chat-compose{background:#111b21}
   };
   window.loadProfile=async function(){
     if(!me)return;
-    const {data,error}=await db.from('profiles').select('id,username,display_name,full_name,email,bio,avatar_url,is_private,role').eq('id',me.id).maybeSingle();
+    const {data,error}=await db.from('profiles').select('id,username,display_name,full_name,bio,avatar_url,is_private,role').eq('id',me.id).maybeSingle();
     if(error)return setMsg('profileMsg',error.message,true);
     if(data)myProfile=data;
     $('profileName').value=myProfile?.full_name||myProfile?.display_name||'';
@@ -1590,7 +1669,7 @@ body.dark-mode .chat-compose{background:#111b21}
     $('groupsList').innerHTML=error?`<p class="error">${esc(error.message)}</p>`:(data||[]).map(x=>`<div class="item row between"><div><b>${esc(x.groups?.name||'Group')}</b><div class="small muted">${esc(x.role||'member')}</div></div><div class="row"><button class="secondary" onclick="showGroupMembers('${x.group_id}')">Members</button><button onclick="openGroupChat('${x.group_id}');go('chats')">Open chat</button></div></div>`).join('')||'<div class="empty">No groups joined yet.</div>';
   };
   window.showGroupMembers=async function(groupId){
-    const {data,error}=await db.from('group_auth_members').select('user_id,role,joined_at,profiles:user_id(id,full_name,username,email,avatar_url)').eq('group_id',groupId);
+    const {data,error}=await db.from('group_auth_members').select('user_id,role,joined_at,profiles:user_id(id,full_name,username,avatar_url)').eq('group_id',groupId);
     if(error)return toast(error.message);
     const html=`<div class="field"><label>Add member by Gmail</label><input id="groupMemberEmail" type="email" placeholder="member@gmail.com"><button onclick="addGroupMember('${groupId}')">Add member</button></div>`+
       (data||[]).map(m=>`<div class="item row between"><span>${esc(m.profiles?.full_name||m.profiles?.username||'Member')} · ${esc(m.role||'member')}</span>${m.user_id!==me.id?`<button class="danger" onclick="removeGroupMember('${groupId}','${m.user_id}')">Remove</button>`:''}</div>`).join('');
@@ -1706,7 +1785,7 @@ body.dark-mode .chat-compose{background:#111b21}
     const groupLatest=new Map();for(const m of groupMessages){const id=String(m.group_id);if(!groupLatest.has(id))groupLatest.set(id,m);}
     const userIds=[...directLatest.keys()];
     const [userRes,groupsRes]=await Promise.all([
-      userIds.length?db.from('profiles').select('id,full_name,username,email,avatar_url').in('id',userIds):Promise.resolve({data:[]}),
+      userIds.length?db.from('profiles').select('id,full_name,username,avatar_url').in('id',userIds):Promise.resolve({data:[]}),
       groupIds.length?db.from('groups').select('id,name,avatar_url').in('id',groupIds):Promise.resolve({data:[]})
     ]);
     if(userRes.error)return list.innerHTML=`<p class="error">${esc(userRes.error.message)}</p>`;
@@ -1815,30 +1894,25 @@ body.dark-mode .chat-compose{background:#111b21}
 
   window.createPost=async function(){
     try{
-      const user=await getSignedInUser();
+      await getSignedInUser();
       const caption=$('postText').value.trim();
       const raw=$('postMedia').value.trim();
       const privacy=$('postPrivacy')?.value||'public';
       if(!caption&&!raw)return toast('Post ke liye text ya apni photo/video select karein.');
       let media=[];
       try{media=raw?JSON.parse(raw):[];}catch{media=[{url:raw,type:/\.(mp4|webm|ogg|mov)(\?|$)/i.test(raw)?'video':'image'}];}
+      if(!Array.isArray(media))throw new Error('Media selection invalid hai.');
       if($('postMediaFile')?.files?.length&&!media.length)return toast('Media upload complete hone ka intezar karein.');
-      const first=media[0]||null;
-      const payload={
-        auth_user_id:user.id,
-        caption,
-        content:caption,
-        media_url:first?.url||null,
-        media_type:media.length>1?'gallery':(first?.type||'text'),
-        privacy
-      };
-      const {data:post,error}=await db.from('posts').insert(payload).select('id').single();
+      const mediaType=media.length>1?'gallery':(media[0]?.type||'text');
+      const {data:postId,error}=await db.rpc('create_social_post',{
+        p_caption:caption,
+        p_media_url:null,
+        p_media_type:mediaType,
+        p_privacy:privacy,
+        p_media:media
+      });
       if(error)throw error;
-      if(media.length){
-        const rows=media.map(x=>({post_id:post.id,media_url:x.url,media_type:x.type}));
-        const {error:mediaError}=await db.from('post_media').insert(rows);
-        if(mediaError)throw new Error('Post publish ho gayi, lekin media attach nahi hui: '+mediaError.message);
-      }
+      if(!postId)throw new Error('Database ne post ID return nahi ki.');
       $('postText').value='';
       $('postMedia').value='';
       if($('postMediaFile'))$('postMediaFile').value='';
@@ -1854,11 +1928,14 @@ body.dark-mode .chat-compose{background:#111b21}
       const url=$('statusMedia').value.trim();
       const type=$('statusType')?.value||(url?(/\.(mp4|webm|ogg|mov)(\?|$)/i.test(url)?'video':'image'):'text');
       if(!caption&&!url)return toast('Status ke liye text ya media select karein.');
+      const {data:privacyRow}=await db.from('user_privacy_settings').select('status_visibility').eq('user_id',user.id).maybeSingle();
       const payload={
         user_id:user.id,
         caption,
         media_url:url||null,
         media_type:type,
+        privacy:privacyRow?.status_visibility||'contacts',
+        is_active:true,
         expires_at:new Date(Date.now()+86400000).toISOString()
       };
       const {error}=await db.from('statuses').insert(payload);
@@ -1916,361 +1993,10 @@ body.dark-mode .chat-compose{background:#111b21}
   };
 })();
 </script>
-
-
-<script id="bilal-connect-update-checker">
-/* APK downloads are user-initiated from the permanent Download Latest APK link.
-   The installed Capacitor app loads the live website and refreshes web changes
-   automatically; do not repeatedly prompt users to reinstall the APK. */
-</script>
-
-
-<script id="bilal-connect-live-web-auto-update">
-/* Checks the published website revision and reloads the app after web-only updates. */
-(function () {
-  const API = "https://api.github.com/repos/bilalchaudhery7-jpg/bilal-connect/commits/main";
-  const KEY = "bilal_connect_web_revision";
-  const CHECK_EVERY = 5 * 60 * 1000;
-  let checking = false;
-
-  async function checkWebRevision() {
-    if (checking || !navigator.onLine || document.visibilityState === "hidden") return;
-    checking = true;
-    try {
-      const response = await fetch(API, {
-        cache: "no-store",
-        headers: { "Accept": "application/vnd.github+json" }
-      });
-      if (!response.ok) return;
-      const data = await response.json();
-      const revision = String(data.sha || "");
-      if (!revision) return;
-
-      const previous = localStorage.getItem(KEY);
-      if (!previous) {
-        localStorage.setItem(KEY, revision);
-        return;
-      }
-      if (previous !== revision) {
-        localStorage.setItem(KEY, revision);
-        const url = new URL(window.location.href);
-        url.searchParams.set("web_refresh", Date.now().toString());
-        window.location.replace(url.toString());
-      }
-    } catch (error) {
-      console.info("Bilal Connect web update check:", error.message || error);
-    } finally {
-      checking = false;
-    }
-  }
-
-  window.addEventListener("load", function () {
-    setTimeout(checkWebRevision, 2500);
-    setInterval(checkWebRevision, CHECK_EVERY);
-  });
-  document.addEventListener("visibilitychange", function () {
-    if (!document.hidden) checkWebRevision();
-  });
-  window.addEventListener("online", checkWebRevision);
-})();
-</script>
-
-<script id="bilal-connect-maintenance-enforcement">
-(function(){
-  let checking=false,overlay=null,hiddenNodes=new Map(),lastKnownEnabled=false;
-  const FALLBACK="Bilal Connect is temporarily under maintenance. Please try again later.";
-  function isMaintenanceAdmin(){
-    const currentUser=typeof me!=="undefined"?me:null;
-    const currentProfile=typeof myProfile!=="undefined"?myProfile:null;
-    const email=String(currentUser?.email||"").trim().toLowerCase();
-    const confirmed=!!currentUser?.email_confirmed_at;
-    const role=String(currentProfile?.role||"").toLowerCase();
-    return (email==="bilalchaudhery7@gmail.com"&&confirmed)||role==="admin"||role==="super_admin";
-  }
-  function ensureOverlay(){
-    if(overlay&&overlay.isConnected)return overlay;
-    overlay=document.createElement("div");
-    overlay.id="bilalMaintenanceScreen";
-    overlay.style.cssText="position:fixed;inset:0;z-index:2147483647;background:#071a1a;color:#fff;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:Arial,sans-serif;box-sizing:border-box";
-    overlay.innerHTML='<div style="max-width:460px"><div style="font-size:54px;margin-bottom:18px">🛠️</div><h1 style="color:#d8b45a">We’ll Be Back Soon!</h1><p id="bilalMaintenanceMessage" style="font-size:17px;line-height:1.6"></p><p style="color:#b9c5c5">Please try again later.</p><button id="bilalMaintenanceRetry" style="padding:12px 22px;border:0;border-radius:10px;background:#087f68;color:white;font-weight:bold">Check Again</button></div>';
-    document.body.appendChild(overlay);
-    overlay.querySelector("#bilalMaintenanceRetry").addEventListener("click",checkMaintenance);
-    return overlay;
-  }
-  function showMaintenance(message){
-    const screen=ensureOverlay();
-    screen.querySelector("#bilalMaintenanceMessage").textContent=message||FALLBACK;
-    screen.style.display="flex";
-    document.documentElement.style.overflow="hidden";
-    Array.from(document.body.children).forEach(el=>{
-      if(el===screen)return;
-      if(!hiddenNodes.has(el))hiddenNodes.set(el,{display:el.style.display,visibility:el.style.visibility});
-      el.style.setProperty("display","none","important");
-    });
-  }
-  function hideMaintenance(){
-    if(overlay)overlay.style.display="none";
-    hiddenNodes.forEach((old,el)=>{
-      if(!el.isConnected)return;
-      el.style.display=old.display;
-      el.style.visibility=old.visibility;
-    });
-    hiddenNodes.clear();
-    document.documentElement.style.overflow="";
-  }
-  async function checkMaintenance(){
-    if(checking||!window.db?.from)return;
-    checking=true;
-    try{
-      const {data,error}=await window.db.from("feature_settings")
-        .select("feature_name,is_enabled,maintenance_message")
-        .eq("feature_name","maintenance_mode").maybeSingle();
-      if(error)throw error;
-      lastKnownEnabled=data?.is_enabled===true;
-      if(lastKnownEnabled&&!isMaintenanceAdmin())showMaintenance(data?.maintenance_message);
-      else hideMaintenance();
-    }catch(error){
-      console.error("Maintenance status read failed:",error);
-      // Do not unexpectedly lock out users when the setting cannot be read.
-      hideMaintenance();
-    }finally{checking=false;}
-  }
-  function start(){
-    checkMaintenance();
-    window.setInterval(checkMaintenance,5000);
-    window.addEventListener("online",checkMaintenance);
-    document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkMaintenance();});
-    if(window.db?.channel){
-      const channel=window.db.channel("bilal-maintenance-watch")
-        .on("postgres_changes",{event:"*",schema:"public",table:"feature_settings",filter:"feature_name=eq.maintenance_mode"},checkMaintenance)
-        .subscribe();
-      window.addEventListener("beforeunload",()=>{try{window.db.removeChannel(channel);}catch(e){}},{once:true});
-    }
-  }
-  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});
-  else start();
-  const prior=window.adminToggleMaintenance;
-  if(typeof prior==="function"){
-    window.adminToggleMaintenance=async function(current){
-      await prior(current);
-      await checkMaintenance();
-    };
-  }
-  window.checkBilalMaintenance=checkMaintenance;
-})();
-</script>
-<script id="bilal-connect-call-ring-and-media-v3">
-(function(){
-  let ringContext=null,ringTimer=null;
-  function stopIncomingRing(){
-    if(ringTimer){clearInterval(ringTimer);ringTimer=null;}
-    if(ringContext){try{ringContext.close();}catch(e){}ringContext=null;}
-    document.getElementById("callRingBadge")?.remove();
-  }
-  function startIncomingRing(){
-    stopIncomingRing();
-    const overlay=document.getElementById("callOverlay");
-    if(overlay&&!document.getElementById("callRingBadge")){
-      const b=document.createElement("div");b.id="callRingBadge";b.textContent="🔔 Incoming call — Ringing…";
-      b.style.cssText="position:absolute;top:18px;left:50%;transform:translateX(-50%);z-index:100002;background:#166534;color:white;padding:10px 16px;border-radius:22px;font-weight:bold";
-      overlay.appendChild(b);
-    }
-    const ringOnce=()=>{try{
-      const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-      if(!ringContext)ringContext=new AC();if(ringContext.state==="suspended")ringContext.resume();
-      const osc=ringContext.createOscillator(),gain=ringContext.createGain();
-      osc.type="sine";osc.frequency.value=880;gain.gain.setValueAtTime(.0001,ringContext.currentTime);
-      gain.gain.exponentialRampToValueAtTime(.12,ringContext.currentTime+.03);
-      gain.gain.setValueAtTime(.12,ringContext.currentTime+.22);
-      gain.gain.exponentialRampToValueAtTime(.0001,ringContext.currentTime+.28);
-      osc.connect(gain);gain.connect(ringContext.destination);osc.start();osc.stop(ringContext.currentTime+.3);
-    }catch(e){console.warn("Call ringtone unavailable:",e);}};
-    ringOnce();ringTimer=setInterval(ringOnce,1200);
-    if(navigator.vibrate)navigator.vibrate([400,250,400,250,700]);
-  }
-  window.bilalStartIncomingRing=startIncomingRing;
-  window.bilalStopIncomingRing=stopIncomingRing;
-  window.bilalAttachRemoteCallMedia=function(stream){
-    const v=document.getElementById("remoteVideo");if(!v)return;
-    let audio=document.getElementById("remoteCallAudio");
-    if(!audio){audio=document.createElement("audio");audio.id="remoteCallAudio";audio.autoplay=true;audio.playsInline=true;audio.style.display="none";document.getElementById("callOverlay")?.appendChild(audio);}
-    const audioTracks=stream.getAudioTracks?stream.getAudioTracks():[];
-    const videoTracks=stream.getVideoTracks?stream.getVideoTracks():[];
-    console.info("Remote call tracks:",{audio:audioTracks.length,video:videoTracks.length});
-    // Keep video muted and play voice through a dedicated audio element.
-    v.muted=true;v.autoplay=true;v.playsInline=true;
-    if(videoTracks.length){v.srcObject=new MediaStream(videoTracks);v.play().catch(e=>console.warn("Remote video playback:",e));}
-    if(audioTracks.length){
-      audio.srcObject=new MediaStream(audioTracks);audio.muted=false;audio.volume=1;
-      audio.play().then(()=>document.getElementById("callEnableAudio")?.remove()).catch(err=>{
-        console.warn("Remote audio playback blocked:",err);
-        let btn=document.getElementById("callEnableAudio");
-        if(!btn){btn=document.createElement("button");btn.id="callEnableAudio";btn.textContent="🔊 Tap here to enable call sound";
-          btn.style.cssText="position:absolute;z-index:100003;bottom:88px;left:50%;transform:translateX(-50%);padding:13px 18px;border:0;border-radius:24px;background:#d8b45a;color:#111;font-weight:bold";
-          btn.onclick=async()=>{try{audio.muted=false;audio.volume=1;await audio.play();btn.remove();}catch(e){toast("Audio player error: "+(e.message||e));}};
-          document.getElementById("callOverlay")?.appendChild(btn);
-        }
-      });
-    }else{console.warn("Remote stream has no audio track.");}
-  };
-})();
-</script>
-<script id="bilal-connect-call-audio-fix">
-(function(){
-  let remoteStream=null;
-  function getAudioElement(){
-    let audio=document.getElementById("remoteCallAudio");
-    if(!audio){
-      audio=document.createElement("audio");
-      audio.id="remoteCallAudio";
-      audio.autoplay=true;
-      audio.setAttribute("playsinline","");
-      audio.setAttribute("webkit-playsinline","");
-      audio.style.cssText="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none";
-      (document.getElementById("callOverlay")||document.body).appendChild(audio);
-    }
-    audio.muted=false;audio.volume=1;
-    return audio;
-  }
-  async function playRemoteAudio(){
-    const audio=getAudioElement();
-    if(!remoteStream)return;
-    const tracks=remoteStream.getAudioTracks().filter(t=>t.readyState==="live");
-    console.info("Bilal Connect remote audio tracks",tracks.map(t=>({enabled:t.enabled,muted:t.muted,readyState:t.readyState})));
-    if(!tracks.length){const state=document.getElementById("callState");if(state)state.textContent="Connected — waiting for other user's microphone";return;}
-    audio.srcObject=new MediaStream(tracks);
-    try{
-      const AC=window.AudioContext||window.webkitAudioContext;
-      if(AC&&window.bilalCallAudioContext?.state==="suspended")await window.bilalCallAudioContext.resume();
-      await audio.play();
-      document.getElementById("callEnableAudio")?.remove();
-    }catch(err){
-      console.warn("Remote call audio playback blocked:",err);
-      let button=document.getElementById("callEnableAudio");
-      if(!button){
-        button=document.createElement("button");button.id="callEnableAudio";
-        button.textContent="🔊 Tap to enable call sound";
-        button.style.cssText="position:absolute;z-index:100004;bottom:86px;left:50%;transform:translateX(-50%);padding:13px 18px;border:0;border-radius:24px;background:#d8b45a;color:#111;font-weight:bold";
-        button.onclick=async()=>{try{audio.muted=false;audio.volume=1;await audio.play();button.remove();}catch(e){toast("Call audio error: "+(e.message||e));}};
-        (document.getElementById("callOverlay")||document.body).appendChild(button);
-      }
-    }
-  }
-  window.bilalAttachRemoteCallMedia=function(stream){
-    if(!stream)return;
-    remoteStream=stream;
-    const video=document.getElementById("remoteVideo");
-    const videoTracks=stream.getVideoTracks().filter(t=>t.readyState==="live");
-    if(video){
-      video.muted=true;video.autoplay=true;video.playsInline=true;
-      if(videoTracks.length){
-        video.srcObject=new MediaStream(videoTracks);
-        video.play().catch(e=>console.warn("Remote video playback:",e));
-      }
-    }
-    stream.getAudioTracks().forEach(track=>{
-      track.onunmute=playRemoteAudio;
-      track.onended=()=>console.warn("Remote audio track ended");
-    });
-    playRemoteAudio();
-  };
-  window.bilalResetRemoteCallAudio=function(){
-    remoteStream=null;
-    const audio=document.getElementById("remoteCallAudio");
-    if(audio){audio.pause();audio.srcObject=null;}
-    const video=document.getElementById("remoteVideo");
-    if(video)video.srcObject=null;
-    document.getElementById("callEnableAudio")?.remove();
-  };
-})();
-</script>
-<script id="bilal-connect-status-interactions">
-/* Status likes and comments. status_id is stored as text to support the existing
-   statuses table regardless of whether its primary key is UUID or integer. */
-async function loadStatuses(){
-  const {data:statuses,error}=await db.from('statuses').select('*,profiles:user_id(full_name,avatar_url)').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(80);
-  if(error){$('statusList').innerHTML=esc(error.message);return;}
-  const rows=statuses||[],ids=rows.map(x=>String(x.id));
-  let likes=[],comments=[];
-  if(ids.length){
-    const [lr,cr]=await Promise.all([
-      db.from('status_likes').select('status_id,user_id').in('status_id',ids),
-      db.from('status_comments').select('status_id').in('status_id',ids)
-    ]);
-    if(lr.error||cr.error){
-      const err=lr.error||cr.error;
-      console.warn('Status interactions tables are not ready:',err.message);
-      // Keep statuses visible even before the optional likes/comments SQL is installed.
-      likes=null;comments=null;
-    }else{
-      likes=lr.data||[];comments=cr.data||[];
-    }
-  }
-  $('statusList').innerHTML=rows.map(st=>{
-    const sid=String(st.id),likeRows=likes?likes.filter(x=>String(x.status_id)===sid):[],commentCount=comments?comments.filter(x=>String(x.status_id)===sid).length:null;
-    const liked=likeRows.some(x=>x.user_id===me.id);
-    return `<div class="item" onclick="recordStatusView('${esc(sid)}')">
-      <div class="row between"><b>${esc(st.profiles?.full_name||'Member')}</b>
-      ${(st.user_id===me.id||isAdmin())?`<div class="row"><button class="secondary" onclick="event.stopPropagation();editStatus('${esc(sid)}')">✎ Edit</button><button class="secondary" onclick="event.stopPropagation();viewStatusViewers('${esc(sid)}')">Viewers</button><button class="danger" onclick="event.stopPropagation();deleteStatus('${esc(sid)}')">Delete</button></div>`:''}</div>
-      <div class="small muted">${new Date(st.created_at).toLocaleString()}</div>
-      <p>${esc(st.caption||'')}</p>${st.media_url?mediaMarkup(st.media_url):''}
-      <div class="row wrap" style="gap:8px;margin-top:10px">
-        <button class="secondary" onclick="event.stopPropagation();${likes?'toggleStatusLike(\''+esc(sid)+'\')':'toast(\'Status likes/comments ke liye Supabase SQL run karein\')'}">${likes?(liked?'❤️ Liked':'🤍 Like')+' · '+likeRows.length:'🤍 Like · —'}</button>
-        <button class="secondary" onclick="event.stopPropagation();${comments?'openStatusComments(\''+esc(sid)+'\')':'toast(\'Status likes/comments ke liye Supabase SQL run karein\')'}">💬 Comments · ${commentCount===null?'—':commentCount}</button>
-      </div>
-    </div>`;
-  }).join('')||'<div class="empty">No active statuses.</div>';
-}
-async function toggleStatusLike(statusId){
-  if(!me)return toast('Pehle login karein');
-  const {data,error}=await db.from('status_likes').select('id').eq('status_id',String(statusId)).eq('user_id',me.id).maybeSingle();
-  if(error)return toast('Like load error: '+error.message);
-  if(data){
-    const {error:e}=await db.from('status_likes').delete().eq('id',data.id).eq('user_id',me.id);
-    if(e)return toast('Unlike nahi hua: '+e.message);
-  }else{
-    const {error:e}=await db.from('status_likes').insert({status_id:String(statusId),user_id:me.id});
-    if(e)return toast('Like nahi hua: '+e.message);
-  }
-  await loadStatuses();
-}
-async function openStatusComments(statusId){
-  const {data,error}=await db.from('status_comments').select('id,user_id,comment,created_at').eq('status_id',String(statusId)).order('created_at',{ascending:true}).limit(100);
-  if(error)return toast('Comments load nahi huay: '+error.message);
-  const rows=data||[],userIds=[...new Set(rows.map(x=>x.user_id))];
-  const pr=userIds.length?await db.from('profiles').select('id,full_name,avatar_url').in('id',userIds):{data:[]};
-  const profiles=pr.data||[];
-  $('modalTitle').textContent='Status comments';
-  $('modalBody').innerHTML=`
-    <div id="statusCommentList">${rows.map(c=>{const u=profiles.find(p=>p.id===c.user_id)||{};return `<div class="item"><b>${esc(u.full_name||'Member')}</b><p>${esc(c.comment)}</p><div class="small muted">${new Date(c.created_at).toLocaleString()}</div>${c.user_id===me.id?`<button class="danger" onclick="deleteStatusComment('${esc(c.id)}','${esc(String(statusId))}')">Delete</button>`:''}</div>`;}).join('')||'<p class="muted">Abhi koi comment nahi. Pehla comment karein.</p>'}</div>
-    <textarea id="newStatusComment" rows="3" placeholder="Write a comment..."></textarea>
-    <button onclick="addStatusComment('${esc(String(statusId))}')">Post comment</button>`;
-  $('modal').classList.remove('hidden');
-}
-async function addStatusComment(statusId){
-  const el=$('newStatusComment'),comment=el?.value.trim();
-  if(!comment)return toast('Comment likhein');
-  if(comment.length>1000)return toast('Comment 1000 characters se chhota rakhein');
-  const {error}=await db.from('status_comments').insert({status_id:String(statusId),user_id:me.id,comment});
-  if(error)return toast('Comment post nahi hua: '+error.message);
-  await openStatusComments(statusId);await loadStatuses();
-}
-async function deleteStatusComment(commentId,statusId){
-  if(!confirm('Apna comment delete karna hai?'))return;
-  const {error}=await db.from('status_comments').delete().eq('id',commentId).eq('user_id',me.id);
-  if(error)return toast(error.message);
-  await openStatusComments(statusId);await loadStatuses();
-}
-</script>
-</body>
-</html>
-
-
 <script id="bilal-connect-final-gmail-auth-fix">
 /* Final Gmail-only authentication handlers. Keep these last so older phone-auth
    declarations cannot replace the handlers used by the login screen. */
-(function () {
-  const gmailPattern = /^[^\s@]+@gmail\.com$/i;
+(function () {  const gmailPattern = /^[^\s@]+@gmail\.com$/i;
 
   function authMessage(message, isError) {
     const node = document.getElementById('authMsg');
@@ -2352,557 +2078,513 @@ async function deleteStatusComment(commentId,statusId){
 })();
 </script>
 
-<script id="bilal-connect-admin-post-report-controls">
+<script id="bilal-connect-gmail-features-final">
+/* Gmail identity alignment for the whole app. Existing tables/data are retained. */
 (function(){
-  // Admins can review every user report and save an admin decision.
-  window.adminLoadReports=async function(){
-    if(!me || !isAdmin())return toast('Admin access required.');
-    const {data,error}=await db.from('user_reports').select('*').order('created_at',{ascending:false}).limit(200);
-    if(error){$('adminResults').innerHTML='<p class="error">'+esc(error.message)+'</p>';return;}
-    $('adminResults').innerHTML='<h3>Post & user reports</h3>'+(data||[]).map(r=>{
-      const rid=String(r.id);
-      const status=String(r.status||'open');
-      return '<div class="item"><div class="row between"><b>'+esc(r.target_type||'Report')+' report</b><span class="pill">'+esc(status)+'</span></div>'+
-        '<p><b>Reason:</b> '+esc(r.reason||'Not provided')+'</p>'+
-        '<p><b>Details:</b> '+esc(r.description||'')+'</p>'+
-        '<p class="small muted">Report ID: '+esc(rid)+' · Target ID: '+esc(r.target_id||'')+' · Reporter: '+esc(r.reporter_id||'')+
-        (r.created_at?' · '+new Date(r.created_at).toLocaleString():'')+'</p>'+
-        '<textarea id="rn_'+esc(rid)+'" placeholder="Admin notes">'+esc(r.admin_notes||'')+'</textarea>'+
-        '<div class="row"><button onclick="adminResolveReport(\''+esc(rid)+'\',\'reviewed\')">Mark reviewed</button>'+
-        '<button class="secondary" onclick="adminResolveReport(\''+esc(rid)+'\',\'resolved\')">Resolve</button>'+
-        '<button class="danger" onclick="adminResolveReport(\''+esc(rid)+'\',\'dismissed\')">Dismiss</button></div></div>';
-    }).join('')||'<p class="muted">No reports found.</p>';
+  const $id = id => document.getElementById(id);
+  const gmail = value => String(value || '').trim().toLowerCase();
+  const validGmail = value => /^[^\s@]+@gmail\.com$/i.test(gmail(value));
+
+  window.accountEmail = function(){ return gmail(window.me?.email); };
+
+  window.ensureProfile = async function(){
+    if(!window.me?.id) throw new Error('Pehle Gmail se login karein.');
+    const email = gmail(window.me.email);
+    if(!validGmail(email)) throw new Error('Supabase Auth account par valid Gmail address maujood nahi.');
+    const {data,error} = await db.from('profiles').select('*').eq('id',me.id).maybeSingle();
+    if(error) throw error;
+    if(!data){
+      const {data:created,error:createError} = await db.from('profiles').insert({
+        id:me.id,email,full_name:me.user_metadata?.full_name || email.split('@')[0],role:'customer'
+      }).select('*').single();
+      if(createError) throw createError;
+      myProfile=created;
+    } else {
+      const patch={};
+      if(gmail(data.email)!==email) patch.email=email;
+      if(!data.full_name) patch.full_name=me.user_metadata?.full_name || email.split('@')[0];
+      if(Object.keys(patch).length){
+        const {data:updated,error:updateError}=await db.from('profiles').update(patch).eq('id',me.id).select('*').single();
+        if(updateError) throw updateError;
+        myProfile=updated;
+      } else myProfile=data;
+    }
+    return myProfile;
   };
-  window.adminResolveReport=async function(id,nextStatus){
-    if(!me || !isAdmin())return toast('Admin access required.');
-    const note=$('rn_'+id)?.value||'';
-    const {error}=await db.from('user_reports').update({
-      admin_notes:note,status:nextStatus||'resolved',resolved_at:new Date().toISOString()
-    }).eq('id',id);
-    if(error)return toast('Report update failed: '+error.message);
-    toast('Report updated');await adminLoadReports();
+
+  window.findUserByEmail = async function(value){
+    const email=gmail(value);
+    if(!validGmail(email)) return {data:null,error:{message:'Valid Gmail address enter karein.'}};
+    const result=await db.rpc('find_profile_by_email',{p_email:email});
+    if(result.error) return {data:null,error:result.error};
+    const rows=Array.isArray(result.data)?result.data:[];
+    return {data:rows[0]||null,error:null};
   };
-  // Feed shows an explicit Admin Edit label; owners retain their own edit control.
-  const oldLoadFeed=window.loadFeed;
-  window.editPost=async function(id){
-    if(!me)return toast('Pehle login karein.');
-    const {data:p,error}=await db.from('posts').select('id,user_id,auth_user_id,caption,content').eq('id',id).maybeSingle();
+
+  window.startChatByPhone = async function(value){
+    const email=gmail(value || $id('chatPhone')?.value);
+    if(!validGmail(email)) return toast('Registered user ka Gmail address enter karein.');
+    if(!me) return toast('Pehle login karein.');
+    const {data:user,error}=await findUserByEmail(email);
+    if(error) return toast('Gmail search error: '+error.message);
+    if(!user) return toast('Is Gmail se registered user nahi mila.');
+    if(user.id===me.id) return toast('Apne aap ko message nahi kar sakte.');
+    if($id('chatPhone')) $id('chatPhone').value='';
+    go('chats');
+    if(typeof openDirectChat==='function') await openDirectChat(user.id);
+    else { activeChat={type:'direct',id:user.id,name:user.full_name||user.username||email}; await loadMessages(); if(typeof subscribeChat==='function')subscribeChat(); }
+  };
+
+  window.addContact = async function(){
+    const email=gmail($id('contactPhone')?.value);
+    const name=String($id('contactName')?.value||'').trim();
+    if(!validGmail(email)) return toast('Valid Gmail address enter karein.');
+    const {data:user,error}=await findUserByEmail(email);
+    if(error) return toast(error.message);
+    if(!user) return toast('Is Gmail se registered user nahi mila.');
+    if(user.id===me.id) return toast('Apne aap ko contact mein add nahi kar sakte.');
+    const {error:saveError}=await db.from('contacts').insert({
+      user_id:me.id,contact_profile_id:user.id,contact_phone:email,contact_name:name||user.full_name||email
+    });
+    if(saveError) return toast(saveError.code==='23505'?'Ye contact pehle se saved hai.':saveError.message);
+    $id('contactPhone').value='';$id('contactName').value='';
+    await loadContacts();toast('Gmail contact saved.');
+  };
+
+  window.loadContacts = async function(){
+    if(!me)return;
+    const box=$id('contactsList');
+    const {data:rows,error}=await db.from('contacts').select('*').eq('user_id',me.id).order('created_at',{ascending:false});
+    if(error){box.innerHTML=esc(error.message);return;}
+    const ids=(rows||[]).map(x=>x.contact_profile_id).filter(Boolean);
+    const profiles=ids.length?await db.from('profiles').select('id,full_name,username,avatar_url').in('id',ids):{data:[],error:null};
+    if(profiles.error){box.innerHTML=esc(profiles.error.message);return;}
+    box.innerHTML=(rows||[]).map(c=>{
+      const u=(profiles.data||[]).find(p=>p.id===c.contact_profile_id)||{};
+      const email=gmail(u.email||c.contact_phone);
+      return `<div class="item row between"><div class="grow"><strong>${esc(c.contact_name||u.full_name||'Contact')}</strong><div class="small muted">${esc(email)}</div></div><div class="row"><button class="secondary" onclick="startChatByPhone('${esc(email)}')">Message</button><button class="danger" onclick="removeContact('${c.id}')">×</button></div></div>`;
+    }).join('')||'<div class="empty">No Gmail contacts saved.</div>';
+  };
+
+  window.createGroup = async function(){
+    const name=String($id('groupName')?.value||'').trim();
+    if(!name)return toast('Group name required.');
+    const {data:group,error}=await db.from('groups').insert({name,creator_id:me.id}).select().single();
     if(error)return toast(error.message);
-    if(!p)return toast('Post nahi mili.');
-    const admin=isAdmin();
-    const ownerId=p.user_id||p.auth_user_id;
-    if(ownerId!==me.id&&!admin)return toast('Aap is post ko edit nahi kar sakte.');
-    const text=prompt(admin&&p.auth_user_id!==me.id?'Admin: post text edit karein':'Post text edit karein',p.caption||p.content||'');
-    if(text===null)return;
-    const value=text.trim();
-    const {error:updateError}=await db.from('posts').update({caption:value,content:value,updated_at:new Date().toISOString()}).eq('id',id);
-    if(updateError)return toast('Post edit failed: '+updateError.message);
-    toast('Post updated');await window.loadFeed();
+    // Database trigger adds the creator to group_auth_members automatically.
+    $id('groupName').value='';toast('Group created.');
+    activeChat={type:'group',id:group.id,name:group.name};
+    await loadGroups();
   };
+
+  window.loadGroups = async function(){
+    if(!me)return;
+    const {data,error}=await db.from('group_auth_members').select('group_id,role,groups(id,name,creator_id)').eq('user_id',me.id);
+    $id('groupsList').innerHTML=error?esc(error.message):(data||[]).map(x=>
+      `<div class="item row between"><strong>${esc(x.groups?.name||'Group')}</strong><div class="row"><button class="secondary" onclick="chooseGroupChat('${x.group_id}','${esc(x.groups?.name||'Group')}');go('chats')">Open chat</button><button class="secondary" onclick="showGroupMembers('${x.group_id}')">Members</button></div></div>`
+    ).join('')||'<div class="empty">No groups joined yet.</div>';
+  };
+
+  window.showGroupMembers = async function(groupId){
+    const {data,error}=await db.from('group_auth_members').select('user_id,role,joined_at').eq('group_id',groupId);
+    if(error)return toast(error.message);
+    const ids=(data||[]).map(x=>x.user_id);
+    const pr=ids.length?await db.from('profiles').select('id,full_name,username,avatar_url').in('id',ids):{data:[],error:null};
+    if(pr.error)return toast(pr.error.message);
+    const mine=(data||[]).find(x=>x.user_id===me.id);
+    const {data:group}=await db.from('groups').select('creator_id').eq('id',groupId).maybeSingle();
+    const canManage=group?.creator_id===me.id || ['admin','super_admin'].includes(String(myProfile?.role||'').toLowerCase());
+    $id('modalTitle').textContent='Group members';
+    $id('modalBody').innerHTML=(canManage?`<div class="field"><label>Add member by Gmail</label><input id="groupMemberEmail" type="email" placeholder="member@gmail.com"><button onclick="addGroupMember('${groupId}')">Add member</button></div>`:'')+
+      (data||[]).map(m=>{const u=(pr.data||[]).find(x=>x.id===m.user_id)||{};return `<div class="item row between"><span class="grow"><b>${esc(u.full_name||u.username||'Member')}</b><div class="small muted">${esc(u.email||'')}</div></span><span class="small">${esc(m.role||'member')}</span>${canManage&&m.user_id!==me.id?`<button class="danger" onclick="removeGroupMember('${groupId}','${m.user_id}')">Remove</button>`:''}</div>`;}).join('')||'<div class="empty">No members.</div>';
+    $id('modal').classList.remove('hidden');
+  };
+
+  window.addGroupMember = async function(groupId){
+    const email=gmail($id('groupMemberEmail')?.value);
+    if(!validGmail(email))return toast('Valid Gmail address enter karein.');
+    const {data:user,error}=await findUserByEmail(email);
+    if(error)return toast(error.message);
+    if(!user)return toast('Is Gmail se registered user nahi mila.');
+    if(user.id===me.id)return toast('Aap pehle se group member hain.');
+    const {error:insertError}=await db.from('group_auth_members').insert({group_id:groupId,user_id:user.id,role:'member'});
+    if(insertError)return toast(insertError.code==='23505'?'Ye user pehle se group mein hai.':insertError.message);
+    toast('Gmail user group mein add ho gaya.');
+    await showGroupMembers(groupId);await loadGroups();
+  };
+
+  window.loadProfile = async function(){
+    if(!me)return;
+    const {data,error}=await db.from('profiles').select('*').eq('id',me.id).maybeSingle();
+    if(error){if($id('profileMsg'))$id('profileMsg').textContent=error.message;return;}
+    if(data)myProfile=data;
+    if($id('profileName'))$id('profileName').value=myProfile?.full_name||'';
+    if($id('profileUsername'))$id('profileUsername').value=myProfile?.username||'';
+    if($id('profileEmail')){$id('profileEmail').value=accountEmail();$id('profileEmail').readOnly=true;}
+    if($id('profileAvatar'))$id('profileAvatar').value=myProfile?.avatar_url||'';
+    if($id('profileBio'))$id('profileBio').value=myProfile?.bio||'';
+    if($id('topUser'))$id('topUser').textContent=myProfile?.full_name||accountEmail();
+    if($id('miniName'))$id('miniName').textContent=myProfile?.full_name||'User';
+    if($id('miniPhone'))$id('miniPhone').textContent=accountEmail();
+    if(typeof loadPrivacySettings==='function')await loadPrivacySettings();
+  };
+
+  window.saveProfile = async function(){
+    const payload={full_name:$id('profileName').value.trim(),username:$id('profileUsername').value.trim()||null,
+      email:accountEmail(),avatar_url:$id('profileAvatar').value.trim()||null,bio:$id('profileBio').value.trim(),updated_at:new Date().toISOString()};
+    const {error}=await db.from('profiles').update(payload).eq('id',me.id);
+    if(error)return setMsg('profileMsg',error.message,true);
+    await loadProfile();toast('Profile saved. Gmail address account ke saath linked rahega.');
+  };
+
+  // Make remaining visible labels consistent with the Gmail-only account model.
+  document.addEventListener('DOMContentLoaded',function(){
+    if($id('authPhone')){$id('authPhone').type='email';$id('authPhone').placeholder='yourname@gmail.com';$id('authPhone').setAttribute('autocomplete','username');}
+    if($id('chatPhone')){$id('chatPhone').type='email';$id('chatPhone').placeholder='Enter registered Gmail address';}
+    if($id('contactPhone')){$id('contactPhone').type='email';$id('contactPhone').placeholder='User Gmail address';}
+    if($id('profileEmail')){$id('profileEmail').readOnly=true;}
+  });
 })();
 </script>
 
-<script id="bilal-connect-status-edit-control">
-window.editStatus=async function(id){
-  if(!me)return toast('Pehle login karein.');
-  const {data:st,error}=await db.from('statuses').select('id,user_id,caption').eq('id',id).maybeSingle();
-  if(error)return toast(error.message);
-  if(!st)return toast('Status nahi mila.');
-  if(st.user_id!==me.id&&!isAdmin())return toast('Aap is status ko edit nahi kar sakte.');
-  const caption=prompt('Status text edit karein:',st.caption||'');
-  if(caption===null)return;
-  const {error:updateError}=await db.from('statuses').update({caption:caption.trim()}).eq('id',id);
-  if(updateError)return toast('Status edit failed: '+updateError.message);
-  toast('Status updated');await loadStatuses();
-};
-</script>
-
-
-<script id="bilal-connect-active-controls-and-status-privacy">
-/* Owner + admin moderation controls and per-status privacy. */
-window.createStatus = async function(){
-  if(!me)return toast('Pehle login karein.');
-  const caption=$('statusText').value.trim(),type=$('statusType').value,url=$('statusMedia').value.trim();
-  const privacy=$('statusPrivacy')?.value;
-  if(!['public','contacts','private'].includes(privacy))return toast('Status privacy select karna zaroori hai.');
-  if(!caption&&!url)return toast('Status text ya media file select karein.');
-  const {error}=await db.from('statuses').insert({
-    user_id:me.id,caption,media_url:url||null,media_type:type,privacy,
-    is_active:true,expires_at:new Date(Date.now()+86400000).toISOString()
-  });
-  if(error)return toast('Status post nahi hua: '+error.message);
-  $('statusText').value='';$('statusMedia').value='';
-  toast('Status posted');await loadStatuses();
-};
-window.setPostActive = async function(id,next){
-  if(!me)return toast('Pehle login karein.');
-  const {data:p,error}=await db.from('posts').select('id,user_id,is_active').eq('id',id).maybeSingle();
-  if(error)return toast(error.message);if(!p)return toast('Post nahi mili.');
-  if(p.user_id!==me.id&&!isAdmin())return toast('Sirf owner ya admin is post ko control kar sakta hai.');
-  const {error:updateError}=await db.from('posts').update({is_active:!!next}).eq('id',id);
-  if(updateError)return toast('Post status update nahi hua: '+updateError.message);
-  toast(next?'Post activated':'Post deactivated');await loadFeed();
-};
-window.setStatusActive = async function(id,next){
-  if(!me)return toast('Pehle login karein.');
-  const {data:st,error}=await db.from('statuses').select('id,user_id,is_active').eq('id',id).maybeSingle();
-  if(error)return toast(error.message);if(!st)return toast('Status nahi mila.');
-  if(st.user_id!==me.id&&!isAdmin())return toast('Sirf owner ya admin is status ko control kar sakta hai.');
-  const {error:updateError}=await db.from('statuses').update({is_active:!!next}).eq('id',id);
-  if(updateError)return toast('Status update nahi hua: '+updateError.message);
-  toast(next?'Status activated':'Status deactivated');await loadStatuses();
-};
-window.loadFeed = async function(){
-  const {data,error}=await db.from('posts').select('*,profiles:user_id(full_name,username,avatar_url)').order('created_at',{ascending:false}).limit(100);
-  if(error){$('feedList').innerHTML='<div class="card error">'+esc(error.message)+'</div>';return;}
-  $('feedList').innerHTML=(data||[]).map(p=>{
-    const owner=p.user_id===me.id,admin=isAdmin(),canControl=owner||admin,active=p.is_active!==false;
-    return '<article class="card"><div class="row"><div class="avatar">'+esc((p.profiles?.full_name||'U').slice(0,1))+'</div><div class="grow"><strong>'+esc(p.profiles?.full_name||'Member')+'</strong><div class="small muted">'+new Date(p.created_at).toLocaleString()+' · '+esc(p.privacy||'public')+' · '+(active?'Active':'Deactivated')+'</div></div><button class="secondary" onclick="reportItem(\'post\',\''+esc(String(p.id))+'\')">Report</button></div><p>'+esc(p.caption||p.content||'')+'</p>'+(p.media_url?mediaMarkup(p.media_url):'')+'<div class="row"><button class="secondary" onclick="likePost(\''+esc(String(p.id))+'\')">♡ Like</button><button class="secondary" onclick="openComments(\''+esc(String(p.id))+'\')">Comments</button>'+(canControl?'<button class="'+(active?'danger':'secondary')+'" onclick="setPostActive(\''+esc(String(p.id))+'\','+(!active)+')">'+(active?'Deactivate':'Activate')+'</button>':'')+(owner||admin?'<button class="secondary" onclick="editPost(\''+esc(String(p.id))+'\')">Edit</button>':'')+'</div></article>';
-  }).join('')||'<div class="card empty">No posts yet.</div>';
-};
-window.loadStatuses = async function(){
-  const {data,error}=await db.from('statuses').select('*,profiles:user_id(full_name,avatar_url)').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(100);
-  if(error){$('statusList').innerHTML=esc(error.message);return;}
-  $('statusList').innerHTML=(data||[]).map(st=>{
-    const owner=st.user_id===me.id,admin=isAdmin(),canControl=owner||admin,active=st.is_active!==false;
-    return '<div class="item"><div class="row between"><b>'+esc(st.profiles?.full_name||'Member')+'</b><span class="small muted">'+(active?'Active':'Deactivated')+' · '+esc(st.privacy||'public')+'</span></div><div class="small muted">'+new Date(st.created_at).toLocaleString()+'</div><p>'+esc(st.caption||'')+'</p>'+(st.media_url?mediaMarkup(st.media_url):'')+'<div class="row" style="flex-wrap:wrap"><button class="secondary" onclick="recordStatusView(\''+esc(String(st.id))+'\')">View</button><button class="secondary" onclick="toggleStatusLike(\''+esc(String(st.id))+'\')">Like</button><button class="secondary" onclick="openStatusComments(\''+esc(String(st.id))+'\')">Comments</button>'+(canControl?'<button class="'+(active?'danger':'secondary')+'" onclick="setStatusActive(\''+esc(String(st.id))+'\','+(!active)+')">'+(active?'Deactivate':'Activate')+'</button><button class="secondary" onclick="editStatus(\''+esc(String(st.id))+'\')">Edit</button><button class="secondary" onclick="viewStatusViewers(\''+esc(String(st.id))+'\')">Viewers</button>':'')+'</div></div>';
-  }).join('')||'<div class="empty">No active statuses.</div>';
-};
-</script>
-
-
-
-<script id="bilal-connect-schema-permissions-final-fix">
-/* UUID profiles are separate from BIGINT public.users. Keep the browser away
-   from public.users; use SECURITY DEFINER RPCs for legacy IDs and admin data. */
+<script>
+/* Bilal Connect privacy + chat profile final compatibility layer. */
 (function(){
-  const ADMIN_EMAIL='bilalchaudhery7@gmail.com';
-  const ownEmail=()=>String(me?.email||'').trim().toLowerCase();
-  window.isAdmin=function(){
-    return (ownEmail()===ADMIN_EMAIL && !!me?.email_confirmed_at) || ['admin','super_admin'].includes(String(myProfile?.role||'').toLowerCase());
-  };
-  window.isSuperAdmin=function(){
-    return (ownEmail()===ADMIN_EMAIL && !!me?.email_confirmed_at) || String(myProfile?.role||'').toLowerCase()==='super_admin';
-  };
+  const $=id=>document.getElementById(id);
+  const escHtml=v=>typeof esc==='function'?esc(v):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const safeProfileCols='id,full_name,display_name,username,avatar_url,bio,role,created_at,updated_at';
+  window.accountEmail=()=>String(window.me?.email||'').trim().toLowerCase();
 
   window.ensureProfile=async function(){
-    if(!me)return;
-    const {data,error}=await db.from('profiles')
-      .select('id,username,display_name,bio,avatar_url,is_private,created_at,role')
-      .eq('id',me.id).maybeSingle();
-    if(error){console.error('Profile read:',error);toast('Profile load error: '+error.message);return;}
-    if(data){myProfile=data;return;}
-    const display=String(me.user_metadata?.full_name||me.user_metadata?.name||ownEmail().split('@')[0]||'New Member');
-    const payload={
-      id:me.id,
-      username:'user_'+String(me.id).replace(/-/g,'').slice(0,12),
-      display_name:display,
-      bio:'',
-      avatar_url:null,
-      is_private:false,
-      role:'customer'
-    };
-    const {data:created,error:createError}=await db.from('profiles').insert(payload)
-      .select('id,username,display_name,bio,avatar_url,is_private,created_at,role').single();
-    if(createError){console.error('Profile create:',createError);toast('Profile create error: '+createError.message);return;}
-    myProfile=created;
+    if(!window.me?.id)throw new Error('Pehle login karein.');
+    const email=window.accountEmail();
+    const {data,error}=await db.from('profiles').select(safeProfileCols).eq('id',me.id).maybeSingle();
+    if(error)throw error;
+    const name=me.user_metadata?.full_name||me.user_metadata?.name||email.split('@')[0]||'New Member';
+    if(!data){
+      const {data:created,error:e}=await db.from('profiles').insert({id:me.id,full_name:name,display_name:name,username:'user_'+me.id.slice(0,8),email,role:'customer'}).select(safeProfileCols).single();
+      if(e)throw e;myProfile=created;
+    }else{myProfile={...data,email};if(!data.full_name&&!data.display_name){const {data:updated,error:e}=await db.from('profiles').update({full_name:name,display_name:name}).eq('id',me.id).select(safeProfileCols).single();if(e)throw e;myProfile={...updated,email};}}
   };
 
   window.loadProfile=async function(){
     if(!me)return;
-    const {data,error}=await db.from('profiles')
-      .select('id,username,display_name,bio,avatar_url,is_private,created_at,role')
-      .eq('id',me.id).maybeSingle();
-    if(error){setMsg('profileMsg',error.message,true);return;}
-    if(data)myProfile=data;
-    if($('profileName'))$('profileName').value=myProfile?.display_name||'';
-    if($('profileUsername'))$('profileUsername').value=myProfile?.username||'';
-    if($('profileAvatar'))$('profileAvatar').value=myProfile?.avatar_url||'';
-    if($('profileBio'))$('profileBio').value=myProfile?.bio||'';
-    if($('profileEmail')){
-      $('profileEmail').value=ownEmail();
-      $('profileEmail').readOnly=true;
-      $('profileEmail').title='Login Gmail is managed by Supabase Auth.';
-    }
-    if($('topUser'))$('topUser').textContent=myProfile?.display_name||ownEmail();
+    const {data,error}=await db.from('profiles').select(safeProfileCols).eq('id',me.id).maybeSingle();
+    if(error)return setMsg('profileMsg',error.message,true);
+    if(data)myProfile={...data,email:accountEmail()};
+    $('profileName').value=myProfile?.full_name||myProfile?.display_name||'';
+    $('profileUsername').value=myProfile?.username||'';
+    if($('profileEmail')){$('profileEmail').value=accountEmail();$('profileEmail').readOnly=true;}
+    $('profileAvatar').value=myProfile?.avatar_url||'';$('profileBio').value=myProfile?.bio||'';
+    $('topUser').textContent=myProfile?.full_name||myProfile?.display_name||accountEmail();
     if(typeof loadPrivacySettings==='function')await loadPrivacySettings();
   };
-
   window.saveProfile=async function(){
-    if(!me)return toast('Pehle login karein.');
-    const name=$('profileName')?.value.trim();
-    if(!name)return setMsg('profileMsg','Display name required.',true);
-    const payload={
-      display_name:name,
-      username:$('profileUsername')?.value.trim()||null,
-      avatar_url:$('profileAvatar')?.value.trim()||null,
-      bio:$('profileBio')?.value.trim()||''
-    };
+    const name=$('profileName').value.trim();if(!name)return setMsg('profileMsg','Name required.',true);
+    const payload={full_name:name,display_name:name,username:$('profileUsername').value.trim()||null,avatar_url:$('profileAvatar').value.trim()||null,bio:$('profileBio').value.trim(),updated_at:new Date().toISOString()};
     const {error}=await db.from('profiles').update(payload).eq('id',me.id);
-    if(error)return setMsg('profileMsg',error.message,true);
-    await loadProfile();toast('Profile saved');
-  };
-
-  window.getMyLegacyUserId=async function(){
-    const {data,error}=await db.rpc('get_my_legacy_user_id');
-    if(error)throw new Error('Legacy user mapping error: '+error.message);
-    return data;
-  };
-
-  window.createPost=async function(){
-    const publishButton=document.querySelector('#page-home button[onclick="createPost()"]');
-    if(publishButton?.disabled)return;
-    if(publishButton)publishButton.disabled=true;
-    try{
-      const {data:authData,error:authError}=await db.auth.getUser();
-      if(authError)throw authError;
-      const user=authData?.user;
-      if(!user)throw new Error('Session expire ho gayi. Dobara login karein.');
-      me=user;
-
-      const caption=$('postText')?.value.trim()||'';
-      const raw=$('postMedia')?.value.trim()||'';
-      const privacy=$('postPrivacy')?.value||'public';
-      if(!caption&&!raw)throw new Error('Post ke liye text ya photo/video select karein.');
-
-      let media=[];
-      if(raw){
-        try{
-          const parsed=JSON.parse(raw);
-          media=Array.isArray(parsed)?parsed:[];
-        }catch{
-          media=[{url:raw,type:/\.(mp4|webm|ogg|mov)(\?|$)/i.test(raw)?'video':'image'}];
-        }
-      }
-      if($('postMediaFile')?.files?.length&&!media.length){
-        throw new Error('Media upload complete hone ka intezar karein.');
-      }
-      if(media.some(item=>!item?.url||!/^https?:\/\//i.test(item.url))){
-        throw new Error('Uploaded media ka valid URL nahi mila. Dobara upload karein.');
-      }
-
-      const first=media[0]||null;
-      const payload={
-        p_caption:caption,
-        p_media_url:first?.url||null,
-        p_media_type:media.length>1?'gallery':(first?.type||'text'),
-        p_privacy:privacy,
-        p_media:media
-      };
-      const {data:postId,error}=await db.rpc('create_social_post',payload);
-      if(error)throw error;
-      if(postId===null||postId===undefined)throw new Error('Server ne post ID return nahi ki.');
-
-      $('postText').value='';
-      $('postMedia').value='';
-      if($('postMediaFile'))$('postMediaFile').value='';
-      toast('Post successfully publish ho gayi.');
-      await loadFeed();
-    }catch(e){
-      toast('Post publish nahi hui: '+(e?.message||String(e)));
-      console.error('Bilal Connect publish error:',e);
-    }finally{
-      if(publishButton)publishButton.disabled=false;
-    }
-  };
-
-  window.loadFeed=async function(){
-    if(!me)return;
-    const box=$('feedList');
-    if(!box)return;
-
-    try{
-      const legacyId=await getMyLegacyUserId().catch(()=>null);
-      const {data,error}=await db.rpc('get_social_feed',{p_limit:80});
-      if(error)throw error;
-      const rows=Array.isArray(data)?data:[];
-      if(!rows.length){
-        box.innerHTML='<div class="card empty">No posts yet.</div>';
-        return;
-      }
-
-      const likeResults=await Promise.all(rows.map(async row=>{
-        const post=row.post||{};
-        const {data:info,error:likeError}=await db.rpc('get_post_like_info',{p_post_id:Number(post.id)});
-        const value=Array.isArray(info)?info[0]:info;
-        return {id:String(post.id),info:likeError?null:value};
-      }));
-      const likesByPost={};
-      likeResults.forEach(item=>{likesByPost[item.id]=item.info||{likes_count:0,liked:false};});
-
-      box.innerHTML=rows.map(row=>{
-        const p=row.post||{};
-        const author=row.author||{};
-        const id=esc(String(p.id));
-        const ownerId=esc(String(p.user_id));
-        const owner=String(p.auth_user_id||'')===String(me.id)||(legacyId!==null&&legacyId!==undefined&&String(p.user_id)===String(legacyId));
-        const admin=isAdmin();
-        const active=p.is_active!==false;
-        const info=likesByPost[String(p.id)]||{likes_count:0,liked:false};
-        const count=Number(info.likes_count)||0;
-        const liked=info.liked===true;
-        const name=author.full_name||author.display_name||author.username||'Member';
-        const avatar=author.profile_picture||author.avatar_url||'';
-
-        return `<article class="card">
-          <div class="row">
-            <div class="avatar">${avatar?'<img class="avatar" src="'+esc(avatar)+'" alt="Profile">':esc(name.slice(0,1).toUpperCase())}</div>
-            <div class="grow">
-              <strong>${esc(name)}</strong>
-              <div class="small muted">${p.created_at?new Date(p.created_at).toLocaleString():''} · ${esc(p.privacy||'public')} · ${active?'Active':'Deactivated'}</div>
-            </div>
-            <button class="secondary" onclick="reportItem('post','${id}')">⚑ Report</button>
-          </div>
-          ${p.caption||p.content?'<p>'+esc(p.caption||p.content)+'</p>':''}
-          ${p.media_url?mediaMarkup(p.media_url):''}
-          <div class="post-counts"><span>♥ ${count} likes</span></div>
-          <div class="post-actions">
-            <button class="secondary post-like-btn" aria-pressed="${liked?'true':'false'}" onclick="likePost('${id}')">${liked?'♥ Liked':'♡ Like'} · ${count}</button>
-            <button class="secondary" onclick="openComments('${id}')">Comments</button>
-            ${owner||admin?'<button class="secondary" onclick="editPost(\''+id+'\')">Edit</button><button class="danger" onclick="deletePost(\''+id+'\')">Delete</button>':''}
-            ${owner||admin?'<button class="secondary" onclick="setPostActive(\''+id+'\','+(!active)+')">'+(active?'Deactivate':'Activate')+'</button>':''}
-          </div>
-        </article>`;
-      }).join('');
-    }catch(e){
-      box.innerHTML='<div class="card error">'+esc(e.message||String(e))+'</div>';
-    }
-  };
-
-  window.likePost=async function(postId){
-    if(!me)return toast('Pehle login karein.');
-    try{
-      const {data,error}=await db.rpc('toggle_post_like',{p_post_id:Number(postId)});
-      if(error)throw error;
-      const result=typeof data==='string'?JSON.parse(data):data;
-      toast(result?.liked?'Post liked':'Like removed');
-      await loadFeed();
-    }catch(e){
-      toast('Like update nahi hua: '+(e.message||String(e)));
-    }
-  };
-
-  window.editPost=async function(id){
-    if(!me)return toast('Pehle login karein.');
-    try{
-      const legacyId=await getMyLegacyUserId().catch(()=>null);
-      const {data:p,error}=await db.from('posts').select('id,user_id,auth_user_id,caption').eq('id',id).maybeSingle();
-      if(error)return toast(error.message);if(!p)return toast('Post nahi mili.');
-      if(String(p.auth_user_id||'')!==String(me.id)&&(legacyId===null||String(p.user_id)!==String(legacyId))&&!isAdmin())return toast('Sirf post owner ya admin edit kar sakta hai.');
-      const value=prompt('Post text edit karein:',p.caption||'');if(value===null)return;
-      const {error:updateError}=await db.from('posts').update({caption:value.trim()}).eq('id',id);
-      if(updateError)return toast(updateError.message);
-      toast('Post updated');await loadFeed();
-    }catch(e){toast(e.message||String(e));}
-  };
-
-  window.deletePost=async function(id){
-    if(!me||!confirm('Is post ko delete karna hai?'))return;
-    try{
-      const legacyId=await getMyLegacyUserId().catch(()=>null);
-      let q=db.from('posts').delete().eq('id',id);
-      if(!isAdmin()){if(legacyId!==null&&legacyId!==undefined)q=q.or('auth_user_id.eq.'+me.id+',user_id.eq.'+legacyId);else q=q.eq('auth_user_id',me.id);}
-      const {error}=await q;if(error)return toast(error.message);
-      toast('Post deleted');await loadFeed();
-    }catch(e){toast(e.message||String(e));}
-  };
-
-  window.setPostActive=async function(id,next){
-    if(!me)return toast('Pehle login karein.');
-    try{
-      const legacyId=await getMyLegacyUserId().catch(()=>null);
-      let q=db.from('posts').update({is_active:!!next}).eq('id',id);
-      if(!isAdmin()){if(legacyId!==null&&legacyId!==undefined)q=q.or('auth_user_id.eq.'+me.id+',user_id.eq.'+legacyId);else q=q.eq('auth_user_id',me.id);}
-      const {error}=await q;if(error)return toast(error.message);
-      toast(next?'Post activated':'Post deactivated');await loadFeed();
-    }catch(e){toast(e.message||String(e));}
-  };
-
-  window.openComments=async function(postId){
-    $('modalTitle').textContent='Post comments';
-    $('modalBody').innerHTML='<div id="commentsArea">Loading...</div><textarea id="commentText" placeholder="Write a comment..."></textarea><button onclick="addComment(\''+esc(String(postId))+'\')">Send comment</button>';
-    $('modal').classList.remove('hidden');
-    const {data,error}=await db.from('post_comments')
-      .select('*,profiles:user_id(display_name,username,avatar_url)')
-      .eq('post_id',postId).order('created_at');
-    $('commentsArea').innerHTML=error?'<p class="error">'+esc(error.message)+'</p>':(data||[]).map(c=>
-      '<div class="item"><b>'+esc(c.profiles?.display_name||c.profiles?.username||'Member')+'</b><p>'+esc(c.content||c.comment_text||'')+'</p></div>'
-    ).join('')||'<p class="muted">No comments yet.</p>';
-  };
-
-  window.addComment=async function(postId){
-    if(!me)return toast('Pehle login karein.');
-    const content=$('commentText')?.value.trim();if(!content)return toast('Comment likhein.');
-    const {error}=await db.from('post_comments').insert({post_id:postId,user_id:me.id,content});
-    if(error)return toast(error.message);
-    await openComments(postId);await loadFeed();
-  };
-
-  window.openLegacyMemberProfile=async function(legacyId){
-    const {data,error}=await db.rpc('get_profile_by_legacy_user_id',{p_user_id:Number(legacyId)});
-    if(error)return toast('Profile load error: '+error.message);
-    const u=Array.isArray(data)?data[0]:data;
-    if(!u)return toast('Yeh profile private hai ya available nahi.');
-    await renderMemberProfile(u);
-  };
-
-  window.openMemberProfile=async function(profileId){
-    const {data,error}=await db.rpc('get_profile_details',{p_profile_id:profileId});
-    if(error)return toast('Profile load error: '+error.message);
-    const u=Array.isArray(data)?data[0]:data;
-    if(!u)return toast('Profile private hai ya available nahi.');
-    await renderMemberProfile(u);
-  };
-
-  async function renderMemberProfile(u){
-    $('modalTitle').textContent='Profile details';
-    $('modalBody').innerHTML=
-      (u.avatar_url?'<img src="'+esc(u.avatar_url)+'" alt="Profile" style="width:78px;height:78px;border-radius:50%;object-fit:cover">':'')+
-      '<h3>'+esc(u.display_name||'Member')+'</h3><p>@'+esc(u.username||'—')+'</p>'+
-      '<p>'+esc(u.bio||'No bio added.')+'</p>'+
-      '<p class="small muted">Profile: '+(u.is_private?'Private':'Public')+'</p>'+
-      (isAdmin()&&u.email?'<p><b>Email:</b> '+esc(u.email)+'</p>':'');
-    $('modal').classList.remove('hidden');
-  }
-
-  window.adminLoadUsers=async function(){
-    if(!isAdmin())return toast('Admin access required.');
-    const {data,error}=await db.rpc('admin_user_directory');
-    if(error){$('adminResults').innerHTML='<p class="error">'+esc(error.message)+'</p>';return;}
-    $('adminResults').innerHTML=(data||[]).map(u=>
-      '<div class="item"><div class="row between"><div>'+
-      '<b>'+esc(u.display_name||'User')+'</b><div class="small muted">'+esc(u.email||'')+' · @'+esc(u.username||'no-username')+'</div>'+
-      '<span class="pill">'+esc(u.role||'customer')+'</span></div><div class="row">'+
-      '<button class="secondary" onclick="adminViewUserProfile(\''+esc(String(u.profile_id||''))+'\')">View profile</button>'+
-      (isSuperAdmin()&&u.profile_id?'<button class="secondary" onclick="adminChangeRole(\''+esc(String(u.profile_id))+'\',\''+esc(u.role||'customer')+'\')">Change role</button>':'')+
-      '</div></div></div>'
-    ).join('')||'<p class="muted">No users found.</p>';
-  };
-
-  window.adminViewUserProfile=async function(id){
-    if(!isAdmin())return toast('Admin access required.');
-    const {data,error}=await db.rpc('get_profile_details',{p_profile_id:id});
-    if(error)return toast(error.message);
-    const u=Array.isArray(data)?data[0]:data;
-    if(!u)return toast('Profile not found.');
-    await renderMemberProfile(u);
-  };
-
-  window.adminChangeRole=async function(id,oldRole){
-    if(!isSuperAdmin())return toast('Only Super Admin can change roles.');
-    const role=prompt('New role: customer, admin, super_admin',oldRole||'customer');
-    if(!['customer','admin','super_admin'].includes(role))return;
-    const {error}=await db.rpc('admin_set_profile_role',{p_profile_id:id,p_role:role});
-    if(error)return toast(error.message);
-    toast('User role updated');await adminLoadUsers();
+    if(error)return setMsg('profileMsg',error.message,true);await loadProfile();toast('Profile saved');
   };
 
   window.findUserByEmail=async function(value){
     const email=String(value||'').trim().toLowerCase();
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return {data:null,error:{message:'Valid Gmail/email address enter karein.'}};
-    const {data,error}=await db.rpc('find_member_by_email',{p_email:email});
-    if(error)return {data:null,error};
-    const rows=Array.isArray(data)?data:(data?[data]:[]);
-    return {data:rows[0]||null,error:null};
+    if(!/^[^\s@]+@gmail\.com$/i.test(email))return {data:null,error:{message:'Valid Gmail address enter karein.'}};
+    const {data,error}=await db.rpc('find_profile_by_email',{p_email:email});
+    if(error)return {data:null,error};const rows=Array.isArray(data)?data:[];return {data:rows[0]||null,error:null};
   };
 
-  window.searchRegisteredUsers=async function(){
-    const email=$('directorySearch')?.value.trim();if(!email)return toast('Gmail address enter karein.');
-    const box=$('userDirectory');box.innerHTML='<span class="muted">Searching...</span>';
-    const {data:user,error}=await findUserByEmail(email);
-    if(error){box.innerHTML='<p class="error">'+esc(error.message)+'</p>';return;}
-    if(!user){box.innerHTML='<p class="muted">Is Gmail se registered profile nahi mili.</p>';return;}
-    box.innerHTML='<div class="item row between"><div class="grow"><b>'+esc(user.display_name||'Bilal Connect member')+'</b>'+
-      '<div class="small muted">'+(user.is_private?'Private profile':'Member profile')+'</div></div>'+
-      '<button class="secondary" onclick="addContactByProfile(\''+esc(user.id)+'\',\''+esc(email)+'\')">Save contact</button>'+
-      '<button onclick="openMemberProfile(\''+esc(user.id)+'\')">View profile</button></div>';
-  };
-
-  window.addContactByProfile=async function(profileId,emailValue){
+  window.viewChatProfile=async function(userId){
     if(!me)return toast('Pehle login karein.');
-    const email=String(emailValue||'').trim().toLowerCase();
-    const {data:existing,error:checkError}=await db.from('contacts').select('id')
-      .eq('user_id',me.id).eq('contact_profile_id',profileId).maybeSingle();
-    if(checkError)return toast('Contact check error: '+checkError.message);
-    if(!existing){
-      const {error}=await db.from('contacts').insert({
-        user_id:me.id,contact_profile_id:profileId,
-        contact_phone:email,contact_name:email
-      });
-      if(error)return toast('Contact save nahi hua: '+error.message);
+    const {data,error}=await db.rpc('get_profile_details',{p_profile_id:userId});
+    if(error)return toast(error.message);
+    const u=Array.isArray(data)?data[0]:data;if(!u)return toast('Profile privacy permission ki wajah se available nahi.');
+    const admin=isAdmin();
+    $('modalTitle').textContent='Profile details';
+    $('modalBody').innerHTML=`<div class="profile-detail-card"><div class="profile-detail-avatar">${u.avatar_url?`<img src="${escHtml(u.avatar_url)}" alt="Profile">`:escHtml((u.full_name||u.username||'U').slice(0,1).toUpperCase())}</div><h2>${escHtml(u.full_name||u.display_name||'Member')}</h2><div class="muted">@${escHtml(u.username||'member')}</div><p>${escHtml(u.bio||'')}</p>${admin?`<div class="item"><b>Email:</b> ${escHtml(u.email||'Not available')}</div><div class="item"><b>Role:</b> ${escHtml(u.role||'customer')}</div>`:''}<div class="small muted">${admin?'Admin view':'Privacy settings ke mutabiq profile'}</div></div>`;
+    $('modal').classList.remove('hidden');
+  };
+
+  window.canOpenDirectChat=async function(userId){
+    if(!userId||userId===me?.id)return false;
+    const {data,error}=await db.rpc('can_open_direct_chat',{p_other_profile_id:userId});
+    if(error){toast('Chat permission check failed: '+error.message);return false;}
+    return data===true;
+  };
+
+  window.openDirectChat=async function(userId){
+    if(!me)return toast('Pehle login karein.');
+    const allowed=await canOpenDirectChat(userId);
+    if(!allowed)return toast('Inbox sirf mutual saved contacts ke liye hai. Dono users ek doosre ko contact mein save karein.');
+    const {data,error}=await db.rpc('get_profile_details',{p_profile_id:userId});
+    if(error)return toast(error.message);const u=Array.isArray(data)?data[0]:data;
+    if(!u)return toast('User profile available nahi.');
+    activeChat={type:'direct',id:u.id,name:u.full_name||u.display_name||u.username||'Member'};
+    renderActiveChatHeader(u);document.querySelector('.whatsapp-chat-shell')?.classList.add('mobile-chat-open');
+    await loadMessages();subscribeChat();highlightActiveChat();
+  };
+
+  window.renderActiveChatHeader=function(user,isGroup=false){
+    $('chatTitle').textContent=activeChat?.name||'Chat';
+    $('chatHeaderSub').textContent=isGroup?'Group conversation':'Direct message · Saved contact';
+    const old=$('chatHeaderAvatar');
+    if(old){const wrap=document.createElement('button');wrap.type='button';wrap.id='chatHeaderAvatar';wrap.className='avatar chat-profile-trigger';wrap.title='View profile';wrap.onclick=()=>user?.id&&viewChatProfile(user.id);wrap.innerHTML=user?.avatar_url?`<img src="${escHtml(user.avatar_url)}" alt="Profile">`:escHtml((user?.full_name||user?.username||'U').slice(0,1).toUpperCase());old.replaceWith(wrap);}
+  };
+
+  window.loadChatList=async function(){
+    if(!me)return;const list=$('chatList');list.innerHTML='<div class="empty">Loading chats...</div>';
+    const [directRes,memberRes,prefRes]=await Promise.all([
+      db.from('chat_messages').select('id,sender_id,receiver_id,group_id,encrypted_content,message_type,created_at,deleted_at').is('group_id',null).or(`sender_id.eq.${me.id},receiver_id.eq.${me.id}`).order('created_at',{ascending:false}).limit(500),
+      db.from('group_auth_members').select('group_id').eq('user_id',me.id),
+      db.from('chat_preferences').select('chat_type,chat_id,is_pinned,is_archived,is_muted').eq('user_id',me.id)
+    ]);
+    if(directRes.error){list.innerHTML=`<p class="error">${escHtml(directRes.error.message)}</p>`;return;}
+    if(memberRes.error){list.innerHTML=`<p class="error">${escHtml(memberRes.error.message)}</p>`;return;}
+    const directLatest=new Map();for(const m of directRes.data||[]){const peer=m.sender_id===me.id?m.receiver_id:m.sender_id;if(peer&&peer!==me.id&&!directLatest.has(peer))directLatest.set(peer,m);}
+    const groupIds=[...new Set((memberRes.data||[]).map(x=>String(x.group_id)))];let groupMessages=[];
+    if(groupIds.length){const gm=await db.from('chat_messages').select('id,sender_id,receiver_id,group_id,encrypted_content,message_type,created_at,deleted_at').in('group_id',groupIds).order('created_at',{ascending:false}).limit(1000);if(gm.error){list.innerHTML=`<p class="error">${escHtml(gm.error.message)}</p>`;return;}groupMessages=gm.data||[];}
+    const groupLatest=new Map();for(const m of groupMessages){const id=String(m.group_id);if(!groupLatest.has(id))groupLatest.set(id,m);}
+    let userIds=[...directLatest.keys()];let users=[];
+    if(isAdmin()){
+      const ar=await db.rpc('admin_user_directory');
+      if(!ar.error){
+        const all=Array.isArray(ar.data)?ar.data:[];
+        for(const u of all){if(u.profile_id&&!userIds.includes(u.profile_id))userIds.push(u.profile_id);}
+        users=all.filter(u=>u.profile_id).map(u=>({id:u.profile_id,full_name:u.display_name,username:u.username,avatar_url:u.avatar_url,email:u.email}));
+      }
     }
-    toast('Contact saved. Direct chat ke liye doosre user ko bhi aapko save karna hoga.');
-    if(typeof loadContacts==='function')await loadContacts();
+    if(userIds.length){const ur=await db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',userIds);if(ur.error&&!users.length){list.innerHTML=`<p class="error">${escHtml(ur.error.message)}</p>`;return;}for(const u of ur.data||[]){if(!users.some(x=>x.id===u.id))users.push(u);}}
+    const gr=groupIds.length?await db.from('groups').select('id,name,avatar_url').in('id',groupIds):{data:[],error:null};if(gr.error){list.innerHTML=escHtml(gr.error.message);return;}
+    const prefs=prefRes.data||[],pref=(kind,id)=>prefs.find(x=>x.chat_type===kind&&String(x.chat_id)===String(id));
+    const entries=[];
+    for(const u of users){const m=directLatest.get(u.id);const p=pref('direct',u.id);if(isAdmin()|| (m&&!p?.is_archived))entries.push({kind:'direct',id:u.id,name:u.full_name||u.display_name||u.username||'Member',user:u,message:m,pinned:!!p?.is_pinned,muted:!!p?.is_muted});}
+    for(const [id,m] of groupLatest){const g=(gr.data||[]).find(x=>String(x.id)===id)||{id,name:'Group'};const p=pref('group',id);if(!p?.is_archived)entries.push({kind:'group',id,name:g.name||'Group',group:g,message:m,pinned:!!p?.is_pinned,muted:!!p?.is_muted});}
+    entries.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||new Date(b.message?.created_at||0)-new Date(a.message?.created_at||0));
+    window.bilalChatUsersCache=users;
+    list.innerHTML=entries.map(e=>{
+      const avatar=e.user?`<span class="chat-avatar-click" title="View profile" onclick="event.stopPropagation();viewChatProfile('${e.id}')">${typeof memberAvatar==='function'?memberAvatar(e.user):escHtml((e.name||'U').slice(0,1))}</span>`:'<span class="avatar">👥</span>';
+      const preview=e.message?((e.message.sender_id===me.id?'You: ':'')+(typeof chatSafePreview==='function'?chatSafePreview(e.message):'Message')):(isAdmin()?'User profile · Admin access':'');
+      return `<div class="chat-row${activeChat&&activeChat.type===e.kind&&String(activeChat.id)===String(e.id)?' selected':''}" data-search-text="${escHtml((e.name+' '+preview).toLowerCase())}" onclick="${e.kind==='direct'?'openDirectChat':'openGroupChat'}('${e.id}')">${avatar}<span class="chat-row-info"><span class="chat-row-top"><span class="chat-row-name">${escHtml(e.name)} ${e.pinned?'📌':''} ${e.muted?'🔕':''}</span><span class="chat-row-time">${e.message&&typeof chatTimeLabel==='function'?chatTimeLabel(e.message.created_at):''}</span></span><span class="chat-row-preview">${escHtml(preview)}</span></span></div>`;
+    }).join('')||'<div class="empty">No conversations yet. Pehle mutual contact save karein.</div>';
+    filterChatRows($('chatListSearch')?.value||'');
   };
 
   window.startChatByPhone=async function(value){
-    const email=String(value||$('chatPhone')?.value||'').trim().toLowerCase();
-    if(!email)return toast('Gmail address enter karein.');
-    const {data:user,error}=await findUserByEmail(email);
-    if(error)return toast(error.message);
-    if(!user)return toast('Registered profile nahi mili.');
-    const {data:allowed,error:permissionError}=await db.rpc('can_open_direct_chat',{p_other_profile_id:user.id});
-    if(permissionError)return toast(permissionError.message);
-    if(!allowed)return toast('Inbox sirf mutual saved contacts ke liye available hai. Pehle dono users ek doosre ko Contacts mein save karein.');
-    activeChat={type:'direct',id:user.id,name:user.display_name||user.username||'Member'};
-    $('chatTitle').textContent=activeChat.name;go('chats');await loadMessages();subscribeChat();
+    const email=String(value||$('chatPhone')?.value||'').trim().toLowerCase();if(!email)return toast('Gmail address enter karein.');
+    const {data:user,error}=await findUserByEmail(email);if(error)return toast(error.message);if(!user)return toast('Is Gmail se registered user nahi mila.');
+    if(user.id===me.id)return toast('Apne aap ko message nahi kar sakte.');
+    go('chats');await openDirectChat(user.id);
   };
-
-  // Keep status ownership UUID-based and use the real profile display_name column.
-  window.loadStatuses=async function(){
-    if(!me)return;
-    const {data,error}=await db.from('statuses')
-      .select('*,profiles:user_id(id,display_name,username,avatar_url)')
-      .gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(100);
-    if(error){$('statusList').innerHTML=esc(error.message);return;}
-    $('statusList').innerHTML=(data||[]).map(st=>{
-      const owner=st.user_id===me.id,admin=isAdmin(),canControl=owner||admin,active=st.is_active!==false;
-      return '<div class="item"><div class="row between"><b>'+esc(st.profiles?.display_name||st.profiles?.username||'Member')+'</b>'+
-        '<span class="small muted">'+(active?'Active':'Deactivated')+' · '+esc(st.privacy||'contacts')+'</span></div>'+
-        '<div class="small muted">'+new Date(st.created_at).toLocaleString()+'</div><p>'+esc(st.caption||'')+'</p>'+
-        (st.media_url?mediaMarkup(st.media_url):'')+'<div class="row" style="flex-wrap:wrap">'+
-        '<button class="secondary" onclick="recordStatusView(\''+esc(String(st.id))+'\')">View</button>'+
-        '<button class="secondary" onclick="toggleStatusLike(\''+esc(String(st.id))+'\')">Like</button>'+
-        '<button class="secondary" onclick="openStatusComments(\''+esc(String(st.id))+'\')">Comments</button>'+
-        (canControl?'<button class="secondary" onclick="editStatus(\''+esc(String(st.id))+'\')">Edit</button>'+
-          '<button class="secondary" onclick="viewStatusViewers(\''+esc(String(st.id))+'\')">Viewers</button>'+
-          '<button class="danger" onclick="deleteStatus(\''+esc(String(st.id))+'\')">Delete</button>'+
-          '<button class="secondary" onclick="setStatusActive(\''+esc(String(st.id))+'\','+(!active)+')">'+(active?'Deactivate':'Activate')+'</button>':'')+
-        '</div></div>';
-    }).join('')||'<div class="empty">No active statuses.</div>';
+  window.addContact=async function(){
+    const email=String($('contactPhone')?.value||'').trim().toLowerCase(),name=String($('contactName')?.value||'').trim();
+    if(!/^[^\s@]+@gmail\.com$/i.test(email))return toast('Valid Gmail address enter karein.');
+    const {data:user,error}=await findUserByEmail(email);if(error)return toast(error.message);if(!user)return toast('Registered Gmail user nahi mila.');if(user.id===me.id)return toast('Apne aap ko contact mein add nahi kar sakte.');
+    const {error:e}=await db.from('contacts').upsert({user_id:me.id,contact_profile_id:user.id,contact_phone:email,contact_name:name||user.full_name||'Contact'},{onConflict:'user_id,contact_profile_id'});
+    if(e)return toast(e.message);$('contactPhone').value='';$('contactName').value='';await loadContacts();toast('Contact saved. Chat ke liye doosre user ko bhi aap save karna hoga.');
   };
-
-  window.deleteStatus=async function(id){
-    if(!me||!confirm('Is status ko delete karna hai?'))return;
-    let q=db.from('statuses').delete().eq('id',id);
-    if(!isAdmin())q=q.eq('user_id',me.id);
-    const {error}=await q;if(error)return toast(error.message);
-    toast('Status deleted');await loadStatuses();
+  window.loadContacts=async function(){
+    if(!me)return;const {data:rows,error}=await db.from('contacts').select('id,contact_name,contact_profile_id,created_at').eq('user_id',me.id).order('created_at',{ascending:false});
+    if(error){$('contactsList').innerHTML=escHtml(error.message);return;}const ids=(rows||[]).map(x=>x.contact_profile_id).filter(Boolean);
+    const pr=ids.length?await db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',ids):{data:[],error:null};if(pr.error){$('contactsList').innerHTML=escHtml(pr.error.message);return;}
+    $('contactsList').innerHTML=(rows||[]).map(c=>{const u=(pr.data||[]).find(x=>x.id===c.contact_profile_id)||{};return `<div class="item row between"><div class="row"><span onclick="viewChatProfile('${c.contact_profile_id}')" class="contact-avatar-click">${typeof memberAvatar==='function'?memberAvatar(u):'👤'}</span><div><b>${escHtml(c.contact_name||u.full_name||u.username||'Contact')}</b><div class="small muted">Saved contact</div></div></div><div class="row"><button class="secondary" onclick="openDirectChat('${c.contact_profile_id}')">Chat</button><button class="danger" onclick="removeContact('${c.id}')">×</button></div></div>`;}).join('')||'<div class="empty">No Gmail contacts saved.</div>';
   };
-  window.editStatus=async function(id){
-    if(!me)return toast('Pehle login karein.');
-    const {data:st,error}=await db.from('statuses').select('id,user_id,caption').eq('id',id).maybeSingle();
-    if(error)return toast(error.message);if(!st)return toast('Status nahi mila.');
-    if(st.user_id!==me.id&&!isAdmin())return toast('Sirf owner ya admin edit kar sakta hai.');
-    const caption=prompt('Status text edit karein:',st.caption||'');if(caption===null)return;
-    const {error:updateError}=await db.from('statuses').update({caption:caption.trim()}).eq('id',id);
-    if(updateError)return toast(updateError.message);
-    toast('Status updated');await loadStatuses();
+  window.adminLoadUsers=async function(){
+    if(!isAdmin())return toast('Admin access required.');const {data,error}=await db.rpc('admin_user_directory');
+    $('adminResults').innerHTML=error?`<p class="error">${escHtml(error.message)}</p>`:(data||[]).map(u=>`<div class="item row between"><div><b>${escHtml(u.display_name||'User')}</b><div class="small muted">${escHtml(u.email||'')} · ${escHtml(u.role||'customer')}</div></div><button class="secondary" onclick="viewChatProfile('${u.profile_id}')">View profile</button></div>`).join('')||'No users';
   };
-  window.setStatusActive=async function(id,next){
-    if(!me)return toast('Pehle login karein.');
-    let q=db.from('statuses').update({is_active:!!next}).eq('id',id);
-    if(!isAdmin())q=q.eq('user_id',me.id);
-    const {error}=await q;if(error)return toast(error.message);
-    toast(next?'Status activated':'Status deactivated');await loadStatuses();
-  };
-
-  // Ensure app boot and all profile-dependent controls see the loaded profile role.
-  const originalShowApp=window.showApp;
-  window.showApp=function(){
-    if(typeof originalShowApp==='function')originalShowApp();
-    if($('adminNav'))$('adminNav').style.display=isAdmin()?'':'none';
-  };
+  const style=document.createElement('style');style.textContent='.chat-avatar-click{display:inline-flex;flex:0 0 auto;cursor:pointer;position:relative;z-index:2}.chat-avatar-click .avatar{pointer-events:none}.chat-profile-trigger{border:0;cursor:pointer;overflow:hidden}.chat-profile-trigger img,.profile-detail-avatar img{width:100%;height:100%;object-fit:cover}.profile-detail-card{text-align:center;padding:12px}.profile-detail-avatar{width:104px;height:104px;border-radius:50%;overflow:hidden;display:grid;place-items:center;margin:8px auto 14px;background:#26354c;color:#fff;font-size:38px;font-weight:700}.contact-avatar-click{cursor:pointer}.contact-avatar-click .avatar{pointer-events:none}';document.head.appendChild(style);
 })();
 </script>
 
+
+<script id="bilal-connect-final-chat-profile-security-patch">
+/* Final front-end enforcement and profile-icon behavior.
+   Database RLS remains the security boundary; these checks improve the UI. */
+(function(){
+  const $id = id => document.getElementById(id);
+  const safeText = v => String(v ?? '');
+
+  async function mutualContact(userId){
+    if(!me || !userId || userId===me.id) return false;
+    if(typeof isAdmin==='function' && isAdmin()) return true;
+    try {
+      const {data,error}=await db.rpc('can_open_direct_chat',{p_other_profile_id:userId});
+      if(!error) return data===true;
+    } catch(_) {}
+    // UI fallback only. Supabase RLS must still enforce the same rule.
+    const [a,b]=await Promise.all([
+      db.from('contacts').select('id').eq('user_id',me.id).eq('contact_profile_id',userId).maybeSingle(),
+      db.from('contacts').select('id').eq('user_id',userId).eq('contact_profile_id',me.id).maybeSingle()
+    ]);
+    return !a.error && !b.error && !!a.data && !!b.data;
+  }
+
+  async function getVisibleProfile(userId){
+    try {
+      const {data,error}=await db.rpc('get_profile_details',{p_profile_id:userId});
+      if(!error){const row=Array.isArray(data)?data[0]:data;if(row)row.full_name=row.full_name||row.display_name||'Member';return {data:row||null,error:null};}
+    } catch(_) {}
+    // Safe-column fallback; RLS decides whether the profile is visible.
+    const {data,error}=await db.from('profiles')
+      .select('id,full_name,display_name,username,avatar_url,bio,role')
+      .eq('id',userId).maybeSingle();
+    return {data,error};
+  }
+
+  window.canOpenDirectChat=mutualContact;
+
+  window.viewChatProfile=async function(userId){
+    if(!me) return toast('Pehle login karein.');
+    if(!userId) return toast('Profile ID missing.');
+    const {data:u,error}=await getVisibleProfile(userId);
+    if(error) return toast('Profile load error: '+error.message);
+    if(!u) return toast('Ye profile user ki privacy settings ke mutabiq available nahi.');
+    let adminDetails=null;
+    if(typeof isAdmin==='function' && isAdmin()){
+      const {data}=await db.rpc('admin_user_directory');
+      adminDetails=(data||[]).find(x=>x.profile_id===userId)||null;
+    }
+    const admin=!!(typeof isAdmin==='function' && isAdmin());
+    const name=u.full_name||u.display_name||u.username||'Member';
+    const avatar=u.avatar_url
+      ? `<img src="${escHtml(u.avatar_url)}" alt="Profile">`
+      : escHtml(name.slice(0,1).toUpperCase());
+    const email=adminDetails?.email||u.email||'';
+    const phone=adminDetails?.phone_number||'';
+    $id('modalTitle').textContent='Profile details';
+    $id('modalBody').innerHTML=`<div class="profile-detail-card">
+      <div class="profile-detail-avatar">${avatar}</div>
+      <h2>${escHtml(name)}</h2>
+      <div class="muted">@${escHtml(u.username||'member')}</div>
+      <p>${escHtml(u.bio||'')}</p>
+      ${admin?`<div class="item"><b>Email:</b> ${escHtml(email||'Not available')}</div><div class="item"><b>Phone:</b> ${escHtml(phone||'Not available')}</div><div class="item"><b>Role:</b> ${escHtml(adminDetails?.role||u.role||'user')}</div>`:''}
+      <div class="small muted">${admin?'Admin: full user details':'Profile shown according to privacy settings'}</div>
+      ${userId!==me.id && userId!==activeChat?.id ? `<button class="secondary" type="button" onclick="openDirectChat('${escHtml(userId)}')">Open chat</button>`:''}
+    </div>`;
+    $id('modal').classList.remove('hidden');
+  };
+
+  window.openDirectChat=async function(userId){
+    if(!me) return toast('Pehle login karein.');
+    if(!userId || userId===me.id) return toast('Apne aap ko message nahi kar sakte.');
+    const allowed=await mutualContact(userId);
+    if(!allowed) return toast('Inbox sirf mutual saved contacts ke liye hai. Dono users ek doosre ko contact mein save karein.');
+    const {data:u,error}=await getVisibleProfile(userId);
+    if(error) return toast('Profile load error: '+error.message);
+    if(!u) return toast('Profile privacy permission ki wajah se available nahi.');
+    activeChat={type:'direct',id:u.id,name:u.full_name||u.display_name||u.username||'Member'};
+    window.renderActiveChatHeader(u,false);
+    document.querySelector('.whatsapp-chat-shell')?.classList.add('mobile-chat-open');
+    await window.loadMessages();
+    if(typeof subscribeChat==='function') subscribeChat();
+    if(typeof highlightActiveChat==='function') highlightActiveChat();
+  };
+
+  // Recheck permission before reading messages, even if a stale UI state exists.
+  const previousLoadMessages=window.loadMessages;
+  window.loadMessages=async function(){
+    if(activeChat?.type==='direct'){
+      const allowed=await mutualContact(activeChat.id);
+      if(!allowed){
+        activeChat=null;
+        if($id('chatMessages'))$id('chatMessages').innerHTML='<div class="empty">Inbox access denied. Mutual saved contact required.</div>';
+        if($id('chatTitle'))$id('chatTitle').textContent='Select a chat';
+        return;
+      }
+    }
+    return previousLoadMessages.apply(this,arguments);
+  };
+
+  // Recheck permission immediately before sending a direct message.
+  const previousSendMessage=window.sendMessage;
+  window.sendMessage=async function(){
+    if(!activeChat) return toast('Pehle chat select karein.');
+    if(activeChat.type==='direct' && !(await mutualContact(activeChat.id)))
+      return toast('Message send nahi ho sakta: mutual saved contact required.');
+    return previousSendMessage.apply(this,arguments);
+  };
+
+  // Render contacts (including mutual contacts with no previous messages) in Chats.
+  window.loadChatList=async function(){
+    if(!me)return;
+    const list=$id('chatList');
+    if(!list)return;
+    list.innerHTML='<div class="empty">Loading chats...</div>';
+    const [messagesRes,membersRes,prefsRes,contactsRes]=await Promise.all([
+      db.from('chat_messages').select('id,sender_id,receiver_id,group_id,encrypted_content,message_type,created_at,deleted_at')
+        .is('group_id',null).or(`sender_id.eq.${me.id},receiver_id.eq.${me.id}`).order('created_at',{ascending:false}).limit(500),
+      db.from('group_auth_members').select('group_id').eq('user_id',me.id),
+      db.from('chat_preferences').select('chat_type,chat_id,is_pinned,is_archived,is_muted').eq('user_id',me.id),
+      db.from('contacts').select('contact_profile_id,contact_name').eq('user_id',me.id)
+    ]);
+    if(messagesRes.error){list.innerHTML=`<p class="error">${escHtml(messagesRes.error.message)}</p>`;return;}
+    if(membersRes.error){list.innerHTML=`<p class="error">${escHtml(membersRes.error.message)}</p>`;return;}
+    const directLatest=new Map();
+    for(const m of messagesRes.data||[]){const peer=m.sender_id===me.id?m.receiver_id:m.sender_id;if(peer&&peer!==me.id&&!directLatest.has(peer))directLatest.set(peer,m);}
+    const groupIds=[...new Set((membersRes.data||[]).map(x=>String(x.group_id)))];
+    let groupMessages=[];
+    if(groupIds.length){
+      const gm=await db.from('chat_messages').select('id,sender_id,receiver_id,group_id,encrypted_content,message_type,created_at,deleted_at').in('group_id',groupIds).order('created_at',{ascending:false}).limit(1000);
+      if(gm.error){list.innerHTML=`<p class="error">${escHtml(gm.error.message)}</p>`;return;}
+      groupMessages=gm.data||[];
+    }
+    const groupLatest=new Map();for(const m of groupMessages){const id=String(m.group_id);if(!groupLatest.has(id))groupLatest.set(id,m);}
+    const prefs=prefsRes.data||[];
+    const pref=(kind,id)=>prefs.find(x=>x.chat_type===kind&&String(x.chat_id)===String(id));
+    let userIds=new Set([...directLatest.keys(),...(contactsRes.data||[]).map(c=>c.contact_profile_id).filter(Boolean)]);
+    let adminUsers=[];
+    if(typeof isAdmin==='function' && isAdmin()){
+      const ar=await db.rpc('admin_user_directory');
+      if(!ar.error){adminUsers=(Array.isArray(ar.data)?ar.data:[]).map(u=>({id:u.profile_id,full_name:u.display_name,display_name:u.display_name,username:u.username,avatar_url:u.avatar_url,email:u.email,role:u.role})).filter(u=>!!u.id);adminUsers.forEach(u=>userIds.add(u.id));}
+    }
+    let users=[];
+    if(userIds.size){
+      const ur=await db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',[...userIds]);
+      if(!ur.error)users=ur.data||[];
+    }
+    for(const a of adminUsers){if(!users.some(u=>u.id===a.id))users.push(a);}
+    const mutualIds=new Set();
+    for(const id of userIds){if(await mutualContact(id))mutualIds.add(id);}
+    const groupsRes=groupIds.length?await db.from('groups').select('id,name,avatar_url').in('id',groupIds):{data:[],error:null};
+    if(groupsRes.error){list.innerHTML=escHtml(groupsRes.error.message);return;}
+    const entries=[];
+    for(const u of users){
+      const isAdminUser=typeof isAdmin==='function'&&isAdmin();
+      if(!isAdminUser&&!mutualIds.has(u.id))continue;
+      const m=directLatest.get(u.id),p=pref('direct',u.id);
+      if(p?.is_archived)continue;
+      entries.push({kind:'direct',id:u.id,name:u.full_name||u.display_name||u.username||'Member',user:u,message:m,pinned:!!p?.is_pinned,muted:!!p?.is_muted});
+    }
+    for(const [id,m] of groupLatest){
+      const g=(groupsRes.data||[]).find(x=>String(x.id)===id)||{id,name:'Group'};
+      const p=pref('group',id);if(!p?.is_archived)entries.push({kind:'group',id,name:g.name||'Group',group:g,message:m,pinned:!!p?.is_pinned,muted:!!p?.is_muted});
+    }
+    entries.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||new Date(b.message?.created_at||0)-new Date(a.message?.created_at||0));
+    window.bilalChatUsersCache=users;
+    list.innerHTML=entries.map(e=>{
+      const avatar=e.user?`<button type="button" class="chat-avatar-click" title="View profile" onclick="event.stopPropagation();viewChatProfile('${escHtml(e.id)}')">${typeof memberAvatar==='function'?memberAvatar(e.user):escHtml((e.name||'U').slice(0,1))}</button>`:'<span class="avatar">👥</span>';
+      const preview=e.message?((e.message.sender_id===me.id?'You: ':'')+(typeof chatSafePreview==='function'?chatSafePreview(e.message):'Message')):(e.kind==='direct'?'Saved contact · Start conversation':'Group');
+      return `<div class="chat-row${activeChat&&activeChat.type===e.kind&&String(activeChat.id)===String(e.id)?' selected':''}" data-search-text="${escHtml((e.name+' '+preview).toLowerCase())}" onclick="${e.kind==='direct'?'openDirectChat':'openGroupChat'}('${escHtml(e.id)}')">${avatar}<span class="chat-row-info"><span class="chat-row-top"><span class="chat-row-name">${escHtml(e.name)} ${e.pinned?'📌':''} ${e.muted?'🔕':''}</span><span class="chat-row-time">${e.message&&typeof chatTimeLabel==='function'?chatTimeLabel(e.message.created_at):''}</span></span><span class="chat-row-preview">${escHtml(preview)}</span></span></div>`;
+    }).join('')||'<div class="empty">No mutual saved contacts or conversations yet.</div>';
+    if(typeof filterChatRows==='function')filterChatRows($id('chatListSearch')?.value||'');
+  };
+
+  // Make the chat header avatar reliably clickable after every header render.
+  const previousHeader=window.renderActiveChatHeader;
+  window.renderActiveChatHeader=function(user,isGroup=false){
+    previousHeader.call(this,user,isGroup);
+    const old=$id('chatHeaderAvatar');
+    if(!old||!user?.id)return;
+    const btn=document.createElement('button');btn.type='button';btn.id='chatHeaderAvatar';btn.className='avatar chat-profile-trigger';btn.title='View profile details';
+    btn.onclick=()=>viewChatProfile(user.id);
+    btn.innerHTML=user.avatar_url?`<img src="${escHtml(user.avatar_url)}" alt="Profile">`:escHtml((user.full_name||user.username||'U').slice(0,1).toUpperCase());
+    old.replaceWith(btn);
+  };
+
+  const css=document.createElement('style');
+  css.textContent='.chat-avatar-click{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;border:0;padding:0;background:transparent;cursor:pointer;position:relative;z-index:3}.chat-avatar-click .avatar{pointer-events:none}.chat-profile-trigger{border:0;cursor:pointer;overflow:hidden}.chat-profile-trigger img,.profile-detail-avatar img{width:100%;height:100%;object-fit:cover}.profile-detail-card{text-align:center;padding:12px}.profile-detail-avatar{width:104px;height:104px;border-radius:50%;overflow:hidden;display:grid;place-items:center;margin:8px auto 14px;background:#26354c;color:#fff;font-size:38px;font-weight:700}.contact-avatar-click{cursor:pointer}';
+  document.head.appendChild(css);
+})();
+</script>
+
+</body>
+</html>
