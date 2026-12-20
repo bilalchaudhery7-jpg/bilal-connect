@@ -183,7 +183,7 @@ jobs:
           import os, re
           p = Path("android/app/build.gradle")
           s = p.read_text()
-          s2, n = re.subn(r'(?m)(versionCode\s+)\d+', r'\\g<1>' + os.environ["GITHUB_RUN_NUMBER"], s, count=1)
+          s2, n = re.subn(r'(?m)(versionCode\s+)\d+', lambda m: m.group(1) + os.environ["GITHUB_RUN_NUMBER"], s, count=1)
           if n != 1:
               raise SystemExit("Could not find versionCode in android/app/build.gradle")
           p.write_text(s2)
