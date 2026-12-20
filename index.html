@@ -2113,11 +2113,12 @@ body.dark-mode .chat-compose{background:#111b21}
   const gmail = value => String(value || '').trim().toLowerCase();
   const validGmail = value => /^[^\s@]+@gmail\.com$/i.test(gmail(value));
 
-  window.accountEmail = function(){ return gmail(window.me?.email); };
+  window.accountEmail = function(){ return gmail(me?.email); };
 
   window.ensureProfile = async function(){
-    if(!window.me?.id) throw new Error('Pehle Gmail se login karein.');
-    const email = gmail(window.me.email);
+    // 'me' is a top-level lexical binding in this app; it is not window.me.
+    if(!me?.id) throw new Error('Pehle Gmail se login karein.');
+    const email = gmail(me.email);
     if(!validGmail(email)) throw new Error('Supabase Auth account par valid Gmail address maujood nahi.');
     const {data,error} = await db.from('profiles').select('*').eq('id',me.id).maybeSingle();
     if(error) throw error;
