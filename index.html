@@ -2229,18 +2229,26 @@ body.dark-mode .chat-compose{background:#111b21}
     if(pr.error)return toast(pr.error.message);
     const superAdmin=typeof isSuperAdmin==='function'&&isSuperAdmin();
     const isOwner=group.creator_id===me.id;
-    const canManage=superAdmin||isOwner;
+    const selfRow=rows.find(x=>x.user_id===me.id);
+    const isGroupAdmin=selfRow?.role==='admin';
+    const canEdit=superAdmin||isOwner;
+    const canManageMembers=canEdit||isGroupAdmin;
     const escAttr=v=>String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     $id('modalTitle').textContent='Group settings & members';
     let html='';
-    if(canManage){
+    if(canEdit){
       html+=`<div class="card"><h3>Edit group</h3>
         <div class="field"><label>Group name</label><input id="editGroupName" maxlength="80" value="${escAttr(group.name)}"></div>
         <div class="field"><label>Description</label><textarea id="editGroupDescription" rows="2">${esc(group.description||'')}</textarea></div>
         <div class="field"><label>Group image URL</label><input id="editGroupAvatar" type="url" value="${escAttr(group.avatar_url||'')}" placeholder="https://..."></div>
         <button onclick="saveGroupDetails(${Number(groupId)})">Save group changes</button>
-      </div>
-      <div class="card"><h3>Add member</h3><div class="field"><label>Registered Gmail</label><input id="groupMemberEmail" type="email" placeholder="member@gmail.com"></div><button onclick="addGroupMember(${Number(groupId)})">Add member</button></div>`;
+        <button class="danger" onclick="deleteGroup(${Number(groupId)})">Delete group permanently</button>
+      </div>`;
+    }
+    if(canManageMembers){
+      html+=`<div class="card"><h3>Add member</h3><div class="field"><label>Registered Gmail</label><input id="groupMemberEmail" type="email" placeholder="member@gmail.com"></div><button onclick="addGroupMember(${Number(groupId)})">Add member</button></div>`;
+    } else if(!isOwner) {
+      html+=`<div class="card"><button class="danger" onclick="leaveGroup(${Number(groupId)})">Leave this group</button></div>`;
     }
     html+='<h3>Members ('+rows.length+')</h3>';
     html+=rows.map(m=>{
@@ -2248,9 +2256,9 @@ body.dark-mode .chat-compose{background:#111b21}
       const owner=m.user_id===group.creator_id;
       const role=owner?'Owner':(m.role||'member');
       let controls='';
-      if(canManage&&!owner){
+      if(canManageMembers&&!owner&&m.user_id!==me.id){
         controls+=`<button class="secondary" onclick="setGroupMemberRole(${Number(groupId)},'${m.user_id}','${m.role==='admin'?'member':'admin'}')">${m.role==='admin'?'Make member':'Make admin'}</button>`;
-        controls+=`<button class="secondary" onclick="transferGroupOwnership(${Number(groupId)},'${m.user_id}')">Make owner</button>`;
+        if(canEdit)controls+=`<button class="secondary" onclick="transferGroupOwnership(${Number(groupId)},'${m.user_id}')">Make owner</button>`;
         controls+=`<button class="danger" onclick="removeGroupMember(${Number(groupId)},'${m.user_id}')">Remove</button>`;
       }
       return `<div class="item"><div class="row between"><div class="grow"><b>${esc(u.full_name||u.username||'Member')}</b><div class="small muted">${esc(u.email||'')}</div></div><span class="pill">${esc(role)}</span></div><div class="row" style="flex-wrap:wrap;margin-top:8px">${controls}</div></div>`;
@@ -2302,6 +2310,27 @@ body.dark-mode .chat-compose{background:#111b21}
     const {error}=await db.rpc('manage_social_group',{p_group_id:groupId,p_action:'transfer_owner',p_user_id:userId});
     if(error)return toast('Ownership transfer failed: '+error.message);
     toast('Group ownership transferred.');await showGroupMembers(groupId);await loadGroups();
+  };
+
+  window.deleteGroup=async function(groupId){
+    const phrase=prompt('Group aur uski messages permanently delete hongi. Confirm karne ke liye DELETE likhein:');
+    if(phrase!=='DELETE')return toast('Group deletion cancelled.');
+    const {error}=await db.rpc('manage_social_group',{p_group_id:groupId,p_action:'delete_group'});
+    if(error)return toast('Group delete nahi hua: '+error.message);
+    toast('Group and its chat history deleted.');
+    if(typeof closeModal==='function')closeModal();else $id('modal').classList.add('hidden');
+    await loadGroups();
+    if(typeof loadChatList==='function')await loadChatList();
+  };
+
+  window.leaveGroup=async function(groupId){
+    if(!confirm('Kya aap is group ko leave karna chahte hain?'))return;
+    const {error}=await db.rpc('manage_social_group',{p_group_id:groupId,p_action:'leave_group',p_user_id:me.id});
+    if(error)return toast('Group leave nahi hua: '+error.message);
+    toast('You left the group.');
+    if(typeof closeModal==='function')closeModal();else $id('modal').classList.add('hidden');
+    await loadGroups();
+    if(typeof loadChatList==='function')await loadChatList();
   };
 
   window.loadProfile = async function(){
