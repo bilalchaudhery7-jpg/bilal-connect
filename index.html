@@ -2379,10 +2379,14 @@ body.dark-mode .chat-compose{background:#111b21}
   const $=id=>document.getElementById(id);
   const escHtml=v=>typeof esc==='function'?esc(v):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const safeProfileCols='id,full_name,display_name,username,avatar_url,bio,role,created_at,updated_at';
-  window.accountEmail=()=>String(window.me?.email||'').trim().toLowerCase();
+  // Bridge the top-level lexical auth variables to the compatibility layer.
+  // "let me" is not automatically exposed as window.me.
+  try{Object.defineProperty(window,'me',{configurable:true,get:()=>me,set:value=>{me=value;}});}catch(e){}
+  try{Object.defineProperty(window,'myProfile',{configurable:true,get:()=>myProfile,set:value=>{myProfile=value;}});}catch(e){}
+  window.accountEmail=()=>String(me?.email||'').trim().toLowerCase();
 
   window.ensureProfile=async function(){
-    if(!window.me?.id)throw new Error('Pehle login karein.');
+    if(!me?.id)throw new Error('Pehle login karein.');
     const email=window.accountEmail();
     const {data,error}=await db.from('profiles').select(safeProfileCols).eq('id',me.id).maybeSingle();
     if(error)throw error;
