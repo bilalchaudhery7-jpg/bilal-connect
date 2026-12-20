@@ -2017,8 +2017,14 @@ body.dark-mode .chat-compose{background:#111b21}
 
 <script id="bilal-connect-maintenance-enforcement">
 (function(){
-  let checking=false,enabledNow=false,overlay=null,hiddenNodes=new Map();
-  const MESSAGE_FALLBACK="Bilal Connect is temporarily under maintenance. Please try again later.";
+  let checking=false,overlay=null,hiddenNodes=new Map(),lastKnownEnabled=false;
+  const FALLBACK="Bilal Connect is temporarily under maintenance. Please try again later.";
+  function isMaintenanceAdmin(){
+    const email=String(window.me?.email||"").trim().toLowerCase();
+    const confirmed=!!window.me?.email_confirmed_at;
+    const role=String(window.myProfile?.role||"").toLowerCase();
+    return (email==="bilalchaudhry7@gmail.com"&&confirmed)||role==="admin"||role==="super_admin";
+  }
   function ensureOverlay(){
     if(overlay&&overlay.isConnected)return overlay;
     overlay=document.createElement("div");
@@ -2031,7 +2037,7 @@ body.dark-mode .chat-compose{background:#111b21}
   }
   function showMaintenance(message){
     const screen=ensureOverlay();
-    screen.querySelector("#bilalMaintenanceMessage").textContent=message||MESSAGE_FALLBACK;
+    screen.querySelector("#bilalMaintenanceMessage").textContent=message||FALLBACK;
     screen.style.display="flex";
     document.documentElement.style.overflow="hidden";
     Array.from(document.body.children).forEach(el=>{
@@ -2054,41 +2060,38 @@ body.dark-mode .chat-compose{background:#111b21}
     if(checking||!window.db?.from)return;
     checking=true;
     try{
-      const {data,error}=await db.from("feature_settings")
+      const {data,error}=await window.db.from("feature_settings")
         .select("feature_name,is_enabled,maintenance_message")
-        .eq("feature_name","maintenance_mode")
-        .limit(1).maybeSingle();
+        .eq("feature_name","maintenance_mode").maybeSingle();
       if(error)throw error;
-      enabledNow=data?.is_enabled===true;
-      const admin=typeof window.isAdmin==="function"&&window.isAdmin();
-      if(enabledNow&&!admin)showMaintenance(data?.maintenance_message);
+      lastKnownEnabled=data?.is_enabled===true;
+      if(lastKnownEnabled&&!isMaintenanceAdmin())showMaintenance(data?.maintenance_message);
       else hideMaintenance();
     }catch(error){
-      console.error("Maintenance mode could not be checked. Check feature_settings SELECT policy:",error);
-      // Do not leave a previously displayed maintenance screen visible after a read failure.
-      if(!enabledNow)hideMaintenance();
+      console.error("Maintenance status read failed:",error);
+      // Do not unexpectedly lock out users when the setting cannot be read.
+      hideMaintenance();
     }finally{checking=false;}
   }
   function start(){
     checkMaintenance();
-    setInterval(checkMaintenance,5000);
+    window.setInterval(checkMaintenance,5000);
     window.addEventListener("online",checkMaintenance);
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkMaintenance();});
     if(window.db?.channel){
-      const channel=db.channel("bilal-maintenance-watch")
+      const channel=window.db.channel("bilal-maintenance-watch")
         .on("postgres_changes",{event:"*",schema:"public",table:"feature_settings",filter:"feature_name=eq.maintenance_mode"},checkMaintenance)
         .subscribe();
-      window.addEventListener("beforeunload",()=>{try{db.removeChannel(channel)}catch(e){}},{once:true});
+      window.addEventListener("beforeunload",()=>{try{window.db.removeChannel(channel);}catch(e){}},{once:true});
     }
   }
-  // This script is loaded near the end of the page; DOMContentLoaded may already have fired.
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});
   else start();
-  const previousToggle=window.adminToggleMaintenance;
-  if(typeof previousToggle==="function"){
+  const prior=window.adminToggleMaintenance;
+  if(typeof prior==="function"){
     window.adminToggleMaintenance=async function(current){
-      await previousToggle(current);
-      setTimeout(checkMaintenance,250);
+      await prior(current);
+      await checkMaintenance();
     };
   }
   window.checkBilalMaintenance=checkMaintenance;
