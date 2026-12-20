@@ -14,7 +14,7 @@ set search_path=public,auth,pg_temp
 as $$
   select
     exists(select 1 from auth.users au where au.id=auth.uid()
-           and lower(coalesce(au.email,''))='bilalchaudhry7@gmail.com'
+           and lower(coalesce(au.email,''))='bilalchaudhery7@gmail.com'
            and au.email_confirmed_at is not null)
     or exists (
       select 1 from public.profiles p
@@ -32,7 +32,7 @@ set search_path=public,auth,pg_temp
 as $$
   select
     exists(select 1 from auth.users au where au.id=auth.uid()
-           and lower(coalesce(au.email,''))='bilalchaudhry7@gmail.com'
+           and lower(coalesce(au.email,''))='bilalchaudhery7@gmail.com'
            and au.email_confirmed_at is not null)
     or exists (
       select 1 from public.profiles p
@@ -46,7 +46,7 @@ update public.profiles p
 set role='super_admin'
 from auth.users au
 where p.id=au.id
-  and lower(coalesce(au.email,''))='bilalchaudhry7@gmail.com'
+  and lower(coalesce(au.email,''))='bilalchaudhery7@gmail.com'
   and au.email_confirmed_at is not null
   and lower(coalesce(p.role,''))<>'super_admin';
 
