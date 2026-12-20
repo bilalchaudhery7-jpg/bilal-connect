@@ -1917,6 +1917,54 @@ body.dark-mode .chat-compose{background:#111b21}
 })();
 </script>
 
+
+<script id="bilal-connect-update-checker">
+(function () {
+  const CURRENT_VERSION = "1.0.0";
+  const RELEASE_API = "https://api.github.com/repos/bilalchaudhery7-jpg/bilal-connect/releases/latest";
+  const VERSION_KEY = "bilal_connect_update_dismissed";
+  function compareVersions(a,b) {
+    const aa=String(a).replace(/^v/i,"").split(".").map(Number);
+    const bb=String(b).replace(/^v/i,"").split(".").map(Number);
+    for(let i=0;i<Math.max(aa.length,bb.length);i++){
+      const x=aa[i]||0,y=bb[i]||0;
+      if(x>y)return 1;if(x<y)return -1;
+    }
+    return 0;
+  }
+  function showUpdate(version,url,notes) {
+    if(document.getElementById("bcUpdateNotice"))return;
+    const box=document.createElement("div");
+    box.id="bcUpdateNotice";
+    box.style.cssText="position:fixed;z-index:99999;left:14px;right:14px;bottom:88px;max-width:520px;margin:auto;padding:16px;background:#075e54;color:#fff;border-radius:15px;box-shadow:0 8px 30px #0004;font:14px/1.5 system-ui";
+    const title=document.createElement("strong");title.textContent="Bilal Connect update available · v"+version;
+    const desc=document.createElement("p");desc.textContent=notes||"A new app version is ready. Download the latest APK to update.";
+    desc.style.margin="7px 0 12px";
+    const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px;flex-wrap:wrap";
+    const download=document.createElement("button");download.textContent="Download update";download.style.cssText="background:#fff;color:#075e54;border:0;border-radius:9px;padding:10px 14px;font-weight:700";
+    download.onclick=function(){window.open(url,"_blank","noopener");};
+    const later=document.createElement("button");later.textContent="Later";later.style.cssText="background:#ffffff22;color:#fff;border:1px solid #ffffff66;border-radius:9px;padding:10px 14px";
+    later.onclick=function(){localStorage.setItem(VERSION_KEY,version);box.remove();};
+    actions.append(download,later);box.append(title,desc,actions);document.body.appendChild(box);
+  }
+  async function checkForUpdate(){
+    try{
+      const response=await fetch(RELEASE_API+"?t="+Date.now(),{headers:{Accept:"application/vnd.github+json"},cache:"no-store"});
+      if(!response.ok)throw new Error("Release check unavailable");
+      const release=await response.json();
+      const latest=String(release.tag_name||"").replace(/^v/i,"");
+      const apk=(release.assets||[]).find(a=>/\.apk$/i.test(a.name));
+      if(!latest||!apk)return;
+      if(compareVersions(latest,CURRENT_VERSION)>0 && localStorage.getItem(VERSION_KEY)!==latest){
+        showUpdate(latest,apk.browser_download_url,release.body||"");
+      }
+    }catch(error){console.info("Bilal Connect update check skipped:",error.message||error);}
+  }
+  window.addEventListener("load",function(){setTimeout(checkForUpdate,1800);});
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)checkForUpdate();});
+})();
+</script>
+
 </body>
 </html>
 
