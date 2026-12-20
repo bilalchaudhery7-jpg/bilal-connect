@@ -379,6 +379,22 @@ create policy statuses_delete_owner_admin
 on public.statuses for delete to authenticated
 using (user_id=auth.uid() or public.is_admin());
 
+-- Prevent anonymous/public invocation of account lookup and admin RPCs.
+revoke all on function public.is_admin() from public,anon;
+revoke all on function public.is_super_admin() from public,anon;
+revoke all on function public.are_mutual_contacts(uuid) from public,anon;
+revoke all on function public.can_view_profile(uuid) from public,anon;
+revoke all on function public.get_my_legacy_user_id() from public,anon;
+revoke all on function public.can_view_legacy_post(bigint,text) from public,anon;
+revoke all on function public.get_social_feed(integer) from public,anon;
+revoke all on function public.get_profile_details(uuid) from public,anon;
+revoke all on function public.get_profile_by_legacy_user_id(bigint) from public,anon;
+revoke all on function public.find_member_by_email(text) from public,anon;
+revoke all on function public.can_open_direct_chat(uuid) from public,anon;
+revoke all on function public.admin_user_directory() from public,anon;
+revoke all on function public.admin_set_profile_role(uuid,text) from public,anon;
+revoke all on function public.protect_profile_role() from public,anon;
+
 -- Minimum table grants; RLS remains the actual access control.
 grant select,insert,update,delete on public.profiles to authenticated;
 grant select,insert,update,delete on public.posts to authenticated;
