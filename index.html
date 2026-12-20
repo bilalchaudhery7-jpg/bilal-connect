@@ -567,7 +567,7 @@ async function viewStatusViewers(id){
 }
 async function loadStatuses(){
   if(!me)return;
-  const {data,error}=await db.from('statuses').select('*,profiles:user_id(full_name,display_name,username,avatar_url)').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(80);
+  const {data,error}=await db.from('statuses').select('*,profiles:user_id(full_name,username,avatar_url)').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(80);
   if(error){$('statusList').innerHTML=esc(error.message);return;}
   const statuses=data||[],ids=statuses.map(x=>String(x.id));
   const [likesRes,commentsRes,viewsRes]=await Promise.all([
@@ -2762,5 +2762,40 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
  }
 })();
 </script>
+
+<script>
+/* Final runtime repair: status profile join uses columns that actually exist,
+   and maintenance_mode is enforced for non-admin visitors. */
+(function(){
+  const originalShowApp=window.showApp;
+  async function applyMaintenanceGate(){
+    let enabled=false,message='Bilal Connect is under maintenance. Please try again later.';
+    try{
+      const {data,error}=await db.from('feature_settings').select('is_enabled,maintenance_message').eq('feature_name','maintenance_mode').maybeSingle();
+      if(error)throw error;
+      enabled=!!data?.is_enabled;
+      message=data?.maintenance_message||message;
+    }catch(e){console.error('Maintenance flag check failed:',e);}
+    let gate=document.getElementById('maintenanceGate');
+    if(enabled&&!isAdmin()){
+      if(!gate){
+        gate=document.createElement('main');gate.id='maintenanceGate';
+        gate.style.cssText='min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg,#eef2f5);color:var(--ink,#172033);text-align:center';
+        document.body.appendChild(gate);
+      }
+      gate.innerHTML='<div class="card" style="max-width:520px;width:100%;padding:28px"><h1>We will be back soon</h1><p>'+esc(message)+'</p><p class="muted small">Maintenance mode is ON.</p><button onclick="document.getElementById(\'maintenanceGate\').remove();document.getElementById(\'authView\').classList.remove(\'hidden\');document.getElementById(\'appView\').classList.add(\'hidden\')">Admin login</button></div>';
+      gate.style.display='flex';
+      $('authView')?.classList.add('hidden');$('appView')?.classList.add('hidden');
+    }else if(gate){gate.remove();}
+  }
+  if(typeof originalShowApp==='function'){
+    window.showApp=function(){originalShowApp();applyMaintenanceGate();};
+  }
+  window.checkMaintenanceGate=applyMaintenanceGate;
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',applyMaintenanceGate,{once:true});
+  else applyMaintenanceGate();
+})();
+</script>
+
 </body>
 </html>
