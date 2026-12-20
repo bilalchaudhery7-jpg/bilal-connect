@@ -34,18 +34,22 @@ begin
     raise exception 'Account link nahi mila. Admin se contact karein.';
   end if;
 
+  if jsonb_typeof(v_media) is distinct from 'array' then
+    raise exception 'Invalid media data.';
+  end if;
+
   if coalesce(btrim(p_caption), '') = ''
      and coalesce(btrim(p_media_url), '') = ''
-     and (jsonb_typeof(v_media) is distinct from 'array' or v_media = '[]'::jsonb) then
+     and not exists (
+       select 1
+       from jsonb_array_elements(v_media) as media_item(value)
+       where nullif(btrim(media_item.value->>'url'), '') is not null
+     ) then
     raise exception 'Post text ya media zaroori hai.';
   end if;
 
   if lower(coalesce(p_privacy, 'public')) not in ('public', 'contacts', 'private') then
     raise exception 'Invalid privacy setting.';
-  end if;
-
-  if jsonb_typeof(v_media) is distinct from 'array' then
-    raise exception 'Invalid media data.';
   end if;
 
   insert into public.posts (
