@@ -1533,14 +1533,17 @@ body.dark-mode .chat-compose{background:#111b21}
     let media=[];try{media=raw?JSON.parse(raw):[];}catch{media=[{url:raw,type:'image'}];}
     if($('postMediaFile')?.files?.length&&!media.length)return toast('Media upload complete hone ka intezar karein.');
     const first=media[0]||null;
-    const payload={auth_user_id:me.id,caption,content:caption,media_url:first?.url||null,media_type:media.length>1?'gallery':(first?.type||'text'),privacy};
-    const {data:post,error}=await db.from('posts').insert(payload).select('id').single();
+    // Secure RPC maps auth.uid() to the private legacy users row server-side.
+    // Never query public.users directly from the browser.
+    const {data:postId,error}=await db.rpc('create_social_post',{
+      p_caption:caption,
+      p_media_url:first?.url||null,
+      p_media_type:media.length>1?'gallery':(first?.type||'text'),
+      p_privacy:privacy,
+      p_media:media
+    });
     if(error)return toast('Post publish nahi hui: '+error.message);
-    if(media.length){
-      const rows=media.map(x=>({post_id:post.id,media_url:x.url,media_type:x.type}));
-      const {error:mediaError}=await db.from('post_media').insert(rows);
-      if(mediaError)return toast('Post publish ho gayi, lekin gallery attach nahi hui: '+mediaError.message);
-    }
+    if(!postId)return toast('Database ne post ID return nahi ki.');
     $('postText').value='';$('postMedia').value='';if($('postMediaFile'))$('postMediaFile').value='';
     toast('Aapki original post publish ho gayi.');await loadFeed();
   };
