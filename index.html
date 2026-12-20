@@ -2020,9 +2020,11 @@ body.dark-mode .chat-compose{background:#111b21}
   let checking=false,overlay=null,hiddenNodes=new Map(),lastKnownEnabled=false;
   const FALLBACK="Bilal Connect is temporarily under maintenance. Please try again later.";
   function isMaintenanceAdmin(){
-    const email=String(window.me?.email||"").trim().toLowerCase();
-    const confirmed=!!window.me?.email_confirmed_at;
-    const role=String(window.myProfile?.role||"").toLowerCase();
+    const currentUser=typeof me!=="undefined"?me:null;
+    const currentProfile=typeof myProfile!=="undefined"?myProfile:null;
+    const email=String(currentUser?.email||"").trim().toLowerCase();
+    const confirmed=!!currentUser?.email_confirmed_at;
+    const role=String(currentProfile?.role||"").toLowerCase();
     return (email==="bilalchaudhry7@gmail.com"&&confirmed)||role==="admin"||role==="super_admin";
   }
   function ensureOverlay(){
