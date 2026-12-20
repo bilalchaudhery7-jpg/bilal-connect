@@ -66,7 +66,7 @@ create policy posts_select_privacy on public.posts
 for select to authenticated
 using (
   public.can_view_post(
-    coalesce(posts.auth_user_id, (select u.auth_user_id from public.users u where u.id=posts.user_id)),
+    posts.auth_user_id,
     posts.user_id,
     coalesce(posts.privacy, 'public')::text,
     coalesce(posts.is_active, true)
@@ -89,9 +89,9 @@ create policy bc_post_comments_read on public.post_comments
 for select to authenticated
 using (
   exists (
-    select 1 from public.posts p left join public.users u on u.id=p.user_id
+    select 1 from public.posts p
     where p.id=post_comments.post_id
-      and public.can_view_post(coalesce(p.auth_user_id,u.auth_user_id),p.user_id,
+      and public.can_view_post(p.auth_user_id,p.user_id,
         coalesce(p.privacy,'public')::text,coalesce(p.is_active,true))
   )
 );
@@ -101,9 +101,9 @@ create policy bc_post_media_read on public.post_media
 for select to authenticated
 using (
   exists (
-    select 1 from public.posts p left join public.users u on u.id=p.user_id
+    select 1 from public.posts p
     where p.id=post_media.post_id
-      and public.can_view_post(coalesce(p.auth_user_id,u.auth_user_id),p.user_id,
+      and public.can_view_post(p.auth_user_id,p.user_id,
         coalesce(p.privacy,'public')::text,coalesce(p.is_active,true))
   )
 );
@@ -113,9 +113,9 @@ create policy bc_post_reactions_read on public.post_reactions
 for select to authenticated
 using (
   exists (
-    select 1 from public.posts p left join public.users u on u.id=p.user_id
+    select 1 from public.posts p
     where p.id=post_reactions.post_id
-      and public.can_view_post(coalesce(p.auth_user_id,u.auth_user_id),p.user_id,
+      and public.can_view_post(p.auth_user_id,p.user_id,
         coalesce(p.privacy,'public')::text,coalesce(p.is_active,true))
   )
 );
