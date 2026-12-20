@@ -2215,31 +2215,93 @@ body.dark-mode .chat-compose{background:#111b21}
   };
 
   window.showGroupMembers = async function(groupId){
-    const {data,error}=await db.from('group_auth_members').select('user_id,role,joined_at').eq('group_id',groupId);
-    if(error)return toast(error.message);
-    const ids=(data||[]).map(x=>x.user_id);
-    const pr=ids.length?await db.from('profiles').select('id,full_name,username,avatar_url').in('id',ids):{data:[],error:null};
+    if(!me)return toast('Pehle login karein.');
+    const [membersRes,groupRes]=await Promise.all([
+      db.from('group_auth_members').select('user_id,role,joined_at').eq('group_id',groupId).order('joined_at',{ascending:true}),
+      db.from('groups').select('id,name,description,avatar_url,creator_id').eq('id',groupId).maybeSingle()
+    ]);
+    if(membersRes.error)return toast(membersRes.error.message);
+    if(groupRes.error)return toast(groupRes.error.message);
+    const group=groupRes.data;if(!group)return toast('Group nahi mila.');
+    const rows=membersRes.data||[];
+    const ids=rows.map(x=>x.user_id);
+    const pr=ids.length?await db.from('profiles').select('id,full_name,username,avatar_url,email').in('id',ids):{data:[],error:null};
     if(pr.error)return toast(pr.error.message);
-    const mine=(data||[]).find(x=>x.user_id===me.id);
-    const {data:group}=await db.from('groups').select('creator_id').eq('id',groupId).maybeSingle();
-    const canManage=group?.creator_id===me.id || ['admin','super_admin'].includes(String(myProfile?.role||'').toLowerCase());
-    $id('modalTitle').textContent='Group members';
-    $id('modalBody').innerHTML=(canManage?`<div class="field"><label>Add member by Gmail</label><input id="groupMemberEmail" type="email" placeholder="member@gmail.com"><button onclick="addGroupMember('${groupId}')">Add member</button></div>`:'')+
-      (data||[]).map(m=>{const u=(pr.data||[]).find(x=>x.id===m.user_id)||{};return `<div class="item row between"><span class="grow"><b>${esc(u.full_name||u.username||'Member')}</b><div class="small muted">${esc(u.email||'')}</div></span><span class="small">${esc(m.role||'member')}</span>${canManage&&m.user_id!==me.id?`<button class="danger" onclick="removeGroupMember('${groupId}','${m.user_id}')">Remove</button>`:''}</div>`;}).join('')||'<div class="empty">No members.</div>';
+    const superAdmin=typeof isSuperAdmin==='function'&&isSuperAdmin();
+    const isOwner=group.creator_id===me.id;
+    const canManage=superAdmin||isOwner;
+    const escAttr=v=>String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    $id('modalTitle').textContent='Group settings & members';
+    let html='';
+    if(canManage){
+      html+=`<div class="card"><h3>Edit group</h3>
+        <div class="field"><label>Group name</label><input id="editGroupName" maxlength="80" value="${escAttr(group.name)}"></div>
+        <div class="field"><label>Description</label><textarea id="editGroupDescription" rows="2">${esc(group.description||'')}</textarea></div>
+        <div class="field"><label>Group image URL</label><input id="editGroupAvatar" type="url" value="${escAttr(group.avatar_url||'')}" placeholder="https://..."></div>
+        <button onclick="saveGroupDetails(${Number(groupId)})">Save group changes</button>
+      </div>
+      <div class="card"><h3>Add member</h3><div class="field"><label>Registered Gmail</label><input id="groupMemberEmail" type="email" placeholder="member@gmail.com"></div><button onclick="addGroupMember(${Number(groupId)})">Add member</button></div>`;
+    }
+    html+='<h3>Members ('+rows.length+')</h3>';
+    html+=rows.map(m=>{
+      const u=(pr.data||[]).find(p=>p.id===m.user_id)||{};
+      const owner=m.user_id===group.creator_id;
+      const role=owner?'Owner':(m.role||'member');
+      let controls='';
+      if(canManage&&!owner){
+        controls+=`<button class="secondary" onclick="setGroupMemberRole(${Number(groupId)},'${m.user_id}','${m.role==='admin'?'member':'admin'}')">${m.role==='admin'?'Make member':'Make admin'}</button>`;
+        controls+=`<button class="secondary" onclick="transferGroupOwnership(${Number(groupId)},'${m.user_id}')">Make owner</button>`;
+        controls+=`<button class="danger" onclick="removeGroupMember(${Number(groupId)},'${m.user_id}')">Remove</button>`;
+      }
+      return `<div class="item"><div class="row between"><div class="grow"><b>${esc(u.full_name||u.username||'Member')}</b><div class="small muted">${esc(u.email||'')}</div></div><span class="pill">${esc(role)}</span></div><div class="row" style="flex-wrap:wrap;margin-top:8px">${controls}</div></div>`;
+    }).join('')||'<div class="empty">No members.</div>';
+    if(superAdmin&&!isOwner)html+='<p class="small muted">Super Admin access: you can manage this group even though you are not its owner.</p>';
+    $id('modalBody').innerHTML=html;
     $id('modal').classList.remove('hidden');
   };
 
-  window.addGroupMember = async function(groupId){
-    const email=gmail($id('groupMemberEmail')?.value);
-    if(!validGmail(email))return toast('Valid Gmail address enter karein.');
+  window.saveGroupDetails=async function(groupId){
+    if(!me)return;
+    const name=String($id('editGroupName')?.value||'').trim();
+    const description=String($id('editGroupDescription')?.value||'').trim();
+    const avatar=String($id('editGroupAvatar')?.value||'').trim();
+    if(!name)return toast('Group name required.');
+    if(avatar&&!/^https:\/\//i.test(avatar))return toast('Group image URL https:// se start honi chahiye.');
+    const {error}=await db.rpc('manage_social_group',{p_group_id:groupId,p_action:'edit_group',p_name:name,p_description:description||null,p_avatar_url:avatar||null});
+    if(error)return toast('Group update failed: '+error.message);
+    toast('Group details updated.');await loadGroups();await showGroupMembers(groupId);
+  };
+
+  window.addGroupMember=async function(groupId){
+    const email=String($id('groupMemberEmail')?.value||'').trim().toLowerCase();
+    if(!/^[^\s@]+@gmail\.com$/i.test(email))return toast('Valid Gmail address enter karein.');
     const {data:user,error}=await findUserByEmail(email);
     if(error)return toast(error.message);
     if(!user)return toast('Is Gmail se registered user nahi mila.');
     if(user.id===me.id)return toast('Aap pehle se group member hain.');
-    const {error:insertError}=await db.from('group_auth_members').insert({group_id:groupId,user_id:user.id,role:'member'});
-    if(insertError)return toast(insertError.code==='23505'?'Ye user pehle se group mein hai.':insertError.message);
-    toast('Gmail user group mein add ho gaya.');
-    await showGroupMembers(groupId);await loadGroups();
+    const {error:addError}=await db.rpc('manage_social_group',{p_group_id:groupId,p_action:'add_member',p_user_id:user.id});
+    if(addError)return toast('Member add nahi hua: '+addError.message);
+    toast('Member group mein add ho gaya.');await showGroupMembers(groupId);await loadGroups();
+  };
+
+  window.removeGroupMember=async function(groupId,userId){
+    if(!confirm('Is member ko group se remove karein?'))return;
+    const {error}=await db.rpc('manage_social_group',{p_group_id:groupId,p_action:'remove_member',p_user_id:userId});
+    if(error)return toast('Member remove nahi hua: '+error.message);
+    toast('Member removed.');await showGroupMembers(groupId);await loadGroups();
+  };
+
+  window.setGroupMemberRole=async function(groupId,userId,role){
+    const {error}=await db.rpc('manage_social_group',{p_group_id:groupId,p_action:'set_role',p_user_id:userId,p_role:role});
+    if(error)return toast('Role update failed: '+error.message);
+    toast('Group member role updated.');await showGroupMembers(groupId);
+  };
+
+  window.transferGroupOwnership=async function(groupId,userId){
+    if(!confirm('Group ownership is member ko transfer kar dein? Aap owner nahi rahenge.'))return;
+    const {error}=await db.rpc('manage_social_group',{p_group_id:groupId,p_action:'transfer_owner',p_user_id:userId});
+    if(error)return toast('Ownership transfer failed: '+error.message);
+    toast('Group ownership transferred.');await showGroupMembers(groupId);await loadGroups();
   };
 
   window.loadProfile = async function(){
