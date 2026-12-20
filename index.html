@@ -2479,10 +2479,10 @@ window.loadStatuses = async function(){
   const ADMIN_EMAIL='bilalchaudhry7@gmail.com';
   const ownEmail=()=>String(me?.email||'').trim().toLowerCase();
   window.isAdmin=function(){
-    return ownEmail()===ADMIN_EMAIL || ['admin','super_admin'].includes(String(myProfile?.role||'').toLowerCase());
+    return (ownEmail()===ADMIN_EMAIL && !!me?.email_confirmed_at) || ['admin','super_admin'].includes(String(myProfile?.role||'').toLowerCase());
   };
   window.isSuperAdmin=function(){
-    return ownEmail()===ADMIN_EMAIL || String(myProfile?.role||'').toLowerCase()==='super_admin';
+    return (ownEmail()===ADMIN_EMAIL && !!me?.email_confirmed_at) || String(myProfile?.role||'').toLowerCase()==='super_admin';
   };
 
   window.ensureProfile=async function(){
@@ -2745,11 +2745,13 @@ window.loadStatuses = async function(){
 
   window.addContactByProfile=async function(profileId){
     if(!me)return toast('Pehle login karein.');
-    const {error}=await db.from('contacts').upsert(
-      {user_id:me.id,contact_profile_id:profileId},
-      {onConflict:'user_id,contact_profile_id'}
-    );
-    if(error)return toast('Contact save nahi hua: '+error.message);
+    const {data:existing,error:checkError}=await db.from('contacts').select('id')
+      .eq('user_id',me.id).eq('contact_profile_id',profileId).maybeSingle();
+    if(checkError)return toast('Contact check error: '+checkError.message);
+    if(!existing){
+      const {error}=await db.from('contacts').insert({user_id:me.id,contact_profile_id:profileId});
+      if(error)return toast('Contact save nahi hua: '+error.message);
+    }
     toast('Contact saved. Direct chat ke liye doosre user ko bhi aapko save karna hoga.');
     if(typeof loadContacts==='function')await loadContacts();
   };
