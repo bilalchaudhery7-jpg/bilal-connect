@@ -2391,3 +2391,52 @@ async function deleteStatusComment(commentId,statusId){
   });
 })();
 </script>
+
+<script id="bilal-connect-admin-post-report-controls">
+(function(){
+  // Admins can review every user report and save an admin decision.
+  window.adminLoadReports=async function(){
+    if(!me || !isAdmin())return toast('Admin access required.');
+    const {data,error}=await db.from('user_reports').select('*').order('created_at',{ascending:false}).limit(200);
+    if(error){$('adminResults').innerHTML='<p class="error">'+esc(error.message)+'</p>';return;}
+    $('adminResults').innerHTML='<h3>Post & user reports</h3>'+(data||[]).map(r=>{
+      const rid=String(r.id);
+      const status=String(r.status||'open');
+      return '<div class="item"><div class="row between"><b>'+esc(r.target_type||'Report')+' report</b><span class="pill">'+esc(status)+'</span></div>'+
+        '<p><b>Reason:</b> '+esc(r.reason||'Not provided')+'</p>'+
+        '<p><b>Details:</b> '+esc(r.description||'')+'</p>'+
+        '<p class="small muted">Report ID: '+esc(rid)+' · Target ID: '+esc(r.target_id||'')+' · Reporter: '+esc(r.reporter_id||'')+
+        (r.created_at?' · '+new Date(r.created_at).toLocaleString():'')+'</p>'+
+        '<textarea id="rn_'+esc(rid)+'" placeholder="Admin notes">'+esc(r.admin_notes||'')+'</textarea>'+
+        '<div class="row"><button onclick="adminResolveReport(\''+esc(rid)+'\',\'reviewed\')">Mark reviewed</button>'+
+        '<button class="secondary" onclick="adminResolveReport(\''+esc(rid)+'\',\'resolved\')">Resolve</button>'+
+        '<button class="danger" onclick="adminResolveReport(\''+esc(rid)+'\',\'dismissed\')">Dismiss</button></div></div>';
+    }).join('')||'<p class="muted">No reports found.</p>';
+  };
+  window.adminResolveReport=async function(id,nextStatus){
+    if(!me || !isAdmin())return toast('Admin access required.');
+    const note=$('rn_'+id)?.value||'';
+    const {error}=await db.from('user_reports').update({
+      admin_notes:note,status:nextStatus||'resolved',resolved_at:new Date().toISOString()
+    }).eq('id',id);
+    if(error)return toast('Report update failed: '+error.message);
+    toast('Report updated');await adminLoadReports();
+  };
+  // Feed shows an explicit Admin Edit label; owners retain their own edit control.
+  const oldLoadFeed=window.loadFeed;
+  window.editPost=async function(id){
+    if(!me)return toast('Pehle login karein.');
+    const {data:p,error}=await db.from('posts').select('id,auth_user_id,caption,content').eq('id',id).maybeSingle();
+    if(error)return toast(error.message);
+    if(!p)return toast('Post nahi mili.');
+    const admin=isAdmin();
+    if(p.auth_user_id!==me.id&&!admin)return toast('Aap is post ko edit nahi kar sakte.');
+    const text=prompt(admin&&p.auth_user_id!==me.id?'Admin: post text edit karein':'Post text edit karein',p.caption||p.content||'');
+    if(text===null)return;
+    const value=text.trim();
+    const {error:updateError}=await db.from('posts').update({caption:value,content:value,updated_at:new Date().toISOString()}).eq('id',id);
+    if(updateError)return toast('Post edit failed: '+updateError.message);
+    toast('Post updated');await window.loadFeed();
+  };
+})();
+</script>
