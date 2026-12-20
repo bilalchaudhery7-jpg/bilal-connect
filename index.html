@@ -2739,17 +2739,21 @@ window.loadStatuses = async function(){
     if(!user){box.innerHTML='<p class="muted">Is Gmail se registered profile nahi mili.</p>';return;}
     box.innerHTML='<div class="item row between"><div class="grow"><b>'+esc(user.display_name||'Bilal Connect member')+'</b>'+
       '<div class="small muted">'+(user.is_private?'Private profile':'Member profile')+'</div></div>'+
-      '<button class="secondary" onclick="addContactByProfile(\''+esc(user.id)+'\')">Save contact</button>'+
+      '<button class="secondary" onclick="addContactByProfile(\''+esc(user.id)+'\',\''+esc(email)+'\')">Save contact</button>'+
       '<button onclick="openMemberProfile(\''+esc(user.id)+'\')">View profile</button></div>';
   };
 
-  window.addContactByProfile=async function(profileId){
+  window.addContactByProfile=async function(profileId,emailValue){
     if(!me)return toast('Pehle login karein.');
+    const email=String(emailValue||'').trim().toLowerCase();
     const {data:existing,error:checkError}=await db.from('contacts').select('id')
       .eq('user_id',me.id).eq('contact_profile_id',profileId).maybeSingle();
     if(checkError)return toast('Contact check error: '+checkError.message);
     if(!existing){
-      const {error}=await db.from('contacts').insert({user_id:me.id,contact_profile_id:profileId});
+      const {error}=await db.from('contacts').insert({
+        user_id:me.id,contact_profile_id:profileId,
+        contact_phone:email,contact_name:email
+      });
       if(error)return toast('Contact save nahi hua: '+error.message);
     }
     toast('Contact saved. Direct chat ke liye doosre user ko bhi aapko save karna hoga.');
