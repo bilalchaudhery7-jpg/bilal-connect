@@ -1,0 +1,9 @@
+{
+  "appId": "com.bilalconnect.app",
+  "appName": "Bilal Connect",
+  "webDir": "www",
+  "server": {
+    "url": "https://bilalchaudhery7-jpg.github.io/bilal-connect/",
+    "cleartext": false
+  }
+}
