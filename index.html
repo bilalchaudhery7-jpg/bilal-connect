@@ -1011,7 +1011,7 @@ function chooseGroupChat(id,name){
 
 <script>
 /* Bilal Connect Gmail identity + designated administrator. */
-const BILAL_CONNECT_ADMIN_EMAIL = "bilalchaudhry7@gmail.com";
+const BILAL_CONNECT_ADMIN_EMAIL = "bilalchaudhery7@gmail.com";
 function isAdmin(){
   const authenticatedEmail = String(me?.email || "").trim().toLowerCase();
   const confirmed = !!me?.email_confirmed_at;
@@ -1548,7 +1548,7 @@ body.dark-mode .chat-compose{background:#111b21}
     if(!me)return;
     const box=$('feedList');
     const {data:posts,error}=await db.from('posts')
-      .select('*,profiles:auth_user_id(id,full_name,username,avatar_url),users:user_id(full_name,username,profile_picture)')
+      .select('*,profiles:auth_user_id(id,full_name,username,avatar_url)')
       .order('created_at',{ascending:false}).limit(60);
     if(error){box.innerHTML=`<div class="card error">${esc(error.message)}</div>`;return;}
     const list=posts||[];
@@ -2612,6 +2612,14 @@ body.dark-mode .chat-compose{background:#111b21}
 })();
 </script>
 
+<script id="bilal-global-html-escape-helper">
+/* Shared escaping helper used by chat/profile renderers. */
+window.escHtml = function(value){
+ return String(value ?? '').replace(/[&<>"']/g, ch => ({
+  '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+ }[ch]));
+};
+</script>
 <script id="bilal-super-admin-owner-role">
 (function(){
  const originalShowApp=showApp;
