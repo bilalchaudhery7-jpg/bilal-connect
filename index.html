@@ -2612,6 +2612,24 @@ body.dark-mode .chat-compose{background:#111b21}
 })();
 </script>
 
+<script id="bilal-super-admin-owner-role">
+(function(){
+ const originalShowApp=showApp;
+ showApp=function(){
+  originalShowApp();
+  if(String(me?.email||"").toLowerCase()==="bilalchaudhery7@gmail.com" && me?.email_confirmed_at && String(myProfile?.role||"").toLowerCase()!=="super_admin"){
+   db.rpc("admin_set_profile_role",{p_profile_id:me.id,p_role:"super_admin"}).then(async({error})=>{
+    if(error){console.warn("Super Admin role sync:",error.message);return}
+    const {data}=await db.from("profiles").select("*").eq("id",me.id).maybeSingle();
+    if(data){myProfile=data;$("topUser").textContent=(data.full_name||"Bilal")+" · SUPER ADMIN";$("miniName").textContent=(data.full_name||"Bilal")+" · SUPER ADMIN";}
+   });
+  } else if(String(me?.email||"").toLowerCase()==="bilalchaudhery7@gmail.com"){
+   $("topUser").textContent=(myProfile?.full_name||"Bilal")+" · SUPER ADMIN";
+   $("miniName").textContent=(myProfile?.full_name||"Bilal")+" · SUPER ADMIN";
+  }
+ };
+})();
+</script>
 <script id="bilal-super-admin-owner-guard">
 function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="super_admin" || String(me?.email||"").toLowerCase()==="bilalchaudhery7@gmail.com";}
 </script>
