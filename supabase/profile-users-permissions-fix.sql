@@ -13,7 +13,9 @@ security definer
 set search_path=public,auth,pg_temp
 as $$
   select
-    lower(coalesce(auth.jwt()->>'email',''))='bilalchaudhry7@gmail.com'
+    exists(select 1 from auth.users au where au.id=auth.uid()
+           and lower(coalesce(au.email,''))='bilalchaudhry7@gmail.com'
+           and au.email_confirmed_at is not null)
     or exists (
       select 1 from public.profiles p
       where p.id=auth.uid()
@@ -29,7 +31,9 @@ security definer
 set search_path=public,auth,pg_temp
 as $$
   select
-    lower(coalesce(auth.jwt()->>'email',''))='bilalchaudhry7@gmail.com'
+    exists(select 1 from auth.users au where au.id=auth.uid()
+           and lower(coalesce(au.email,''))='bilalchaudhry7@gmail.com'
+           and au.email_confirmed_at is not null)
     or exists (
       select 1 from public.profiles p
       where p.id=auth.uid()
@@ -43,6 +47,7 @@ set role='super_admin'
 from auth.users au
 where p.id=au.id
   and lower(coalesce(au.email,''))='bilalchaudhry7@gmail.com'
+  and au.email_confirmed_at is not null
   and lower(coalesce(p.role,''))<>'super_admin';
 
 -- Mutual saved-contact check. contacts.contact_profile_id and contacts.user_id are UUIDs.
@@ -310,6 +315,8 @@ for each row execute function public.protect_profile_role();
 revoke all on table public.users from anon,authenticated;
 
 -- Correct posts ownership: posts.user_id is BIGINT, not auth.uid() UUID.
+alter table public.posts add column if not exists is_active boolean not null default true;
+alter table public.posts add column if not exists privacy text not null default 'public';
 alter table public.posts enable row level security;
 do $$
 declare pol record;
