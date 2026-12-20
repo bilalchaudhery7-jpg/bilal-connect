@@ -1965,6 +1965,57 @@ body.dark-mode .chat-compose{background:#111b21}
 })();
 </script>
 
+
+<script id="bilal-connect-live-web-auto-update">
+/* Checks the published website revision and reloads the app after web-only updates. */
+(function () {
+  const API = "https://api.github.com/repos/bilalchaudhery7-jpg/bilal-connect/commits/main";
+  const KEY = "bilal_connect_web_revision";
+  const CHECK_EVERY = 5 * 60 * 1000;
+  let checking = false;
+
+  async function checkWebRevision() {
+    if (checking || !navigator.onLine || document.visibilityState === "hidden") return;
+    checking = true;
+    try {
+      const response = await fetch(API, {
+        cache: "no-store",
+        headers: { "Accept": "application/vnd.github+json" }
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      const revision = String(data.sha || "");
+      if (!revision) return;
+
+      const previous = localStorage.getItem(KEY);
+      if (!previous) {
+        localStorage.setItem(KEY, revision);
+        return;
+      }
+      if (previous !== revision) {
+        localStorage.setItem(KEY, revision);
+        const url = new URL(window.location.href);
+        url.searchParams.set("web_refresh", Date.now().toString());
+        window.location.replace(url.toString());
+      }
+    } catch (error) {
+      console.info("Bilal Connect web update check:", error.message || error);
+    } finally {
+      checking = false;
+    }
+  }
+
+  window.addEventListener("load", function () {
+    setTimeout(checkWebRevision, 2500);
+    setInterval(checkWebRevision, CHECK_EVERY);
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) checkWebRevision();
+  });
+  window.addEventListener("online", checkWebRevision);
+})();
+</script>
+
 </body>
 </html>
 
