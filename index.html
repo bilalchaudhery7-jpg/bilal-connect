@@ -1135,7 +1135,7 @@ async function endCall(silent=false){
   const other=callRemoteId;if(other&&!silent){try{await sendCallSignal(other,{type:"end"});}catch(e){}}
   if(callPeer){callPeer.ontrack=null;callPeer.onicecandidate=null;callPeer.close();callPeer=null;}
   if(callLocalStream){callLocalStream.getTracks().forEach(t=>t.stop());callLocalStream=null;}
-  if($("remoteVideo"))$("remoteVideo").srcObject=null;if($("localVideo"))$("localVideo").srcObject=null;
+  if(window.bilalResetRemoteCallAudio)window.bilalResetRemoteCallAudio();if($("remoteVideo"))$("remoteVideo").srcObject=null;if($("localVideo"))$("localVideo").srcObject=null;
   if($("callOverlay"))$("callOverlay").classList.add("hidden");incomingCallOffer=null;callRemoteId=null;callIceQueue=[];
 }
 </script>
@@ -2152,19 +2152,70 @@ body.dark-mode .chat-compose{background:#111b21}
 </script>
 <script id="bilal-connect-call-audio-fix">
 (function(){
-  window.bilalAttachRemoteCallMedia=function(stream){
-    const video=document.getElementById("remoteVideo");if(!video)return;
-    video.muted=false;video.volume=1;video.autoplay=true;video.playsInline=true;video.srcObject=stream;
-    const p=video.play();
-    if(p&&p.catch)p.catch(err=>{
-      console.warn("Remote call audio autoplay blocked:",err);
-      let btn=document.getElementById("callEnableAudio");
-      if(!btn){btn=document.createElement("button");btn.id="callEnableAudio";btn.textContent="🔊 Tap to hear";
-        btn.style.cssText="position:absolute;z-index:100001;bottom:90px;left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:24px;background:#d8b45a;color:#111;font-weight:bold";
-        btn.onclick=()=>{video.muted=false;video.volume=1;video.play().then(()=>btn.remove()).catch(e=>toast("Audio play error: "+e.message));};
-        document.getElementById("callOverlay")?.appendChild(btn);
+  let remoteStream=null;
+  function getAudioElement(){
+    let audio=document.getElementById("remoteCallAudio");
+    if(!audio){
+      audio=document.createElement("audio");
+      audio.id="remoteCallAudio";
+      audio.autoplay=true;
+      audio.setAttribute("playsinline","");
+      audio.setAttribute("webkit-playsinline","");
+      audio.style.cssText="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none";
+      (document.getElementById("callOverlay")||document.body).appendChild(audio);
+    }
+    audio.muted=false;audio.volume=1;
+    return audio;
+  }
+  async function playRemoteAudio(){
+    const audio=getAudioElement();
+    if(!remoteStream)return;
+    const tracks=remoteStream.getAudioTracks().filter(t=>t.readyState==="live");
+    console.info("Bilal Connect remote audio tracks",tracks.map(t=>({enabled:t.enabled,muted:t.muted,readyState:t.readyState})));
+    if(!tracks.length){const state=document.getElementById("callState");if(state)state.textContent="Connected — waiting for other user's microphone";return;}
+    audio.srcObject=new MediaStream(tracks);
+    try{
+      const AC=window.AudioContext||window.webkitAudioContext;
+      if(AC&&window.bilalCallAudioContext?.state==="suspended")await window.bilalCallAudioContext.resume();
+      await audio.play();
+      document.getElementById("callEnableAudio")?.remove();
+    }catch(err){
+      console.warn("Remote call audio playback blocked:",err);
+      let button=document.getElementById("callEnableAudio");
+      if(!button){
+        button=document.createElement("button");button.id="callEnableAudio";
+        button.textContent="🔊 Tap to enable call sound";
+        button.style.cssText="position:absolute;z-index:100004;bottom:86px;left:50%;transform:translateX(-50%);padding:13px 18px;border:0;border-radius:24px;background:#d8b45a;color:#111;font-weight:bold";
+        button.onclick=async()=>{try{audio.muted=false;audio.volume=1;await audio.play();button.remove();}catch(e){toast("Call audio error: "+(e.message||e));}};
+        (document.getElementById("callOverlay")||document.body).appendChild(button);
       }
+    }
+  }
+  window.bilalAttachRemoteCallMedia=function(stream){
+    if(!stream)return;
+    remoteStream=stream;
+    const video=document.getElementById("remoteVideo");
+    const videoTracks=stream.getVideoTracks().filter(t=>t.readyState==="live");
+    if(video){
+      video.muted=true;video.autoplay=true;video.playsInline=true;
+      if(videoTracks.length){
+        video.srcObject=new MediaStream(videoTracks);
+        video.play().catch(e=>console.warn("Remote video playback:",e));
+      }
+    }
+    stream.getAudioTracks().forEach(track=>{
+      track.onunmute=playRemoteAudio;
+      track.onended=()=>console.warn("Remote audio track ended");
     });
+    playRemoteAudio();
+  };
+  window.bilalResetRemoteCallAudio=function(){
+    remoteStream=null;
+    const audio=document.getElementById("remoteCallAudio");
+    if(audio){audio.pause();audio.srcObject=null;}
+    const video=document.getElementById("remoteVideo");
+    if(video)video.srcObject=null;
+    document.getElementById("callEnableAudio")?.remove();
   };
 })();
 </script>
@@ -2183,13 +2234,15 @@ async function loadStatuses(){
     ]);
     if(lr.error||cr.error){
       const err=lr.error||cr.error;
-      $('statusList').innerHTML=esc(err.message)+'<p class="small muted">Status interactions ke liye Supabase SQL setup run karna zaroori hai.</p>';
-      return;
+      console.warn('Status interactions tables are not ready:',err.message);
+      // Keep statuses visible even before the optional likes/comments SQL is installed.
+      likes=null;comments=null;
+    }else{
+      likes=lr.data||[];comments=cr.data||[];
     }
-    likes=lr.data||[];comments=cr.data||[];
   }
   $('statusList').innerHTML=rows.map(st=>{
-    const sid=String(st.id),likeRows=likes.filter(x=>String(x.status_id)===sid),commentCount=comments.filter(x=>String(x.status_id)===sid).length;
+    const sid=String(st.id),likeRows=likes?likes.filter(x=>String(x.status_id)===sid):[],commentCount=comments?comments.filter(x=>String(x.status_id)===sid).length:null;
     const liked=likeRows.some(x=>x.user_id===me.id);
     return `<div class="item" onclick="recordStatusView('${esc(sid)}')">
       <div class="row between"><b>${esc(st.profiles?.full_name||'Member')}</b>
@@ -2197,8 +2250,8 @@ async function loadStatuses(){
       <div class="small muted">${new Date(st.created_at).toLocaleString()}</div>
       <p>${esc(st.caption||'')}</p>${st.media_url?mediaMarkup(st.media_url):''}
       <div class="row wrap" style="gap:8px;margin-top:10px">
-        <button class="secondary" onclick="event.stopPropagation();toggleStatusLike('${esc(sid)}')">${liked?'❤️ Liked':'🤍 Like'} · ${likeRows.length}</button>
-        <button class="secondary" onclick="event.stopPropagation();openStatusComments('${esc(sid)}')">💬 Comments · ${commentCount}</button>
+        <button class="secondary" onclick="event.stopPropagation();${likes?'toggleStatusLike(\''+esc(sid)+'\')':'toast(\'Status likes/comments ke liye Supabase SQL run karein\')'}">${likes?(liked?'❤️ Liked':'🤍 Like')+' · '+likeRows.length:'🤍 Like · —'}</button>
+        <button class="secondary" onclick="event.stopPropagation();${comments?'openStatusComments(\''+esc(sid)+'\')':'toast(\'Status likes/comments ke liye Supabase SQL run karein\')'}">💬 Comments · ${commentCount===null?'—':commentCount}</button>
       </div>
     </div>`;
   }).join('')||'<div class="empty">No active statuses.</div>';
