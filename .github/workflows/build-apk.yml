@@ -34,6 +34,61 @@ jobs:
       - name: Add Android Platform
         run: npx cap add android
 
+      - name: Generate Bilal Connect App Icons
+        run: |
+          mkdir -p assets
+          node <<'NODE'
+          const sharp = require("sharp");
+
+          const foreground = `
+          <svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+            <g fill="none" stroke="#D8B45A" stroke-width="48" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M330 300h185c105 0 155 55 155 130 0 60-34 101-88 119 70 13 112 61 112 132 0 87-66 143-178 143H330"/>
+              <path d="M330 300v524"/>
+              <path d="M425 430h78c35 0 54 17 54 44s-19 45-54 45h-78"/>
+              <path d="M425 620h103c40 0 61 19 61 49s-21 49-61 49H425"/>
+            </g>
+            <circle cx="512" cy="180" r="28" fill="#D8B45A"/>
+            <circle cx="790" cy="512" r="28" fill="#D8B45A"/>
+            <circle cx="512" cy="844" r="28" fill="#D8B45A"/>
+          </svg>`;
+
+          const iconOnly = `
+          <svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+            <rect width="1024" height="1024" rx="220" fill="#080808"/>
+            <rect x="34" y="34" width="956" height="956" rx="195" fill="none" stroke="#D8B45A" stroke-width="18"/>
+            <g fill="none" stroke="#D8B45A" stroke-width="48" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M330 300h185c105 0 155 55 155 130 0 60-34 101-88 119 70 13 112 61 112 132 0 87-66 143-178 143H330"/>
+              <path d="M330 300v524"/>
+              <path d="M425 430h78c35 0 54 17 54 44s-19 45-54 45h-78"/>
+              <path d="M425 620h103c40 0 61 19 61 49s-21 49-61 49H425"/>
+            </g>
+            <circle cx="512" cy="180" r="28" fill="#D8B45A"/>
+            <circle cx="790" cy="512" r="28" fill="#D8B45A"/>
+            <circle cx="512" cy="844" r="28" fill="#D8B45A"/>
+          </svg>`;
+
+          const splash = `
+          <svg width="2732" height="2732" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+            <rect width="1024" height="1024" fill="#080808"/>
+            <g transform="translate(0 0) scale(1)">
+              <rect x="190" y="190" width="644" height="644" rx="140" fill="none" stroke="#D8B45A" stroke-width="16"/>
+              <g fill="none" stroke="#D8B45A" stroke-width="38" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M355 330h145c82 0 121 43 121 101 0 47-27 79-69 93 55 10 88 48 88 103 0 68-52 112-139 112H355"/>
+                <path d="M355 330v409"/>
+              </g>
+              <text x="512" y="875" text-anchor="middle" fill="#D8B45A" font-family="Arial,sans-serif" font-size="42" font-weight="bold" letter-spacing="8">BILAL CONNECT</text>
+            </g>
+          </svg>`;
+
+          Promise.all([
+            sharp(Buffer.from(foreground)).png().toFile("assets/icon-foreground.png"),
+            sharp(Buffer.from(iconOnly)).png().toFile("assets/icon-only.png"),
+            sharp(Buffer.from(splash)).resize(2732, 2732).png().toFile("assets/splash.png")
+          ]).then(() => console.log("Bilal Connect icon source images created."));
+          NODE
+          npx capacitor-assets generate --android
+
       - name: Add Android Permissions
         run: |
           python3 - <<'PY'
