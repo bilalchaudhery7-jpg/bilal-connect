@@ -1,0 +1,10 @@
+{
+  "name": "Bilal Connect",
+  "short_name": "Bilal Connect",
+  "description": "Connect, chat and share with people.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e9edef",
+  "theme_color": "#075e54"
+}
