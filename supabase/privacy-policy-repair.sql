@@ -57,3 +57,32 @@ using (
       )
   )
 );
+
+-- Remove exact duplicate permissive policies; canonical policies remain.
+drop policy if exists "Read own admin record" on public.admin_users;
+drop policy if exists bc_groups_read_member on public.groups;
+drop policy if exists bc_groups_delete_creator on public.groups;
+drop policy if exists bc_groups_insert_creator on public.groups;
+drop policy if exists bc_groups_update_creator on public.groups;
+drop policy if exists "comments delete owner admin" on public.post_comments;
+drop policy if exists "comments insert self" on public.post_comments;
+drop policy if exists "Bilal admin can manage feature settings" on public.feature_settings;
+drop policy if exists bc_feature_settings_admin_write on public.feature_settings;
+drop policy if exists bc_feature_settings_admin_read on public.feature_settings;
+drop index if exists public.feature_settings_feature_name_uidx;
+
+-- Do not expose SECURITY DEFINER RPCs to anonymous users.
+revoke all on function public.can_manage_group(bigint, uuid) from public, anon;
+grant execute on function public.can_manage_group(bigint, uuid) to authenticated;
+revoke all on function public.find_profile_by_email(text) from public, anon;
+grant execute on function public.find_profile_by_email(text) to authenticated;
+revoke all on function public.get_post_like_info(bigint) from public, anon;
+grant execute on function public.get_post_like_info(bigint) to authenticated;
+revoke all on function public.is_bilal_admin() from public, anon;
+grant execute on function public.is_bilal_admin() to authenticated;
+revoke all on function public.is_group_member(bigint, uuid) from public, anon;
+grant execute on function public.is_group_member(bigint, uuid) to authenticated;
+revoke all on function public.toggle_post_like(bigint) from public, anon;
+grant execute on function public.toggle_post_like(bigint) to authenticated;
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+revoke all on function public.prevent_profile_role_self_change() from public, anon, authenticated;
