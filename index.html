@@ -2701,7 +2701,7 @@ window.loadStatuses = async function(){
     try{
       const legacyId=await getMyLegacyUserId().catch(()=>null);
       let q=db.from('posts').delete().eq('id',id);
-      if(!isAdmin()){q=q.eq('auth_user_id',me.id);if(legacyId!==null&&legacyId!==undefined)q=q.or('auth_user_id.eq.'+me.id+',user_id.eq.'+legacyId);}
+      if(!isAdmin()){if(legacyId!==null&&legacyId!==undefined)q=q.or('auth_user_id.eq.'+me.id+',user_id.eq.'+legacyId);else q=q.eq('auth_user_id',me.id);}
       const {error}=await q;if(error)return toast(error.message);
       toast('Post deleted');await loadFeed();
     }catch(e){toast(e.message||String(e));}
@@ -2712,7 +2712,7 @@ window.loadStatuses = async function(){
     try{
       const legacyId=await getMyLegacyUserId().catch(()=>null);
       let q=db.from('posts').update({is_active:!!next}).eq('id',id);
-      if(!isAdmin()){q=q.eq('auth_user_id',me.id);if(legacyId!==null&&legacyId!==undefined)q=q.or('auth_user_id.eq.'+me.id+',user_id.eq.'+legacyId);}
+      if(!isAdmin()){if(legacyId!==null&&legacyId!==undefined)q=q.or('auth_user_id.eq.'+me.id+',user_id.eq.'+legacyId);else q=q.eq('auth_user_id',me.id);}
       const {error}=await q;if(error)return toast(error.message);
       toast(next?'Post activated':'Post deactivated');await loadFeed();
     }catch(e){toast(e.message||String(e));}
