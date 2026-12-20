@@ -163,6 +163,33 @@ jobs:
           org.gradle.daemon=false
           PROPS
 
+      - name: Restore persistent APK signing key
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::error::Add DEBUG_KEYSTORE_BASE64 in GitHub Actions secrets before building updateable APKs."
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
+
+      - name: Increase Android version code
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          s2, n = re.subn(r'(?m)(versionCode\\s+)\\d+', r'\\g<1>' + os.environ["GITHUB_RUN_NUMBER"], s, count=1)
+          if n != 1:
+              raise SystemExit("Could not find versionCode in android/app/build.gradle")
+          p.write_text(s2)
+          print("Android versionCode set to", os.environ["GITHUB_RUN_NUMBER"])
+          PY
+
       - name: Build APK
         run: |
           cd android
