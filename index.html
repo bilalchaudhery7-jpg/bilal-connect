@@ -2635,7 +2635,7 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
 </script>
 <script id="bilal-pwa-offline">
 (function(){
- const bar=document.createElement("div");bar.id="bcOfflineBar";bar.textContent="You are offline — cached app shell and saved local drafts remain available; calls and server sync need internet.";
+ const bar=document.createElement("div");bar.id="bcOfflineBar";bar.textContent="You are offline — cached app shell is available; login, posts, messages, uploads and calls need internet.";
  bar.style.cssText="display:none;position:sticky;top:66px;z-index:9;background:#7a4b00;color:#fff;padding:8px 12px;text-align:center;font-size:13px";
  document.body.insertBefore(bar,document.body.firstChild);
  function state(){bar.style.display=navigator.onLine?"none":"block";}
