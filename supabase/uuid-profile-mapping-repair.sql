@@ -66,3 +66,38 @@ revoke all on function public.get_profile_by_legacy_user_id(bigint) from public,
 grant execute on function public.get_profile_by_legacy_user_id(bigint) to authenticated;
 revoke all on function public.admin_user_directory() from public, anon;
 grant execute on function public.admin_user_directory() to authenticated;
+
+-- Helper RPC arguments must not let one member inspect another member's group access.
+create or replace function public.is_group_member(p_group_id bigint, p_user_id uuid)
+returns boolean
+language sql stable security definer
+set search_path = pg_catalog, public, auth, pg_temp
+as $function$
+  select p_user_id is not null
+    and (p_user_id = auth.uid() or public.is_admin())
+    and exists (
+      select 1 from public.group_auth_members gm
+      where gm.group_id = p_group_id and gm.user_id = p_user_id
+    );
+$function$;
+
+create or replace function public.can_manage_group(p_group_id bigint, p_user_id uuid)
+returns boolean
+language sql stable security definer
+set search_path = pg_catalog, public, auth, pg_temp
+as $function$
+  select auth.uid() is not null
+    and p_user_id = auth.uid()
+    and (
+      exists (
+        select 1 from public.groups g
+        where g.id = p_group_id and g.creator_id = auth.uid()
+      )
+      or public.is_admin()
+    );
+$function$;
+
+revoke all on function public.is_group_member(bigint, uuid) from public, anon;
+grant execute on function public.is_group_member(bigint, uuid) to authenticated;
+revoke all on function public.can_manage_group(bigint, uuid) from public, anon;
+grant execute on function public.can_manage_group(bigint, uuid) to authenticated;
