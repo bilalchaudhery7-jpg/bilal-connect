@@ -34,8 +34,40 @@ jobs:
       - name: Add Android Platform
         run: npx cap add android
 
+      - name: Add Android Permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+
+          permissions = [
+              '    <uses-permission android:name="android.permission.INTERNET" />',
+              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
+              '    <uses-permission android:name="android.permission.CAMERA" />',
+              '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'
+          ]
+
+          for permission in permissions:
+              if permission not in content:
+                  content = content.replace(
+                      '<application',
+                      permission + '\n    <application',
+                      1
+                  )
+
+          manifest.write_text(content)
+
+          print("Android permissions added successfully.")
+          PY
+
       - name: Sync Android
         run: npx cap sync android
+
+      - name: Verify Android Permissions
+        run: |
+          grep -E 'RECORD_AUDIO|CAMERA|MODIFY_AUDIO_SETTINGS|INTERNET' android/app/src/main/AndroidManifest.xml
 
       - name: Build APK
         run: |
@@ -48,3 +80,4 @@ jobs:
         with:
           name: Bilal-Connect-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
