@@ -2553,26 +2553,25 @@ window.loadStatuses = async function(){
   window.createPost=async function(){
     try{
       if(!me)return toast('Pehle login karein.');
-      const legacyId=await getMyLegacyUserId();
       const caption=$('postText')?.value.trim()||'';
       const raw=$('postMedia')?.value.trim()||'';
       const privacy=$('postPrivacy')?.value||'public';
       if(!caption&&!raw)return toast('Post ke liye text ya photo/video select karein.');
-      let media=[];try{media=raw?JSON.parse(raw):[];}catch{media=[{url:raw,type:/\.(mp4|webm|ogg|mov)(\?|$)/i.test(raw)?'video':'image'}];}
+      let media=[];
+      try{media=raw?JSON.parse(raw):[];}catch{media=[{url:raw,type:/\\.(mp4|webm|ogg|mov)(\\?|$)/i.test(raw)?'video':'image'}];}
       if($('postMediaFile')?.files?.length&&!media.length)return toast('Media upload complete hone ka intezar karein.');
       const first=media[0]||null;
-      const {data:post,error}=await db.from('posts').insert({
-        user_id:legacyId,
-        caption,
-        media_url:first?.url||null,
-        media_type:media.length>1?'gallery':(first?.type||'text'),
-        privacy
-      }).select('id').single();
+      const payload={
+        p_caption:caption,
+        p_media_url:first?.url||null,
+        p_media_type:media.length>1?'gallery':(first?.type||'text'),
+        p_privacy:privacy,
+        p_media:media
+      };
+      // SECURITY DEFINER RPC writes posts/media without exposing public.users to the browser.
+      const {data:postId,error}=await db.rpc('create_social_post',payload);
       if(error)throw error;
-      if(media.length){
-        const {error:mediaError}=await db.from('post_media').insert(media.map(x=>({post_id:post.id,media_url:x.url,media_type:x.type})));
-        if(mediaError)throw new Error('Post publish ho gayi lekin media attach nahi hui: '+mediaError.message);
-      }
+      if(!postId)throw new Error('Post ID return nahi hui.');
       $('postText').value='';$('postMedia').value='';
       if($('postMediaFile'))$('postMediaFile').value='';
       toast('Post successfully publish ho gayi.');await loadFeed();
