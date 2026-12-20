@@ -2551,15 +2551,37 @@ window.loadStatuses = async function(){
   };
 
   window.createPost=async function(){
+    const publishButton=document.querySelector('#page-home button[onclick="createPost()"]');
+    if(publishButton?.disabled)return;
+    if(publishButton)publishButton.disabled=true;
     try{
-      if(!me)return toast('Pehle login karein.');
+      const {data:authData,error:authError}=await db.auth.getUser();
+      if(authError)throw authError;
+      const user=authData?.user;
+      if(!user)throw new Error('Session expire ho gayi. Dobara login karein.');
+      me=user;
+
       const caption=$('postText')?.value.trim()||'';
       const raw=$('postMedia')?.value.trim()||'';
       const privacy=$('postPrivacy')?.value||'public';
-      if(!caption&&!raw)return toast('Post ke liye text ya photo/video select karein.');
+      if(!caption&&!raw)throw new Error('Post ke liye text ya photo/video select karein.');
+
       let media=[];
-      try{media=raw?JSON.parse(raw):[];}catch{media=[{url:raw,type:/\\.(mp4|webm|ogg|mov)(\\?|$)/i.test(raw)?'video':'image'}];}
-      if($('postMediaFile')?.files?.length&&!media.length)return toast('Media upload complete hone ka intezar karein.');
+      if(raw){
+        try{
+          const parsed=JSON.parse(raw);
+          media=Array.isArray(parsed)?parsed:[];
+        }catch{
+          media=[{url:raw,type:/\.(mp4|webm|ogg|mov)(\?|$)/i.test(raw)?'video':'image'}];
+        }
+      }
+      if($('postMediaFile')?.files?.length&&!media.length){
+        throw new Error('Media upload complete hone ka intezar karein.');
+      }
+      if(media.some(item=>!item?.url||!/^https?:\/\//i.test(item.url))){
+        throw new Error('Uploaded media ka valid URL nahi mila. Dobara upload karein.');
+      }
+
       const first=media[0]||null;
       const payload={
         p_caption:caption,
@@ -2568,14 +2590,21 @@ window.loadStatuses = async function(){
         p_privacy:privacy,
         p_media:media
       };
-      // SECURITY DEFINER RPC writes posts/media without exposing public.users to the browser.
       const {data:postId,error}=await db.rpc('create_social_post',payload);
       if(error)throw error;
-      if(!postId)throw new Error('Post ID return nahi hui.');
-      $('postText').value='';$('postMedia').value='';
+      if(postId===null||postId===undefined)throw new Error('Server ne post ID return nahi ki.');
+
+      $('postText').value='';
+      $('postMedia').value='';
       if($('postMediaFile'))$('postMediaFile').value='';
-      toast('Post successfully publish ho gayi.');await loadFeed();
-    }catch(e){toast('Post publish nahi hui: '+(e.message||e));}
+      toast('Post successfully publish ho gayi.');
+      await loadFeed();
+    }catch(e){
+      toast('Post publish nahi hui: '+(e?.message||String(e)));
+      console.error('Bilal Connect publish error:',e);
+    }finally{
+      if(publishButton)publishButton.disabled=false;
+    }
   };
 
   window.loadFeed=async function(){
