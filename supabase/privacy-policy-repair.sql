@@ -125,3 +125,28 @@ using (
       )
   )
 );
+
+-- Legacy social tables: comments and likes follow the parent post visibility.
+drop policy if exists "Read comments" on public.social_comments;
+create policy "Read comments"
+on public.social_comments
+for select to authenticated
+using (
+  exists (
+    select 1 from public.social_posts p
+    where p.id = social_comments.post_id
+      and (p.privacy = 'public' or p.user_id = auth.uid() or public.is_bilal_admin())
+  )
+);
+
+drop policy if exists "Read likes" on public.social_likes;
+create policy "Read likes"
+on public.social_likes
+for select to authenticated
+using (
+  exists (
+    select 1 from public.social_posts p
+    where p.id = social_likes.post_id
+      and (p.privacy = 'public' or p.user_id = auth.uid() or public.is_bilal_admin())
+  )
+);
