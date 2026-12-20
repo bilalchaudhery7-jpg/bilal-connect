@@ -2251,7 +2251,7 @@ async function loadStatuses(){
     const liked=likeRows.some(x=>x.user_id===me.id);
     return `<div class="item" onclick="recordStatusView('${esc(sid)}')">
       <div class="row between"><b>${esc(st.profiles?.full_name||'Member')}</b>
-      ${(st.user_id===me.id||isAdmin())?`<div class="row"><button class="secondary" onclick="event.stopPropagation();viewStatusViewers('${esc(sid)}')">Viewers</button><button class="danger" onclick="event.stopPropagation();deleteStatus('${esc(sid)}')">Delete</button></div>`:''}</div>
+      ${(st.user_id===me.id||isAdmin())?`<div class="row"><button class="secondary" onclick="event.stopPropagation();editStatus('${esc(sid)}')">✎ Edit</button><button class="secondary" onclick="event.stopPropagation();viewStatusViewers('${esc(sid)}')">Viewers</button><button class="danger" onclick="event.stopPropagation();deleteStatus('${esc(sid)}')">Delete</button></div>`:''}</div>
       <div class="small muted">${new Date(st.created_at).toLocaleString()}</div>
       <p>${esc(st.caption||'')}</p>${st.media_url?mediaMarkup(st.media_url):''}
       <div class="row wrap" style="gap:8px;margin-top:10px">
@@ -2426,11 +2426,12 @@ async function deleteStatusComment(commentId,statusId){
   const oldLoadFeed=window.loadFeed;
   window.editPost=async function(id){
     if(!me)return toast('Pehle login karein.');
-    const {data:p,error}=await db.from('posts').select('id,auth_user_id,caption,content').eq('id',id).maybeSingle();
+    const {data:p,error}=await db.from('posts').select('id,user_id,auth_user_id,caption,content').eq('id',id).maybeSingle();
     if(error)return toast(error.message);
     if(!p)return toast('Post nahi mili.');
     const admin=isAdmin();
-    if(p.auth_user_id!==me.id&&!admin)return toast('Aap is post ko edit nahi kar sakte.');
+    const ownerId=p.user_id||p.auth_user_id;
+    if(ownerId!==me.id&&!admin)return toast('Aap is post ko edit nahi kar sakte.');
     const text=prompt(admin&&p.auth_user_id!==me.id?'Admin: post text edit karein':'Post text edit karein',p.caption||p.content||'');
     if(text===null)return;
     const value=text.trim();
@@ -2439,4 +2440,19 @@ async function deleteStatusComment(commentId,statusId){
     toast('Post updated');await window.loadFeed();
   };
 })();
+</script>
+
+<script id="bilal-connect-status-edit-control">
+window.editStatus=async function(id){
+  if(!me)return toast('Pehle login karein.');
+  const {data:st,error}=await db.from('statuses').select('id,user_id,caption').eq('id',id).maybeSingle();
+  if(error)return toast(error.message);
+  if(!st)return toast('Status nahi mila.');
+  if(st.user_id!==me.id&&!isAdmin())return toast('Aap is status ko edit nahi kar sakte.');
+  const caption=prompt('Status text edit karein:',st.caption||'');
+  if(caption===null)return;
+  const {error:updateError}=await db.from('statuses').update({caption:caption.trim()}).eq('id',id);
+  if(updateError)return toast('Status edit failed: '+updateError.message);
+  toast('Status updated');await loadStatuses();
+};
 </script>
