@@ -2051,6 +2051,82 @@ body.dark-mode .chat-compose{background:#111b21}
   if(typeof oldToggle==="function")window.adminToggleMaintenance=async function(current){await oldToggle(current);setTimeout(checkMaintenance,500);};
 })();
 </script>
+<script id="bilal-connect-status-interactions">
+/* Status likes and comments. status_id is stored as text to support the existing
+   statuses table regardless of whether its primary key is UUID or integer. */
+async function loadStatuses(){
+  const {data:statuses,error}=await db.from('statuses').select('*,profiles:user_id(full_name,avatar_url)').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(80);
+  if(error){$('statusList').innerHTML=esc(error.message);return;}
+  const rows=statuses||[],ids=rows.map(x=>String(x.id));
+  let likes=[],comments=[];
+  if(ids.length){
+    const [lr,cr]=await Promise.all([
+      db.from('status_likes').select('status_id,user_id').in('status_id',ids),
+      db.from('status_comments').select('status_id').in('status_id',ids)
+    ]);
+    if(lr.error||cr.error){
+      const err=lr.error||cr.error;
+      $('statusList').innerHTML=esc(err.message)+'<p class="small muted">Status interactions ke liye Supabase SQL setup run karna zaroori hai.</p>';
+      return;
+    }
+    likes=lr.data||[];comments=cr.data||[];
+  }
+  $('statusList').innerHTML=rows.map(st=>{
+    const sid=String(st.id),likeRows=likes.filter(x=>String(x.status_id)===sid),commentCount=comments.filter(x=>String(x.status_id)===sid).length;
+    const liked=likeRows.some(x=>x.user_id===me.id);
+    return `<div class="item" onclick="recordStatusView('${esc(sid)}')">
+      <div class="row between"><b>${esc(st.profiles?.full_name||'Member')}</b>
+      ${(st.user_id===me.id||isAdmin())?`<div class="row"><button class="secondary" onclick="event.stopPropagation();viewStatusViewers('${esc(sid)}')">Viewers</button><button class="danger" onclick="event.stopPropagation();deleteStatus('${esc(sid)}')">Delete</button></div>`:''}</div>
+      <div class="small muted">${new Date(st.created_at).toLocaleString()}</div>
+      <p>${esc(st.caption||'')}</p>${st.media_url?mediaMarkup(st.media_url):''}
+      <div class="row wrap" style="gap:8px;margin-top:10px">
+        <button class="secondary" onclick="event.stopPropagation();toggleStatusLike('${esc(sid)}')">${liked?'❤️ Liked':'🤍 Like'} · ${likeRows.length}</button>
+        <button class="secondary" onclick="event.stopPropagation();openStatusComments('${esc(sid)}')">💬 Comments · ${commentCount}</button>
+      </div>
+    </div>`;
+  }).join('')||'<div class="empty">No active statuses.</div>';
+}
+async function toggleStatusLike(statusId){
+  if(!me)return toast('Pehle login karein');
+  const {data,error}=await db.from('status_likes').select('id').eq('status_id',String(statusId)).eq('user_id',me.id).maybeSingle();
+  if(error)return toast('Like load error: '+error.message);
+  if(data){
+    const {error:e}=await db.from('status_likes').delete().eq('id',data.id).eq('user_id',me.id);
+    if(e)return toast('Unlike nahi hua: '+e.message);
+  }else{
+    const {error:e}=await db.from('status_likes').insert({status_id:String(statusId),user_id:me.id});
+    if(e)return toast('Like nahi hua: '+e.message);
+  }
+  await loadStatuses();
+}
+async function openStatusComments(statusId){
+  const {data,error}=await db.from('status_comments').select('id,user_id,comment,created_at').eq('status_id',String(statusId)).order('created_at',{ascending:true}).limit(100);
+  if(error)return toast('Comments load nahi huay: '+error.message);
+  const rows=data||[],userIds=[...new Set(rows.map(x=>x.user_id))];
+  const pr=userIds.length?await db.from('profiles').select('id,full_name,avatar_url').in('id',userIds):{data:[]};
+  const profiles=pr.data||[];
+  $('modalTitle').textContent='Status comments';
+  $('modalBody').innerHTML=`
+    <div id="statusCommentList">${rows.map(c=>{const u=profiles.find(p=>p.id===c.user_id)||{};return `<div class="item"><b>${esc(u.full_name||'Member')}</b><p>${esc(c.comment)}</p><div class="small muted">${new Date(c.created_at).toLocaleString()}</div>${c.user_id===me.id?`<button class="danger" onclick="deleteStatusComment('${esc(c.id)}','${esc(String(statusId))}')">Delete</button>`:''}</div>`;}).join('')||'<p class="muted">Abhi koi comment nahi. Pehla comment karein.</p>'}</div>
+    <textarea id="newStatusComment" rows="3" placeholder="Write a comment..."></textarea>
+    <button onclick="addStatusComment('${esc(String(statusId))}')">Post comment</button>`;
+  $('modal').classList.remove('hidden');
+}
+async function addStatusComment(statusId){
+  const el=$('newStatusComment'),comment=el?.value.trim();
+  if(!comment)return toast('Comment likhein');
+  if(comment.length>1000)return toast('Comment 1000 characters se chhota rakhein');
+  const {error}=await db.from('status_comments').insert({status_id:String(statusId),user_id:me.id,comment});
+  if(error)return toast('Comment post nahi hua: '+error.message);
+  await openStatusComments(statusId);await loadStatuses();
+}
+async function deleteStatusComment(commentId,statusId){
+  if(!confirm('Apna comment delete karna hai?'))return;
+  const {error}=await db.from('status_comments').delete().eq('id',commentId).eq('user_id',me.id);
+  if(error)return toast(error.message);
+  await openStatusComments(statusId);await loadStatuses();
+}
+</script>
 </body>
 </html>
 
