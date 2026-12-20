@@ -95,29 +95,42 @@ jobs:
       - name: Add Android Permissions
         run: |
           python3 - <<'PY'
+          import xml.etree.ElementTree as ET
           from pathlib import Path
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
-          content = manifest.read_text()
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
 
-          permissions = [
-              '    <uses-permission android:name="android.permission.INTERNET" />',
-              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
-              '    <uses-permission android:name="android.permission.CAMERA" />',
-              '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'
+          required = [
+              "android.permission.INTERNET",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.CAMERA",
+              "android.permission.MODIFY_AUDIO_SETTINGS"
           ]
+          existing = {node.get(android + "name") for node in root.findall("uses-permission")}
+          for permission in required:
+              if permission not in existing:
+                  ET.SubElement(root, "uses-permission", {android + "name": permission})
 
-          for permission in permissions:
-              if permission not in content:
-                  content = content.replace(
-                      '<application',
-                      permission + '\n    <application',
-                      1
-                  )
+          for feature in ["android.hardware.camera", "android.hardware.microphone"]:
+              ET.SubElement(root, "uses-feature", {
+                  android + "name": feature,
+                  android + "required": "false"
+              }) if feature not in {
+                  node.get(android + "name") for node in root.findall("uses-feature")
+              } else None
 
-          manifest.write_text(content)
+          ET.indent(tree, space="    ")
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
 
-          print("Android permissions added successfully.")
+          final = ET.parse(manifest).getroot()
+          actual = {node.get(android + "name") for node in final.findall("uses-permission")}
+          missing = set(required) - actual
+          if missing:
+              raise SystemExit("Missing permissions: " + ", ".join(sorted(missing)))
+          print("Manifest permissions verified:", ", ".join(required))
           PY
 
       - name: Sync Android
@@ -132,6 +145,16 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
+
+      - name: Verify APK Permissions
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump permissions "$APK" | tee /tmp/bilal-apk-permissions.txt
+          grep -q 'android.permission.RECORD_AUDIO' /tmp/bilal-apk-permissions.txt
+          grep -q 'android.permission.CAMERA' /tmp/bilal-apk-permissions.txt
+          echo "APK contains camera and microphone permissions."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
