@@ -930,7 +930,7 @@ function chooseGroupChat(id,name){
 
 <script>
 /* Bilal Connect Gmail identity + designated administrator. */
-const BILAL_CONNECT_ADMIN_EMAIL = "bilalchaudhry7@gmail.com";
+const BILAL_CONNECT_ADMIN_EMAIL = "bilalchaudhery7@gmail.com";
 function isAdmin(){
   const authenticatedEmail = String(me?.email || "").trim().toLowerCase();
   const confirmed = !!me?.email_confirmed_at;
@@ -1985,7 +1985,7 @@ body.dark-mode .chat-compose{background:#111b21}
     const email=String(currentUser?.email||"").trim().toLowerCase();
     const confirmed=!!currentUser?.email_confirmed_at;
     const role=String(currentProfile?.role||"").toLowerCase();
-    return (email==="bilalchaudhry7@gmail.com"&&confirmed)||role==="admin"||role==="super_admin";
+    return (email==="bilalchaudhery7@gmail.com"&&confirmed)||role==="admin"||role==="super_admin";
   }
   function ensureOverlay(){
     if(overlay&&overlay.isConnected)return overlay;
@@ -2476,7 +2476,7 @@ window.loadStatuses = async function(){
 /* UUID profiles are separate from BIGINT public.users. Keep the browser away
    from public.users; use SECURITY DEFINER RPCs for legacy IDs and admin data. */
 (function(){
-  const ADMIN_EMAIL='bilalchaudhry7@gmail.com';
+  const ADMIN_EMAIL='bilalchaudhery7@gmail.com';
   const ownEmail=()=>String(me?.email||'').trim().toLowerCase();
   window.isAdmin=function(){
     return (ownEmail()===ADMIN_EMAIL && !!me?.email_confirmed_at) || ['admin','super_admin'].includes(String(myProfile?.role||'').toLowerCase());
