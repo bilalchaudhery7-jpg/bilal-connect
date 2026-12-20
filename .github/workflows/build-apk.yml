@@ -154,6 +154,15 @@ jobs:
           org.gradle.daemon=false
           PROPS
 
+      - name: Configure Gradle retries and lower concurrency
+        run: |
+          mkdir -p "$HOME/.gradle"
+          cat >> "$HOME/.gradle/gradle.properties" <<'PROPS'
+          org.gradle.parallel=false
+          org.gradle.workers.max=2
+          org.gradle.daemon=false
+          PROPS
+
       - name: Build APK
         run: |
           cd android
