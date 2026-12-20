@@ -516,8 +516,11 @@ async function recordStatusView(id){
   if(!me)return;
   const {data:s,error}=await db.from('statuses').select('id,user_id').eq('id',id).maybeSingle();
   if(error||!s||s.user_id===me.id)return;
-  const {error:saveError}=await db.from('status_views').upsert({status_id:id,viewer_id:me.id,viewed_at:new Date().toISOString()},{onConflict:'status_id,viewer_id'});
-  if(saveError)console.warn('Status view not saved:',saveError.message);
+  const {data:seen,error:checkError}=await db.from('status_views').select('id').eq('status_id',id).eq('viewer_id',me.id).maybeSingle();
+  if(checkError){console.warn('Status view check failed:',checkError.message);return;}
+  if(seen)return;
+  const {error:saveError}=await db.from('status_views').insert({status_id:id,viewer_id:me.id,viewed_at:new Date().toISOString()});
+  if(saveError&&saveError.code!=='23505')console.warn('Status view not saved:',saveError.message);
 }
 async function deleteStatus(id){
   if(!confirm('Delete this status?'))return;
@@ -994,10 +997,10 @@ function isAdmin(){
   return (authenticatedEmail === BILAL_CONNECT_ADMIN_EMAIL && confirmed) ||
          ["admin","super_admin"].includes(role);
 }
-function isSuperAdmin(){
-  const authenticatedEmail = String(me?.email || "").trim().toLowerCase();
+function isSuperAdmin(){  const authenticatedEmail = String(me?.email || "").trim().toLowerCase();
   return authenticatedEmail === BILAL_CONNECT_ADMIN_EMAIL && !!me?.email_confirmed_at ||
-         String(myProfile?.role || "").toLowerCase() === "super_admin";}
+         String(myProfile?.role || "").toLowerCase() === "super_admin";
+}
 async function loginWithPassword(){
   const email=String($("authPhone").value||"").trim().toLowerCase();
   const password=$("authPassword").value;
@@ -1993,10 +1996,10 @@ body.dark-mode .chat-compose{background:#111b21}
   };
 })();
 </script>
-<script id="bilal-connect-final-gmail-auth-fix">
-/* Final Gmail-only authentication handlers. Keep these last so older phone-auth
+<script id="bilal-connect-final-gmail-auth-fix">/* Final Gmail-only authentication handlers. Keep these last so older phone-auth
    declarations cannot replace the handlers used by the login screen. */
-(function () {  const gmailPattern = /^[^\s@]+@gmail\.com$/i;
+(function () {
+  const gmailPattern = /^[^\s@]+@gmail\.com$/i;
 
   function authMessage(message, isError) {
     const node = document.getElementById('authMsg');
