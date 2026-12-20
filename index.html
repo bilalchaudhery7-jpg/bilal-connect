@@ -2017,41 +2017,81 @@ body.dark-mode .chat-compose{background:#111b21}
 
 <script id="bilal-connect-maintenance-enforcement">
 (function(){
-  let checking=false,overlay=null;
+  let checking=false,enabledNow=false,overlay=null,hiddenNodes=new Map();
+  const MESSAGE_FALLBACK="Bilal Connect is temporarily under maintenance. Please try again later.";
   function ensureOverlay(){
-    if(overlay)return overlay;
+    if(overlay&&overlay.isConnected)return overlay;
     overlay=document.createElement("div");
     overlay.id="bilalMaintenanceScreen";
-    overlay.style.cssText="position:fixed;inset:0;z-index:999999;background:#071a1a;color:#fff;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:Arial,sans-serif";
-    overlay.innerHTML='<div style="max-width:460px"><div style="font-size:54px;margin-bottom:18px">🛠️</div><h1 style="color:#d8b45a">We’ll Be Back Soon!</h1><p id="bilalMaintenanceMessage" style="font-size:17px;line-height:1.6">Bilal Connect is temporarily under maintenance.</p><p style="color:#b9c5c5">Please try again later.</p><button id="bilalMaintenanceRetry" style="padding:12px 22px;border:0;border-radius:10px;background:#087f68;color:white;font-weight:bold">Check Again</button></div>';
+    overlay.style.cssText="position:fixed;inset:0;z-index:2147483647;background:#071a1a;color:#fff;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:Arial,sans-serif;box-sizing:border-box";
+    overlay.innerHTML='<div style="max-width:460px"><div style="font-size:54px;margin-bottom:18px">🛠️</div><h1 style="color:#d8b45a">We’ll Be Back Soon!</h1><p id="bilalMaintenanceMessage" style="font-size:17px;line-height:1.6"></p><p style="color:#b9c5c5">Please try again later.</p><button id="bilalMaintenanceRetry" style="padding:12px 22px;border:0;border-radius:10px;background:#087f68;color:white;font-weight:bold">Check Again</button></div>';
     document.body.appendChild(overlay);
     overlay.querySelector("#bilalMaintenanceRetry").addEventListener("click",checkMaintenance);
     return overlay;
   }
+  function showMaintenance(message){
+    const screen=ensureOverlay();
+    screen.querySelector("#bilalMaintenanceMessage").textContent=message||MESSAGE_FALLBACK;
+    screen.style.display="flex";
+    document.documentElement.style.overflow="hidden";
+    Array.from(document.body.children).forEach(el=>{
+      if(el===screen)return;
+      if(!hiddenNodes.has(el))hiddenNodes.set(el,{display:el.style.display,visibility:el.style.visibility});
+      el.style.setProperty("display","none","important");
+    });
+  }
+  function hideMaintenance(){
+    if(overlay)overlay.style.display="none";
+    hiddenNodes.forEach((old,el)=>{
+      if(!el.isConnected)return;
+      el.style.display=old.display;
+      el.style.visibility=old.visibility;
+    });
+    hiddenNodes.clear();
+    document.documentElement.style.overflow="";
+  }
   async function checkMaintenance(){
-    if(checking||!db?.from)return;
+    if(checking||!window.db?.from)return;
     checking=true;
     try{
-      const {data,error}=await db.from("feature_settings").select("feature_name,is_enabled,maintenance_message").eq("feature_name","maintenance_mode").maybeSingle();
+      const {data,error}=await db.from("feature_settings")
+        .select("feature_name,is_enabled,maintenance_message")
+        .eq("feature_name","maintenance_mode")
+        .limit(1).maybeSingle();
       if(error)throw error;
-      const enabled=!!data?.is_enabled;
-      const admin=typeof isAdmin==="function"&&isAdmin();
-      const screen=ensureOverlay();
-      if(enabled&&!admin){
-        screen.style.display="flex";
-        screen.querySelector("#bilalMaintenanceMessage").textContent=data?.maintenance_message||"Bilal Connect is temporarily under maintenance. Please try again later.";
-        document.querySelectorAll("body > *:not(#bilalMaintenanceScreen)").forEach(el=>el.style.visibility="hidden");
-      }else{
-        screen.style.display="none";
-        document.querySelectorAll("body > *:not(#bilalMaintenanceScreen)").forEach(el=>el.style.visibility="");
-      }
-    }catch(e){console.warn("Maintenance status check failed:",e.message||e);}
-    finally{checking=false;}
+      enabledNow=data?.is_enabled===true;
+      const admin=typeof window.isAdmin==="function"&&window.isAdmin();
+      if(enabledNow&&!admin)showMaintenance(data?.maintenance_message);
+      else hideMaintenance();
+    }catch(error){
+      console.error("Maintenance mode could not be checked. Check feature_settings SELECT policy:",error);
+      // Do not leave a previously displayed maintenance screen visible after a read failure.
+      if(!enabledNow)hideMaintenance();
+    }finally{checking=false;}
   }
-  document.addEventListener("DOMContentLoaded",()=>{checkMaintenance();setInterval(checkMaintenance,30000);});
-  window.addEventListener("online",checkMaintenance);
-  const oldToggle=window.adminToggleMaintenance;
-  if(typeof oldToggle==="function")window.adminToggleMaintenance=async function(current){await oldToggle(current);setTimeout(checkMaintenance,500);};
+  function start(){
+    checkMaintenance();
+    setInterval(checkMaintenance,5000);
+    window.addEventListener("online",checkMaintenance);
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkMaintenance();});
+    if(window.db?.channel){
+      const channel=db.channel("bilal-maintenance-watch")
+        .on("postgres_changes",{event:"*",schema:"public",table:"feature_settings",filter:"feature_name=eq.maintenance_mode"},checkMaintenance)
+        .subscribe();
+      window.addEventListener("beforeunload",()=>{try{db.removeChannel(channel)}catch(e){}},{once:true});
+    }
+  }
+  // This script is loaded near the end of the page; DOMContentLoaded may already have fired.
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});
+  else start();
+  const previousToggle=window.adminToggleMaintenance;
+  if(typeof previousToggle==="function"){
+    window.adminToggleMaintenance=async function(current){
+      await previousToggle(current);
+      setTimeout(checkMaintenance,250);
+    };
+  }
+  window.checkBilalMaintenance=checkMaintenance;
 })();
 </script>
 <script id="bilal-connect-call-ring-and-media-v3">
