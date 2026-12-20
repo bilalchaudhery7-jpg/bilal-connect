@@ -2262,7 +2262,8 @@ body.dark-mode .chat-compose{background:#111b21}
         if(canEdit)controls+=`<button class="secondary" onclick="transferGroupOwnership(${Number(groupId)},'${m.user_id}')">Make owner</button>`;
         controls+=`<button class="danger" onclick="removeGroupMember(${Number(groupId)},'${m.user_id}')">Remove</button>`;
       }
-      return `<div class="item"><div class="row between"><div class="grow"><b>${esc(u.full_name||u.username||'Member')}</b><div class="small muted">${esc(u.email||'')}</div></div><span class="pill">${esc(role)}</span></div><div class="row" style="flex-wrap:wrap;margin-top:8px">${controls}</div></div>`;
+      const avatar=u.avatar_url?'<img src="'+escAttr(u.avatar_url)+'" alt="Profile" style="width:48px;height:48px;border-radius:50%;object-fit:cover">':'<span class="avatar" style="width:48px;height:48px">'+esc((u.full_name||u.username||'U').slice(0,1).toUpperCase())+'</span>';
+      return `<div class="item"><div class="row between" style="align-items:center;gap:12px"><button type="button" class="row" style="border:0;background:transparent;padding:0;text-align:left;align-items:center;gap:10px" onclick="viewChatProfile('${m.user_id}')">${avatar}<span class="grow"><b>${esc(u.full_name||u.username||'Member')}</b><div class="small muted">${esc(u.username?'@'+u.username:'')}</div><div class="small muted">${esc(u.email||'')}</div></span></button><span class="pill">${esc(role)}</span></div><div class="row" style="flex-wrap:wrap;margin-top:8px">${controls}</div></div>`;
     }).join('')||'<div class="empty">No members.</div>';
     if(superAdmin&&!isOwner)html+='<p class="small muted">Super Admin access: you can manage this group even though you are not its owner.</p>';
     $id('modalBody').innerHTML=html;
@@ -2668,25 +2669,29 @@ body.dark-mode .chat-compose{background:#111b21}
     for(const id of userIds){if(await mutualContact(id))mutualIds.add(id);}
     const groupsRes=groupIds.length?await db.from('groups').select('id,name,avatar_url').in('id',groupIds):{data:[],error:null};
     if(groupsRes.error){list.innerHTML=escHtml(groupsRes.error.message);return;}
-    const entries=[];
+    const directEntries=[];
+    const groupEntries=[];
     for(const u of users){
       const isAdminUser=typeof isAdmin==='function'&&isAdmin();
       if(!isAdminUser&&!mutualIds.has(u.id))continue;
       const m=directLatest.get(u.id),p=pref('direct',u.id);
       if(p?.is_archived)continue;
-      entries.push({kind:'direct',id:u.id,name:u.full_name||u.display_name||u.username||'Member',user:u,message:m,pinned:!!p?.is_pinned,muted:!!p?.is_muted});
+      directEntries.push({kind:'direct',id:u.id,name:u.full_name||u.display_name||u.username||'Member',user:u,message:m,pinned:!!p?.is_pinned,muted:!!p?.is_muted});
     }
-    for(const [id,m] of groupLatest){
-      const g=(groupsRes.data||[]).find(x=>String(x.id)===id)||{id,name:'Group'};
-      const p=pref('group',id);if(!p?.is_archived)entries.push({kind:'group',id,name:g.name||'Group',group:g,message:m,pinned:!!p?.is_pinned,muted:!!p?.is_muted});
+    // Render every joined group in its own Group chats section, including groups with no messages yet.
+    for(const g of groupsRes.data||[]){
+      const id=String(g.id),m=groupLatest.get(id),p=pref('group',id);
+      if(!p?.is_archived)groupEntries.push({kind:'group',id,name:g.name||'Group',group:g,message:m,pinned:!!p?.is_pinned,muted:!!p?.is_muted});
     }
-    entries.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||new Date(b.message?.created_at||0)-new Date(a.message?.created_at||0));
+    const sortEntries=(a,b)=>Number(b.pinned)-Number(a.pinned)||new Date(b.message?.created_at||0)-new Date(a.message?.created_at||0);
+    directEntries.sort(sortEntries);groupEntries.sort(sortEntries);
     window.bilalChatUsersCache=users;
-    list.innerHTML=entries.map(e=>{
+    const renderEntry=e=>{
       const avatar=e.user?`<button type="button" class="chat-avatar-click" title="View profile" onclick="event.stopPropagation();viewChatProfile('${escHtml(e.id)}')">${typeof memberAvatar==='function'?memberAvatar(e.user):escHtml((e.name||'U').slice(0,1))}</button>`:'<span class="avatar">👥</span>';
-      const preview=e.message?((e.message.sender_id===me.id?'You: ':'')+(typeof chatSafePreview==='function'?chatSafePreview(e.message):'Message')):(e.kind==='direct'?'Saved contact · Start conversation':'Group');
+      const preview=e.message?((e.message.sender_id===me.id?'You: ':'')+(typeof chatSafePreview==='function'?chatSafePreview(e.message):'Message')):(e.kind==='direct'?'Saved contact · Start conversation':'No messages yet · Start group chat');
       return `<div class="chat-row${activeChat&&activeChat.type===e.kind&&String(activeChat.id)===String(e.id)?' selected':''}" data-search-text="${escHtml((e.name+' '+preview).toLowerCase())}" onclick="${e.kind==='direct'?'openDirectChat':'openGroupChat'}('${escHtml(e.id)}')">${avatar}<span class="chat-row-info"><span class="chat-row-top"><span class="chat-row-name">${escHtml(e.name)} ${e.pinned?'📌':''} ${e.muted?'🔕':''}</span><span class="chat-row-time">${e.message&&typeof chatTimeLabel==='function'?chatTimeLabel(e.message.created_at):''}</span></span><span class="chat-row-preview">${escHtml(preview)}</span></span></div>`;
-    }).join('')||'<div class="empty">No mutual saved contacts or conversations yet.</div>';
+    };
+    list.innerHTML='<h3 class="chat-section-title">Private chats</h3>'+directEntries.map(renderEntry).join('')+'<h3 class="chat-section-title">Group chats</h3>'+groupEntries.map(renderEntry).join('')||'<div class="empty">No chats yet.</div>';
     if(typeof filterChatRows==='function')filterChatRows($id('chatListSearch')?.value||'');
   };
 
