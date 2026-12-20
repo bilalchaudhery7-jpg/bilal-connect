@@ -86,3 +86,42 @@ revoke all on function public.toggle_post_like(bigint) from public, anon;
 grant execute on function public.toggle_post_like(bigint) to authenticated;
 revoke all on function public.handle_new_user() from public, anon, authenticated;
 revoke all on function public.prevent_profile_role_self_change() from public, anon, authenticated;
+
+-- Status content also inherits its parent status privacy.
+drop policy if exists statuses_select_base on public.statuses;
+
+drop policy if exists "Authenticated users can read status comments" on public.status_comments;
+create policy "Authenticated users can read status comments"
+on public.status_comments
+for select to authenticated
+using (
+  exists (
+    select 1 from public.statuses s
+    where s.id::text = status_comments.status_id
+      and (coalesce(s.is_active, true) = true or s.user_id = auth.uid() or public.is_admin())
+      and (
+        lower(coalesce(s.privacy, 'contacts')) = 'public'
+        or s.user_id = auth.uid()
+        or public.is_admin()
+        or (lower(coalesce(s.privacy, 'contacts')) = 'contacts' and public.are_mutual_contacts(s.user_id))
+      )
+  )
+);
+
+drop policy if exists "Authenticated users can read status likes" on public.status_likes;
+create policy "Authenticated users can read status likes"
+on public.status_likes
+for select to authenticated
+using (
+  exists (
+    select 1 from public.statuses s
+    where s.id::text = status_likes.status_id
+      and (coalesce(s.is_active, true) = true or s.user_id = auth.uid() or public.is_admin())
+      and (
+        lower(coalesce(s.privacy, 'contacts')) = 'public'
+        or s.user_id = auth.uid()
+        or public.is_admin()
+        or (lower(coalesce(s.privacy, 'contacts')) = 'contacts' and public.are_mutual_contacts(s.user_id))
+      )
+  )
+);
