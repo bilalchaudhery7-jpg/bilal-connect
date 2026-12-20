@@ -1942,7 +1942,7 @@ body.dark-mode .chat-compose{background:#111b21}
     desc.style.margin="7px 0 12px";
     const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px;flex-wrap:wrap";
     const download=document.createElement("button");download.textContent="Download update";download.style.cssText="background:#fff;color:#075e54;border:0;border-radius:9px;padding:10px 14px;font-weight:700";
-    download.onclick=function(){window.open(url,"_blank","noopener");};
+    download.onclick=function(){localStorage.setItem(VERSION_KEY,version);window.open(url,"_blank","noopener");box.remove();};
     const later=document.createElement("button");later.textContent="Later";later.style.cssText="background:#ffffff22;color:#fff;border:1px solid #ffffff66;border-radius:9px;padding:10px 14px";
     later.onclick=function(){localStorage.setItem(VERSION_KEY,version);box.remove();};
     actions.append(download,later);box.append(title,desc,actions);document.body.appendChild(box);
