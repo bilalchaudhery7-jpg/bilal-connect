@@ -2247,7 +2247,8 @@ body.dark-mode .chat-compose{background:#111b21}
     }
     if(canManageMembers){
       html+=`<div class="card"><h3>Add member</h3><div class="field"><label>Registered Gmail</label><input id="groupMemberEmail" type="email" placeholder="member@gmail.com"></div><button onclick="addGroupMember(${Number(groupId)})">Add member</button></div>`;
-    } else if(!isOwner) {
+    }
+    if(!isOwner&&selfRow){
       html+=`<div class="card"><button class="danger" onclick="leaveGroup(${Number(groupId)})">Leave this group</button></div>`;
     }
     html+='<h3>Members ('+rows.length+')</h3>';
