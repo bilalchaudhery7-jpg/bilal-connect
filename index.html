@@ -2587,24 +2587,54 @@ window.loadStatuses = async function(){
     const {data,error}=await db.rpc('get_social_feed',{p_limit:80});
     if(error){box.innerHTML='<div class="card error">'+esc(error.message)+'</div>';return;}
     const rows=data||[];
+    if(!rows.length){box.innerHTML='<div class="card empty">No posts yet.</div>';return;}
+
+    // Like counts and current-user state are read through SECURITY DEFINER RPCs.
+    const likeInfoResults=await Promise.all(rows.map(async row=>{
+      const p=row.post||{};
+      const {data:info,error:likeError}=await db.rpc('get_post_like_info',{p_post_id:Number(p.id)});
+      return {postId:String(p.id),info:likeError?null:info,error:likeError};
+    }));
+    const likeInfoByPost={};
+    likeInfoResults.forEach(x=>{
+      likeInfoByPost[x.postId]=x.info||{likes_count:0,liked:false};
+      if(x.error)likeInfoByPost[x.postId]._error=x.error.message;
+    });
+
     box.innerHTML=rows.map(row=>{
-      const p=row.post||{},author=row.author||{};
+      const p=row.post||{},author=row.author||{},info=likeInfoByPost[String(p.id)]||{likes_count:0,liked:false};
       const owner=String(p.user_id)===String(legacyId),admin=isAdmin(),active=p.is_active!==false;
       const name=author.full_name||author.username||'Member';
       const avatar=author.profile_picture
-        ?'<img class="avatar" src="'+esc(author.profile_picture)+'" alt="Profile" style="cursor:pointer" onclick="openLegacyMemberProfile(\''+esc(String(p.user_id))+'\')">'
-        :'<button class="avatar" type="button" style="cursor:pointer;border:0" onclick="openLegacyMemberProfile(\''+esc(String(p.user_id))+'\')">'+esc(name.slice(0,1).toUpperCase())+'</button>';
+        ?'<img class="avatar" src="'+esc(author.profile_picture)+'" alt="Profile" style="cursor:pointer" onclick="openLegacyMemberProfile(\\''+esc(String(p.user_id))+'\\')">'
+        :'<button class="avatar" type="button" style="cursor:pointer;border:0" onclick="openLegacyMemberProfile(\\''+esc(String(p.user_id))+'\\')">'+esc(name.slice(0,1).toUpperCase())+'</button>';
+      const liked=info.liked===true;
+      const count=Number(info.likes_count)||0;
       return '<article class="card"><div class="row">'+avatar+
-        '<div class="grow"><strong style="cursor:pointer" onclick="openLegacyMemberProfile(\''+esc(String(p.user_id))+'\')">'+esc(name)+'</strong>'+
+        '<div class="grow"><strong style="cursor:pointer" onclick="openLegacyMemberProfile(\\''+esc(String(p.user_id))+'\\')">'+esc(name)+'</strong>'+
         '<div class="small muted">'+(p.created_at?new Date(p.created_at).toLocaleString():'')+' · '+esc(p.privacy||'public')+' · '+(active?'Active':'Deactivated')+'</div></div>'+
-        '<button class="secondary" onclick="reportItem(\'post\',\''+esc(String(p.id))+'\')">Report</button></div>'+
+        '<button class="secondary" onclick="reportItem(\\'post\\',\\''+esc(String(p.id))+'\\')">Report</button></div>'+
         '<p>'+esc(p.caption||p.content||'')+'</p>'+(p.media_url?mediaMarkup(p.media_url):'')+
-        '<div class="post-actions"><button class="secondary" onclick="likePost(\''+esc(String(p.id))+'\')">♡ Like</button>'+
-        '<button class="secondary" onclick="openComments(\''+esc(String(p.id))+'\')">Comments</button>'+
-        ((owner||admin)?'<button class="secondary" onclick="editPost(\''+esc(String(p.id))+'\')">Edit</button><button class="danger" onclick="deletePost(\''+esc(String(p.id))+'\')">Delete</button>':'')+
-        ((owner||admin)?'<button class="secondary" onclick="setPostActive(\''+esc(String(p.id))+'\','+(!active)+')">'+(active?'Deactivate':'Activate')+'</button>':'')+
+        '<div class="post-counts"><span>♥ '+count+' likes</span></div>'+
+        '<div class="post-actions"><button class="secondary post-like-btn" aria-pressed="'+(liked?'true':'false')+'" style="'+(liked?'color:#d9305c;font-weight:800;':'')+'" onclick="likePost(\\''+esc(String(p.id))+'\\')">'+(liked?'♥ Liked':'♡ Like')+' · '+count+'</button>'+
+        '<button class="secondary" onclick="openComments(\\''+esc(String(p.id))+'\\')">Comments</button>'+
+        ((owner||admin)?'<button class="secondary" onclick="editPost(\\''+esc(String(p.id))+'\\')">Edit</button><button class="danger" onclick="deletePost(\\''+esc(String(p.id))+'\\')">Delete</button>':'')+
+        ((owner||admin)?'<button class="secondary" onclick="setPostActive(\\''+esc(String(p.id))+'\\','+(!active)+')">'+(active?'Deactivate':'Activate')+'</button>':'')+
         '</div></article>';
-    }).join('')||'<div class="card empty">No posts yet.</div>';
+    }).join('');
+  };
+
+  window.likePost=async function(postId){
+    if(!me)return toast('Pehle login karein.');
+    try{
+      const {data,error}=await db.rpc('toggle_post_like',{p_post_id:Number(postId)});
+      if(error)throw error;
+      const result=typeof data==='string'?JSON.parse(data):data;
+      toast(result?.liked?'Post liked':'Like removed');
+      await loadFeed();
+    }catch(e){
+      toast('Like update nahi hua: '+(e.message||String(e)));
+    }
   };
 
   window.editPost=async function(id){
