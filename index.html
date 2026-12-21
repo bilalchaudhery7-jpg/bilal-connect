@@ -210,6 +210,17 @@ let me=null,myProfile=null,activeChat=null,chatChannel=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(t){$("toast").textContent=t;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2800)}
+async function bcSendPush(recipientId,eventType,body="",extra={}){
+  if(!db||!me||!recipientId||recipientId===me.id)return;
+  try{
+    const {data,error}=await db.functions.invoke("send-push",{body:{
+      recipient_id:String(recipientId),event_type:eventType,body:String(body||"").slice(0,180),
+      sender_name:myProfile?.full_name||accountEmail()||"Bilal Connect",...extra
+    }});
+    if(error)console.warn("[Bilal Connect] Push request failed:",error.message);
+    else if(data?.ok!==true)console.warn("[Bilal Connect] Push provider response:",data);
+  }catch(error){console.warn("[Bilal Connect] Push request error:",error);}
+}
 function setMsg(id,t,bad=false){$(id).textContent=t;$(id).className="small "+(bad?"error":"success")}
 function go(p){document.querySelectorAll(".section").forEach(x=>x.classList.remove("active"));$("page-"+p).classList.add("active");document.querySelectorAll(".navbtn").forEach(x=>x.classList.toggle("active",x.dataset.page===p));const f={home:loadFeed,chats:loadChatList,contacts:loadContacts,groups:loadGroups,statuses:loadStatuses,store:loadStore,orders:loadMyOrders,reviews:loadReviews,notifications:loadNotifications,profile:loadProfile,admin:()=>{if(!isAdmin())toast("Admin access required");else adminLoadOverview()}};if(f[p])f[p]()}
 document.querySelectorAll(".navbtn").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
@@ -1189,6 +1200,7 @@ async function sendCallSignal(to,payload){
     from_user:me.id,to_user:to,from_name:myProfile?.full_name||accountEmail()||"Bilal Connect",signal:payload
   });
   if(error)throw new Error("Call signal database error: "+error.message);
+  if(payload?.type==="offer")void bcSendPush(to,"incoming_call","",{is_video:payload.video===true});
 }
 async function startCall(video){
   if(!me||!activeChat||activeChat.type!=="direct")return toast("Pehle kisi user ki direct chat open karein.");
@@ -1421,9 +1433,12 @@ async function sendMessage(){
   if(!activeChat)return toast('Pehle chat select karein');
   let content=$('messageText').value.trim();if(!content)return;
   if(bcReplyTo){content=`↪ Reply: ${bcReplyTo.preview}\n${content}`;}
+  const recipientId=activeChat.type==='direct'?activeChat.id:null;
   const payload={sender_id:me.id,encrypted_content:JSON.stringify({text:content}),message_type:'text',...(activeChat.type==='direct'?{receiver_id:activeChat.id}:{group_id:activeChat.id})};
   const {error}=await db.from('chat_messages').insert(payload);if(error)return toast('Message send error: '+error.message);
-  $('messageText').value='';bcReplyTo=null;$('replyingTo').textContent='';await loadMessages();await loadChatList();
+  $('messageText').value='';bcReplyTo=null;$('replyingTo').textContent='';
+  if(recipientId)void bcSendPush(recipientId,'message',content);
+  await loadMessages();await loadChatList();
 }
 async function replyToMessage(id){const {data,error}=await db.from('chat_messages').select('encrypted_content,message_type').eq('id',id).maybeSingle();if(error||!data)return toast(error?.message||'Message not found');const d=bcMessageData(data.encrypted_content);bcReplyTo={id,preview:(d.text||data.message_type||'Attachment').slice(0,100)};$('replyingTo').textContent='Replying to: '+bcReplyTo.preview;$('messageText').focus();}
 async function reactToMessage(messageId,emoji){const {error}=await db.from('message_reactions').upsert({message_id:messageId,user_id:me.id,emoji},{onConflict:'message_id,user_id'});if(error)return toast('Reaction error: '+error.message);toast('Reaction added');}
