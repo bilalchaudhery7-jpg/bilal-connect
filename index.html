@@ -3293,5 +3293,68 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
 })();
 </script>
 
+
+<script id="bilal-chat-clear-per-user-and-group-image-optional">
+(() => {
+  // Group creation does not require an image or image URL; the UI uses a default avatar.
+  const originalCreateGroup=window.createGroup;
+  window.createGroup=async function(){
+    const field=$('groupImageUrl')||$('groupAvatarUrl');
+    if(field){field.value='';field.required=false;}
+    return originalCreateGroup.apply(this,arguments);
+  };
+
+  // Clear chat is private to the current account; it never deletes the other user's messages.
+  const previousLoadMessages=window.loadMessages;
+  window.loadMessages=async function(){
+    const result=await previousLoadMessages.apply(this,arguments);
+    if(!me||!activeChat)return result;
+    const {data,error}=await db.from('chat_preferences')
+      .select('cleared_before')
+      .eq('user_id',me.id)
+      .eq('chat_type',activeChat.type)
+      .eq('chat_id',String(activeChat.id))
+      .maybeSingle();
+    if(error){console.warn('Chat clear preference could not load:',error.message);return result;}
+    if(data?.cleared_before){
+      let q=db.from('chat_messages').select('id').lte('created_at',data.cleared_before);
+      q=activeChat.type==='direct'
+        ? q.is('group_id',null).or(`and(sender_id.eq.${me.id},receiver_id.eq.${activeChat.id}),and(sender_id.eq.${activeChat.id},receiver_id.eq.${me.id})`)
+        : q.eq('group_id',activeChat.id);
+      const old=await q;
+      if(!old.error){
+        const oldIds=new Set((old.data||[]).map(m=>String(m.id)));
+        document.querySelectorAll('#chatMessages [data-message-id]').forEach(el=>{
+          if(oldIds.has(String(el.getAttribute('data-message-id'))))el.remove();
+        });
+        if(!$('chatMessages')?.querySelector('[data-message-id]'))$('chatMessages').innerHTML='<div class="empty">Chat cleared. New messages will appear here.</div>';
+      }
+    }
+    return result;
+  };
+
+  window.clearCurrentChat=async function(){
+    if(!me||!activeChat)return toast('Pehle chat select karein.');
+    const label=activeChat.name||'this chat';
+    if(!confirm(`Clear chat history with ${label} from your account only? The other person will keep their messages.`))return;
+    const payload={user_id:me.id,chat_type:activeChat.type,chat_id:String(activeChat.id),cleared_before:new Date().toISOString()};
+    const {error}=await db.from('chat_preferences').upsert(payload,{onConflict:'user_id,chat_type,chat_id'});
+    if(error)return toast('Chat clear nahi hui: '+error.message);
+    await loadMessages();
+    await loadChatList();
+    toast('Chat cleared from your account. Other user ki chat safe hai.');
+  };
+
+  const header=document.querySelector('.chat-conversation-header');
+  if(header&&!$('bcClearChat')){
+    const b=document.createElement('button');
+    b.id='bcClearChat';b.type='button';b.className='secondary';
+    b.textContent='Clear chat';b.title='Clear this chat from your account only';
+    b.onclick=clearCurrentChat;
+    header.appendChild(b);
+  }
+})();
+</script>
+
 </body>
 </html>
