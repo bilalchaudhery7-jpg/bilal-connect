@@ -55,10 +55,13 @@
         try {
           // Browser permission is persistent per app/site on this device.
           // Do not prompt again after the user has already granted it.
-          if ('Notification' in window && Notification.permission === 'granted') {
-            const result = await client?.auth?.getUser?.();
-            if (result?.data?.user) await syncIdentity(result.data.user);
-            return true;
+          if ('Notification' in window && Notification.permission !== 'default') {
+            const grantedAlready = Notification.permission === 'granted';
+            if (grantedAlready) {
+              const result = await client?.auth?.getUser?.();
+              if (result?.data?.user) await syncIdentity(result.data.user);
+            }
+            return grantedAlready;
           }
           const granted = await OneSignal.Notifications.requestPermission();
           if (granted) {
