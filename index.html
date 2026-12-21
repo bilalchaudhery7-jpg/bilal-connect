@@ -4182,10 +4182,10 @@ window.loginWithGoogle = async function () {
     try{
       const {data,error}=await db.from('statuses')
         .select('id,user_id,caption,media_url,media_type,privacy,created_at,expires_at,is_active')
-        .gt('expires_at',new Date().toISOString())
-        .order('created_at',{ascending:false}).limit(100);
+        .order('created_at',{ascending:false}).limit(200);
       if(error)throw error;
-      const rows=(data||[]).filter(x=>x.is_active!==false);
+      const now=Date.now();
+      const rows=(data||[]).filter(x=>x.is_active!==false&&(!x.expires_at||new Date(x.expires_at).getTime()>now));
       if(!rows.length){host.innerHTML='<div class="empty">Koi visible active status nahi. Status owner ki privacy settings apply hoti hain.</div>';return;}
       const ids=rows.map(x=>x.id),uids=[...new Set(rows.map(x=>x.user_id))];
       const [profiles,likes,comments,views]=await Promise.all([
