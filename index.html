@@ -3626,5 +3626,119 @@ adminLoadUsers=async function(){
 };
 </script>
 
+
+<!-- Bilal Connect verified Gmail + permission-aware profiles repair -->
+<style>
+#adminResults .bc-user-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+#adminResults .bc-user-main{display:flex;align-items:center;gap:12px;min-width:0}
+#adminResults .bc-user-avatar{width:54px;height:54px;min-width:54px;border-radius:50%;object-fit:cover;background:var(--soft);display:grid;place-items:center;font-weight:800;color:var(--green)}
+#adminResults .bc-user-meta{min-width:0;overflow-wrap:anywhere}
+#adminResults .bc-user-email{display:block;overflow-wrap:anywhere;word-break:break-word;color:var(--muted);font-size:13px;margin-top:3px}
+#adminResults .bc-user-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#adminResults .bc-user-actions button{white-space:nowrap}
+@media(max-width:560px){#adminResults .bc-user-row{grid-template-columns:minmax(0,1fr)}#adminResults .bc-user-actions{justify-content:flex-start;padding-left:66px}#adminResults .bc-user-actions button{flex:1 1 120px}}
+</style>
+<script>
+(function(){
+ const gmailOnly=/^[a-z0-9._%+-]+@gmail\.com$/i;
+ const setAuthMessage=(message,isError=false)=>{const el=document.getElementById('authMsg');if(el){el.textContent=message;el.className='small '+(isError?'error':'success');}};
+ // Do not accept phone aliases, non-Gmail addresses, or unverified mailboxes.
+ window.loginWithPassword=async function(){
+   const email=String(document.getElementById('authPhone')?.value||'').trim().toLowerCase();
+   const password=document.getElementById('authPassword')?.value||'';
+   if(!gmailOnly.test(email))return setAuthMessage('Sirf valid Gmail address se login karein.',true);
+   if(!password)return setAuthMessage('Password enter karein.',true);
+   const {data,error}=await db.auth.signInWithPassword({email,password});
+   if(error)return setAuthMessage('Login nahi hua: '+error.message,true);
+   if(!data.user?.email_confirmed_at){
+     await db.auth.signOut();
+     return setAuthMessage('Pehle Gmail inbox mein verification link open karein. Unverified Gmail se login allowed nahi.',true);
+   }
+   me=data.user;await ensureProfile();await loadProfile();showApp();
+   if(typeof setupCallListener==='function')setupCallListener();
+ };
+ window.signupWithPassword=async function(){
+   const email=String(document.getElementById('authPhone')?.value||'').trim().toLowerCase();
+   const password=document.getElementById('authPassword')?.value||'';
+   if(!gmailOnly.test(email))return setAuthMessage('Account banane ke liye sirf valid @gmail.com address allowed hai.',true);
+   if(password.length<8)return setAuthMessage('Password kam az kam 8 characters ka rakhein.',true);
+   const {data,error}=await db.auth.signUp({email,password,options:{data:{email,full_name:email.split('@')[0]}}});
+   if(error)return setAuthMessage(error.message,true);
+   if(data.user?.email_confirmed_at){
+     me=data.user;await ensureProfile();await loadProfile();showApp();
+     if(typeof setupCallListener==='function')setupCallListener();
+     return setAuthMessage('Verified Gmail account successfully create ho gaya.');
+   }
+   if(data.session)await db.auth.signOut();
+   setAuthMessage('Verification email bhej di gayi hai. Gmail inbox mein link verify karne ke baad login karein. Supabase mein Email confirmation ON hona zaroori hai.');
+ };
+ window.ensureProfile=async function(){
+   if(!me)return;
+   const email=String(me.email||'').trim().toLowerCase();
+   if(!gmailOnly.test(email)||!me.email_confirmed_at)throw new Error('Verified Gmail account required.');
+   const {data,error}=await db.from('profiles').select('*').eq('id',me.id).maybeSingle();
+   if(error)throw error;
+   const fullName=me.user_metadata?.full_name||email.split('@')[0];
+   if(!data){
+     const {data:created,error:insertError}=await db.from('profiles').insert({id:me.id,email,full_name:fullName,display_name:fullName,role:'customer'}).select().single();
+     if(insertError)throw insertError;
+     myProfile=created;
+   }else{
+     myProfile=data;
+     const patch={};
+     if(!data.email)patch.email=email;
+     if(!data.full_name)patch.full_name=fullName;
+     if(Object.keys(patch).length){
+       const {data:updated,error:updateError}=await db.from('profiles').update(patch).eq('id',me.id).select().maybeSingle();
+       if(updateError)console.warn('Profile sync:',updateError.message);
+       if(updated)myProfile=updated;
+     }
+   }
+ };
+ window.adminLoadUsers=async function(){
+   if(!await adminGuard())return;
+   const host=document.getElementById('adminResults');
+   host.innerHTML='<div class="empty">Verified Gmail users load ho rahe hain…</div>';
+   const {data,error}=await db.rpc('admin_user_directory');
+   if(error){host.innerHTML='<div class="error">'+window.escHtml(error.message)+'</div>';return;}
+   const users=data||[];
+   host.innerHTML='<h3>Users ('+users.length+')</h3>'+(
+     users.map(u=>{
+       const id=String(u.profile_id||'');
+       const name=u.display_name||u.username||'User';
+       const email=u.email||'Verified Gmail unavailable';
+       const avatar=u.avatar_url?'<img class="bc-user-avatar" src="'+window.escHtml(u.avatar_url)+'" alt="Profile photo" onerror="this.outerHTML=\'<div class=&quot;bc-user-avatar&quot;>👤</div>\'">':'<div class="bc-user-avatar">👤</div>';
+       const role=u.role||'customer';
+       return '<article class="bc-user-row"><div class="bc-user-main">'+avatar+'<div class="bc-user-meta"><strong>'+window.escHtml(name)+'</strong><span class="bc-user-email">'+window.escHtml(email)+'</span><div style="margin-top:6px"><span class="pill">'+window.escHtml(role)+'</span></div></div></div><div class="bc-user-actions"><button class="secondary" onclick="openUserProfile(\''+id+'\')">👤 Profile</button>'+(isSuperAdmin()&&id!==me.id?'<button class="secondary" onclick="adminChangeRole(\''+id+'\',\''+window.escHtml(role)+'\')">Change role</button>':'')+'</div></article>';
+     }).join('')||'<div class="empty">Abhi koi verified Gmail user nahi mila.</div>'
+   );
+ };
+ window.adminChangeRole=async function(id,oldRole){
+   if(!isSuperAdmin())return toast('Only Super Admin can change roles');
+   const role=prompt('New role: customer, admin, super_admin',oldRole||'customer');
+   if(!role||!['customer','admin','super_admin'].includes(role))return;
+   const {error}=await db.rpc('admin_set_profile_role',{p_profile_id:id,p_role:role});
+   if(error)return toast(error.message);
+   toast('User role updated');await adminLoadUsers();
+ };
+ window.openUserProfile=async function(id){
+   if(!me)return toast('Login required');
+   const {data,error}=await db.rpc('get_profile_details',{p_profile_id:id});
+   const p=Array.isArray(data)?data[0]:data;
+   if(error||!p)return toast(error?.message||'Profile private hai ya aapko permission nahi di gayi.');
+   const title=p.display_name||p.username||'User';
+   const photo=p.avatar_url?'<img src="'+window.escHtml(p.avatar_url)+'" alt="Profile photo" style="width:88px;height:88px;border-radius:50%;object-fit:cover" onerror="this.style.display=\'none\'">':'<div class="avatar" style="width:88px;height:88px">👤</div>';
+   document.getElementById('modalTitle').textContent='User Profile';
+   document.getElementById('modalBody').innerHTML='<div class="row" style="align-items:center;gap:14px">'+photo+'<div><strong>'+window.escHtml(title)+'</strong><div class="small muted">@'+window.escHtml(p.username||'user')+'</div><span class="pill">'+window.escHtml(p.role||'customer')+'</span></div></div><p>'+window.escHtml(p.bio||'No bio added.')+'</p>'+(p.email?'<p><b>Verified Gmail:</b> '+window.escHtml(p.email)+'</p>':'')+'<p class="small muted">Profile visibility permission verified by database.</p>';
+   document.getElementById('modal').classList.remove('hidden');
+ };
+ // Make the intended Gmail-only rule explicit in the login UI.
+ const notice=document.querySelector('#authView .notice');
+ if(notice)notice.textContent='Sirf verified, original @gmail.com account se login/signup aur contact allowed hai. Gmail inbox verification zaroori hai.';
+ const label=document.querySelector('#authView label');
+ if(label)label.textContent='Verified Gmail Address';
+})();
+</script>
+
 </body>
 </html>
