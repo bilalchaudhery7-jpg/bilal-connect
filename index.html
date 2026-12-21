@@ -3244,5 +3244,54 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
   };
 })();
 </script>
-\n</body>
+\n
+<script id="bilal-only-verified-gmail-contacts-chats">
+(() => {
+  const originalLoadChatList = window.loadChatList;
+  window.loadContacts = async function(){
+    if(!me)return;
+    const list=$('contactsList');
+    const {data,error}=await db.from('contacts')
+      .select('id,contact_name,contact_profile_id,created_at')
+      .eq('user_id',me.id).order('created_at',{ascending:false});
+    if(error){list.innerHTML='<p class="error">'+esc(error.message)+'</p>';return;}
+    const contacts=data||[];
+    const ids=[...new Set(contacts.map(c=>c.contact_profile_id).filter(Boolean))];
+    if(!ids.length){list.innerHTML='<div class="empty">No verified Gmail contacts saved.</div>';return;}
+    const valid=await db.rpc('filter_verified_gmail_profiles',{p_profile_ids:ids});
+    if(valid.error){list.innerHTML='<p class="error">'+esc(valid.error.message)+'</p>';return;}
+    const emailById=new Map((valid.data||[]).map(x=>[x.profile_id,x.email]));
+    const allowed=contacts.filter(c=>emailById.has(c.contact_profile_id));
+    const profiles=allowed.length?await db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',allowed.map(c=>c.contact_profile_id)):{data:[],error:null};
+    if(profiles.error){list.innerHTML='<p class="error">'+esc(profiles.error.message)+'</p>';return;}
+    const byId=new Map((profiles.data||[]).map(p=>[p.id,p]));
+    list.innerHTML=allowed.map(c=>{
+      const p=byId.get(c.contact_profile_id);if(!p)return '';
+      const label=p.display_name||p.full_name||p.username||'Gmail contact';
+      return '<div class="item row between"><div class="grow"><b>'+esc(c.contact_name||label)+'</b><div class="small muted">'+esc(emailById.get(c.contact_profile_id))+'</div></div><div class="row"><button onclick="openDirectChat(\''+c.contact_profile_id+'\');go(\'chats\')">Chat</button><button class="danger" onclick="removeContact(\''+c.id+'\')">×</button></div></div>';
+    }).join('')||'<div class="empty">No verified Gmail contacts saved.</div>';
+  };
+  window.loadChatList = async function(){
+    if(typeof originalLoadChatList==='function')await originalLoadChatList();
+    const list=$('chatList');if(!list)return;
+    const directRows=[...list.querySelectorAll('.chat-row[onclick*="openDirectChat"]')];
+    const ids=directRows.map(row=>{
+      const m=row.getAttribute('onclick')?.match(/openDirectChat\(['"]([0-9a-f-]{36})['"]\)/i);
+      return m?.[1];
+    }).filter(Boolean);
+    if(!ids.length)return;
+    const valid=await db.rpc('filter_verified_gmail_profiles',{p_profile_ids:[...new Set(ids)]});
+    if(valid.error){console.error('Verified Gmail chat filter failed',valid.error);return;}
+    const allowed=new Set((valid.data||[]).map(x=>x.profile_id));
+    directRows.forEach(row=>{
+      const m=row.getAttribute('onclick')?.match(/openDirectChat\(['"]([0-9a-f-]{36})['"]\)/i);
+      if(m&&!allowed.has(m[1]))row.remove();
+    });
+    const privateHeading=[...list.querySelectorAll('.chat-section-title')].find(h=>h.textContent.trim()==='Private chats');
+    if(privateHeading&&!list.querySelector('.chat-row[onclick*="openDirectChat"]'))privateHeading.remove();
+  };
+})();
+</script>
+
+</body>
 </html>
