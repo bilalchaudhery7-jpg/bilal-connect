@@ -53,11 +53,18 @@
 
       window.bcEnablePushNotifications = async () => {
         try {
+          // Browser permission is persistent per app/site on this device.
+          // Do not prompt again after the user has already granted it.
+          if ('Notification' in window && Notification.permission === 'granted') {
+            const result = await client?.auth?.getUser?.();
+            if (result?.data?.user) await syncIdentity(result.data.user);
+            return true;
+          }
           const granted = await OneSignal.Notifications.requestPermission();
           if (granted) {
             const result = await client?.auth?.getUser?.();
             if (result?.data?.user) await syncIdentity(result.data.user);
-            notify('Push notifications enabled for this device.');
+            notify('Push notifications enabled on this device. You do not need to enable them every time.');
             return true;
           }
           notify('Notifications allow nahi huin. Browser/site settings mein permission enable karein.');
@@ -70,16 +77,22 @@
       };
 
       const addButton = () => {
-        const section = document.getElementById('page-notifications');
+        const section = document.getElementById('page-profile') || document.getElementById('page-notifications');
         const card = section?.querySelector('.card');
         if (!card || document.getElementById('bcEnablePushButton')) return;
         const button = document.createElement('button');
         button.id = 'bcEnablePushButton';
         button.type = 'button';
         button.className = 'secondary';
-        button.textContent = '🔔 Enable background push notifications';
+        const granted = 'Notification' in window && Notification.permission === 'granted';
+        button.textContent = granted ? '🔔 Notifications ON (this device)' : '🔔 Enable notifications once';
+        button.setAttribute('aria-pressed', granted ? 'true' : 'false');
         button.style.margin = '0 0 14px';
-        button.addEventListener('click', () => window.bcEnablePushNotifications());
+        button.addEventListener('click', async () => {
+          const ok = await window.bcEnablePushNotifications();
+          button.textContent = ok ? '🔔 Notifications ON (this device)' : '🔔 Enable notifications once';
+          button.setAttribute('aria-pressed', ok ? 'true' : 'false');
+        });
         card.insertBefore(button, card.firstChild);
       };
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addButton, { once: true });
