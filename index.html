@@ -2896,7 +2896,7 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
       db.from('status_managers').select('status_id,manager_id').in('status_id',ids),
       db.from('status_likes').select('status_id,user_id').in('status_id',ids),
       db.from('status_comments').select('status_id,id').in('status_id',ids),
-      db.from('status_views').select('status_id').in('status_id',statuses.filter(x=>x.user_id===me.id||admin()||(managerResSafe(x.id))).map(x=>x.id))
+      db.from('status_views').select('status_id').in('status_id',statuses.map(x=>x.id))
     ]);
     function managerResSafe(id){return (managerRes.data||[]).some(m=>String(m.status_id)===String(id)&&m.manager_id===me.id);}
     const managers={},likes={},comments={},views={},liked={};
