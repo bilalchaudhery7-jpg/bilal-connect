@@ -187,14 +187,14 @@ jobs:
 
       - name: Add Firebase Android credentials
         env:
-          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            echo "::error::Add GOOGLE_SERVICES_JSON_BASE64 in GitHub Actions secrets. Use the NEW Firebase google-services.json for bilal-connect (not the service-account private key)."
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Add GOOGLE_SERVICES_JSON in GitHub Actions secrets. Paste the complete NEW Firebase google-services.json content (not the service-account private key)."
             exit 1
           fi
           mkdir -p android/app
-          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
           python3 - <<'PY'
           import json
           from pathlib import Path
