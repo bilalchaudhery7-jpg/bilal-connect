@@ -4247,3 +4247,93 @@ window.loginWithGoogle = async function () {
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me){setTimeout(()=>window.loadChatList?.(),300);setTimeout(()=>window.loadStatuses?.(),500);}});
 })();
 </script>
+
+
+<script id="bc-status-audience-self-admin-fix">
+(() => {
+ const $=id=>document.getElementById(id);
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const privacy=$('statusPrivacy');
+ if(privacy){
+   privacy.innerHTML='<option value="public">Everyone</option><option value="contacts">My contacts</option><option value="only_share_with">Only selected people</option><option value="contacts_except">My contacts except selected</option><option value="private">Only me</option>';
+   let wrap=$('statusAudiencePicker');
+   if(!wrap){wrap=document.createElement('div');wrap.id='statusAudiencePicker';wrap.className='field';wrap.style.display='none';wrap.innerHTML='<label>Select Gmail users</label><input id="statusAudienceSearch" type="search" placeholder="Search name or Gmail"><div id="statusAudienceUsers" class="card" style="max-height:220px;overflow:auto"></div><p class="small muted">Only selected people will be included or excluded according to your privacy choice.</p>';privacy.parentElement.insertAdjacentElement('afterend',wrap);}
+   const refresh=()=>{wrap.style.display=['only_share_with','contacts_except'].includes(privacy.value)?'block':'none';};
+   privacy.addEventListener('change',refresh);refresh();
+   let loaded=false,people=[];
+   const loadPeople=async()=>{
+     if(loaded||!me)return;loaded=true;
+     const host=$('statusAudienceUsers');if(!host)return;
+     const {data,error}=await db.from('profiles').select('id,full_name,display_name,username,avatar_url').neq('id',me.id).order('full_name').limit(500);
+     if(error){host.textContent='User list load error: '+error.message;loaded=false;return;}
+     people=data||[];
+     renderPeople();
+   };
+   const renderPeople=()=>{
+     const host=$('statusAudienceUsers');if(!host)return;
+     const term=($('statusAudienceSearch')?.value||'').toLowerCase();
+     const selected=new Set([...host.querySelectorAll('input:checked')].map(x=>x.value));
+     const list=people.filter(p=>[p.full_name,p.display_name,p.username].some(x=>String(x||'').toLowerCase().includes(term)));
+     host.innerHTML=list.map(p=>'<label style="display:flex;gap:10px;align-items:center;padding:8px"><input type="checkbox" value="'+esc(p.id)+'" '+(selected.has(p.id)?'checked':'')+' style="width:auto">'+esc(p.full_name||p.display_name||p.username||'Member')+'</label>').join('')||'<div class="small muted">No users found.</div>';
+   };
+   privacy.addEventListener('change',loadPeople);
+   $('statusAudienceSearch')?.addEventListener('input',renderPeople);
+   privacy.addEventListener('focus',loadPeople);
+   wrap.addEventListener('click',loadPeople);
+   window.bcSelectedStatusAudience=()=>[...($('statusAudienceUsers')?.querySelectorAll('input:checked')||[])].map(x=>x.value);
+ }
+ window.createStatus=async function(){
+   try{
+     if(!me)throw new Error('Please login again.');
+     const caption=$('statusText')?.value.trim()||'';
+     const url=$('statusMedia')?.value.trim()||'';
+     const type=$('statusType')?.value||(url?(/\.(mp4|webm|ogg|mov)(\?|$)/i.test(url)?'video':'image'):'text');
+     if(!caption&&!url)throw new Error('Status ke liye text ya media select karein.');
+     const audience=window.bcSelectedStatusAudience?.()||[];
+     const selectedPrivacy=$('statusPrivacy')?.value||'public';
+     if(['only_share_with','contacts_except'].includes(selectedPrivacy)&&!audience.length)throw new Error('Please select at least one person.');
+     const {data:statusId,error}=await db.rpc('create_status_secure',{p_caption:caption,p_media_url:url||null,p_media_type:type,p_privacy:selectedPrivacy,p_audience_ids:audience});
+     if(error)throw error;
+     if(!statusId)throw new Error('Status ID missing.');
+     $('statusText').value='';$('statusMedia').value='';if($('statusMediaFile'))$('statusMediaFile').value='';
+     if($('statusAudienceUsers'))$('statusAudienceUsers').querySelectorAll('input:checked').forEach(x=>x.checked=false);
+     toast('Status posted. Aap apna status aur viewers dekh sakte hain.');
+     await window.loadStatuses();
+   }catch(e){toast('Status publish nahi hua: '+(e.message||e));}
+ };
+ // Always fetch owner's own statuses separately; normal feed remains filtered by RLS.
+ window.loadStatuses=async function(){
+   const host=$('statusList');if(!host||!me)return;
+   host.innerHTML='<div class="empty">Loading statuses…</div>';
+   const now=new Date().toISOString();
+   const [feed,mine]=await Promise.all([
+     db.from('statuses').select('*').gt('expires_at',now).eq('is_active',true).order('created_at',{ascending:false}).limit(100),
+     db.from('statuses').select('*').eq('user_id',me.id).gt('expires_at',now).order('created_at',{ascending:false}).limit(100)
+   ]);
+   if(feed.error&&mine.error){host.innerHTML='<div class="empty error">'+esc(feed.error.message)+' · '+esc(mine.error.message)+'</div>';return;}
+   const map=new Map();[...(feed.data||[]),...(mine.data||[])].forEach(x=>map.set(String(x.id),x));
+   const rows=[...map.values()].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+   if(!rows.length){host.innerHTML='<div class="empty">No active statuses visible. Apna pehla status share karein.</div>';return;}
+   const ids=rows.map(x=>x.id),uids=[...new Set(rows.map(x=>x.user_id))];
+   const [pr,eng,man]=await Promise.all([
+     db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',uids),
+     db.rpc('get_status_engagement',{p_status_ids:ids}),
+     db.from('status_managers').select('status_id,manager_id').in('status_id',ids)
+   ]);
+   const profiles=new Map((pr.data||[]).map(x=>[x.id,x]));
+   const stats=new Map((eng.data||[]).map(x=>[String(x.status_id),x]));
+   const managers=new Map();(man.data||[]).forEach(x=>{let a=managers.get(String(x.status_id))||[];a.push(x.manager_id);managers.set(String(x.status_id),a);});
+   host.innerHTML=rows.map(x=>{
+     const key=String(x.id),own=x.user_id===me.id,adminUser=typeof isAdmin==='function'&&isAdmin(),manage=own||adminUser||(managers.get(key)||[]).includes(me.id),st=stats.get(key)||{},p=profiles.get(x.user_id)||{},name=p.full_name||p.display_name||p.username||'Member';
+     return '<article class="item" onclick="recordStatusView(\''+esc(key)+'\')"><div class="row between"><div><b>'+esc(name)+(own?' · Your status':'')+'</b><div class="small muted">'+new Date(x.created_at).toLocaleString()+' · '+esc(x.privacy||'public')+'</div></div>'+
+     (manage?'<div class="row" style="flex-wrap:wrap"><button class="secondary" onclick="event.stopPropagation();editStatus(\''+esc(key)+'\')">Edit</button><button class="secondary" onclick="event.stopPropagation();viewStatusViewers(\''+esc(key)+'\')">Viewers ('+Number(st.views_count||0)+')</button><button class="danger" onclick="event.stopPropagation();deleteStatus(\''+esc(key)+'\')">Delete</button></div>':'')+
+     '</div>'+(x.caption?'<p>'+esc(x.caption)+'</p>':'')+(x.media_url?mediaMarkup(x.media_url):'')+
+     '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="secondary" onclick="event.stopPropagation();toggleStatusLike(\''+esc(key)+'\')">'+(st.liked_by_me?'♥ Liked':'♡ Like')+' · '+Number(st.likes_count||0)+'</button><span class="small muted">👁 '+Number(st.views_count||0)+' viewers</span><button class="secondary" onclick="event.stopPropagation();commentOnStatus(\''+esc(key)+'\')">Comment · '+Number(st.comments_count||0)+'</button></div></article>';
+   }).join('');
+ };
+ // Browser notification permission is optional and cannot be silently granted.
+ // Sound alert starts after an incoming call only if the browser has previously unlocked audio.
+ const oldTone=window.playMessageTone;
+ window.playMessageTone=function(){try{if(typeof tone==='function'){tone(880,.22,.22);setTimeout(()=>tone(1175,.24,.22),180);setTimeout(()=>tone(880,.20,.18),430);}else if(oldTone)oldTone();}catch(e){console.warn(e);}};
+})();
+</script>
