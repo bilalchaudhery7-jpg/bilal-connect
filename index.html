@@ -2720,15 +2720,15 @@ body.dark-mode .chat-compose{background:#111b21}
       if(!ur.error)users=ur.data||[];
     }
     for(const a of adminUsers){if(!users.some(u=>u.id===a.id))users.push(a);}
-    const mutualIds=new Set();
-    for(const id of userIds){if(await mutualContact(id))mutualIds.add(id);}
+    // Direct chats are available to any verified Gmail user unless either side blocked the other.
+    const mutualIds=new Set(userIds);
     const groupsRes=groupIds.length?await db.from('groups').select('id,name,avatar_url').in('id',groupIds):{data:[],error:null};
     if(groupsRes.error){list.innerHTML=escHtml(groupsRes.error.message);return;}
     const directEntries=[];
     const groupEntries=[];
     for(const u of users){
       const isAdminUser=typeof isAdmin==='function'&&isAdmin();
-      if(!isAdminUser&&!mutualIds.has(u.id))continue;
+      if(!mutualIds.has(u.id))continue;
       const m=directLatest.get(u.id),p=pref('direct',u.id);
       if(p?.is_archived)continue;
       directEntries.push({kind:'direct',id:u.id,name:u.full_name||u.display_name||u.username||'Member',user:u,message:m,pinned:!!p?.is_pinned,muted:!!p?.is_muted});
@@ -4061,4 +4061,108 @@ window.loginWithGoogle = async function () {
     if (message) { message.className='small error'; message.textContent='Google login setup pending: '+(error.message||String(error)); }
   }
 };
+</script>
+
+
+<script id="bilal-connect-gmail-any-user-chat-fix">
+(() => {
+  const $ = id => document.getElementById(id);
+  const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+  window.canOpenDirectChat = async function(userId) {
+    if (!me || !userId || userId === me.id) return false;
+    const { data, error } = await db.rpc('can_open_direct_chat', { p_other_profile_id: userId });
+    if (error) { console.error('Direct chat permission:', error); return false; }
+    return data === true;
+  };
+  window.openDirectChat = async function(userId) {
+    if (!me) return toast('Pehle login karein.');
+    if (!userId || userId === me.id) return toast('Apne aap ko message nahi kar sakte.');
+    const allowed = await window.canOpenDirectChat(userId);
+    if (!allowed) return toast('Chat unavailable: user ne aapko block kiya ho sakta hai, ya account verified Gmail nahi hai.');
+    const { data, error } = await db.rpc('get_direct_chat_profile', { p_profile_id: userId });
+    if (error) return toast('Profile load error: ' + error.message);
+    const u = Array.isArray(data) ? data[0] : data;
+    if (!u) return toast('Verified Gmail profile nahi mili.');
+    activeChat = { type: 'direct', id: u.id, name: u.full_name || u.display_name || u.username || 'Member' };
+    window.renderActiveChatHeader(u, false);
+    document.querySelector('.whatsapp-chat-shell')?.classList.add('mobile-chat-open');
+    await window.loadMessages();
+    if (typeof subscribeChat === 'function') subscribeChat();
+    if (typeof highlightActiveChat === 'function') highlightActiveChat();
+    if (typeof window.loadChatList === 'function') await window.loadChatList();
+  };
+  // Exact Gmail lookup works even when neither person has saved the other.
+  window.startChatByPhone = async function(value) {
+    if (!me) return toast('Pehle login karein.');
+    const email = String(value || $('chatPhone')?.value || '').trim().toLowerCase();
+    if (!/^[a-z0-9._%+-]+@gmail\.com$/i.test(email)) return toast('Registered Gmail address enter karein.');
+    const { data, error } = await db.rpc('find_profile_by_email', { p_email: email });
+    if (error) return toast('User search error: ' + error.message);
+    const user = Array.isArray(data) ? data[0] : data;
+    if (!user) return toast('Is verified Gmail se user nahi mila, ya chat blocked hai.');
+    if (user.id === me.id) return toast('Apne aap ko message nahi kar sakte.');
+    if ($('chatPhone')) $('chatPhone').value = '';
+    go('chats');
+    await window.openDirectChat(user.id);
+  };
+  // Bypass the older mutual-contact wrapper; RLS still limits reads to sender/recipient.
+  window.loadMessages = async function() {
+    if (!me || !activeChat) return;
+    let q = db.from('chat_messages').select('*').order('created_at', { ascending: true }).limit(150);
+    q = activeChat.type === 'direct'
+      ? q.or(`and(sender_id.eq.${me.id},receiver_id.eq.${activeChat.id}),and(sender_id.eq.${activeChat.id},receiver_id.eq.${me.id})`)
+      : q.eq('group_id', activeChat.id);
+    const { data, error } = await q;
+    if (error) {
+      if ($('chatMessages')) $('chatMessages').innerHTML = '<p class="error">' + safe(error.message) + '</p>';
+      return;
+    }
+    if ($('chatMessages')) {
+      $('chatMessages').innerHTML = (data || []).map(m => bcRenderMessage(m)).join('') || '<div class="empty">No messages yet. Send the first message.</div>';
+      $('chatMessages').scrollTop = $('chatMessages').scrollHeight;
+    }
+    const incoming = (data || []).filter(m => m.sender_id !== me.id)
+      .map(m => ({ message_id: m.id, user_id: me.id, status: 'read', read_at: new Date().toISOString() }));
+    if (incoming.length) {
+      const receipt = await db.from('message_receipts').upsert(incoming, { onConflict: 'message_id,user_id' });
+      if (receipt.error) console.warn('Read receipts:', receipt.error.message);
+    }
+    const pref = await db.from('chat_preferences').select('cleared_before')
+      .eq('user_id', me.id).eq('chat_type', activeChat.type).eq('chat_id', String(activeChat.id)).maybeSingle();
+    if (!pref.error && pref.data?.cleared_before) {
+      const before = new Date(pref.data.cleared_before).getTime();
+      document.querySelectorAll('#chatMessages [data-message-id]').forEach(el => {
+        const msg = (data || []).find(x => String(x.id) === String(el.getAttribute('data-message-id')));
+        if (msg && new Date(msg.created_at).getTime() <= before) el.remove();
+      });
+    }
+  };
+  window.sendMessage = async function() {
+    if (!activeChat || !me) return toast('Pehle chat select karein.');
+    if (activeChat.type === 'direct' && !(await window.canOpenDirectChat(activeChat.id)))
+      return toast('Message send nahi hua: user unavailable ya blocked.');
+    let content = $('messageText')?.value.trim();
+    if (!content) return;
+    if (typeof bcReplyTo !== 'undefined' && bcReplyTo) content = '↪ Reply: ' + bcReplyTo.preview + '\n' + content;
+    const payload = {
+      sender_id: me.id,
+      encrypted_content: JSON.stringify({ text: content }),
+      message_type: 'text',
+      ...(activeChat.type === 'direct' ? { receiver_id: activeChat.id } : { group_id: activeChat.id })
+    };
+    const { error } = await db.from('chat_messages').insert(payload);
+    if (error) return toast('Message send error: ' + error.message);
+    $('messageText').value = '';
+    if (typeof bcReplyTo !== 'undefined') bcReplyTo = null;
+    if ($('replyingTo')) $('replyingTo').textContent = '';
+    if (activeChat.type === 'direct' && typeof bcSendPush === 'function') void bcSendPush(activeChat.id, 'message', content);
+    await window.loadMessages();
+    if (typeof window.loadChatList === 'function') await window.loadChatList();
+  };
+  // Explain the actual rule in the UI instead of asking both users to save contacts.
+  const note = document.querySelector('#page-chats .chat-start-card > p.small.muted');
+  if (note) note.textContent = 'Kisi bhi verified Bilal Connect Gmail user ko search karke private chat shuru karein. Dono taraf contact save hona zaroori nahi. Block kiye gaye users chat nahi kar sakte.';
+})();
 </script>
