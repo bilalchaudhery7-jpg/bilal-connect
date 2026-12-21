@@ -3951,3 +3951,94 @@ adminLoadUsers=async function(){
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <script src="./onesignal-client.js" defer></script>
+
+
+<!-- Bilal Connect: resilient status feed renderer (keeps database RLS/privacy rules). -->
+<script id="bc-status-feed-repair">
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+  window.loadStatuses = async function () {
+    const host = $('statusList');
+    if (!host || !window.db || !window.me) return;
+    host.innerHTML = '<div class="empty">Statuses load ho rahe hain…</div>';
+    try {
+      const now = new Date().toISOString();
+      const { data, error } = await db.from('statuses')
+        .select('id,user_id,caption,media_url,media_type,privacy,created_at,expires_at,is_active')
+        .eq('is_active', true)
+        .gt('expires_at', now)
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      const rows = data || [];
+      if (!rows.length) {
+        host.innerHTML = '<div class="empty">Abhi koi visible active status nahi hai. Privacy settings ke mutabiq sirf allowed statuses yahan show honge.</div>';
+        return;
+      }
+      const userIds = [...new Set(rows.map(x => x.user_id).filter(Boolean))];
+      const ids = rows.map(x => String(x.id));
+      const [profilesRes, likesRes, commentsRes, viewsRes, managersRes] = await Promise.all([
+        userIds.length ? db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id', userIds) : Promise.resolve({data:[],error:null}),
+        db.from('status_likes').select('status_id,user_id').in('status_id', ids),
+        db.from('status_comments').select('status_id,id').in('status_id', ids),
+        db.from('status_views').select('status_id').in('status_id', rows.filter(x => x.user_id === me.id || (typeof isAdmin === 'function' && isAdmin())).map(x => x.id)),
+        db.from('status_managers').select('status_id,manager_id').in('status_id', rows.map(x => x.id))
+      ]);
+      const profileMap = new Map((profilesRes.data || []).map(p => [p.id,p]));
+      const likes = {}, comments = {}, views = {}, liked = {}, managers = {};
+      (likesRes.data || []).forEach(x => { const k=String(x.status_id); likes[k]=(likes[k]||0)+1; if(x.user_id===me.id) liked[k]=true; });
+      (commentsRes.data || []).forEach(x => { const k=String(x.status_id); comments[k]=(comments[k]||0)+1; });
+      (viewsRes.data || []).forEach(x => { const k=String(x.status_id); views[k]=(views[k]||0)+1; });
+      (managersRes.data || []).forEach(x => { const k=String(x.status_id); (managers[k] ||= []).push(x.manager_id); });
+      const adminUser = typeof isAdmin === 'function' && isAdmin();
+      host.innerHTML = rows.map(status => {
+        const key=String(status.id), own=status.user_id===me.id;
+        const canManage=own || adminUser || (managers[key]||[]).includes(me.id);
+        const p=profileMap.get(status.user_id)||{};
+        const name=p.full_name||p.display_name||p.username||'Bilal Connect user';
+        const avatar=p.avatar_url
+          ? '<img class="avatar" src="'+esc(p.avatar_url)+'" alt="Profile">'
+          : '<div class="avatar">'+esc(name.slice(0,1).toUpperCase())+'</div>';
+        const media=status.media_url
+          ? (String(status.media_type||'').toLowerCase()==='video'
+              ? '<video class="media" controls playsinline preload="metadata" src="'+esc(status.media_url)+'"></video>'
+              : '<img class="media" loading="lazy" src="'+esc(status.media_url)+'" alt="Status media">')
+          : '';
+        const controls=canManage
+          ? '<div class="row" style="flex-wrap:wrap">'+
+            '<button class="secondary" onclick="event.stopPropagation();editStatus('+Number(status.id)+')">Edit</button>'+
+            '<button class="secondary" onclick="event.stopPropagation();viewStatusViewers('+Number(status.id)+')">Viewers ('+(views[key]||0)+')</button>'+
+            '<button class="secondary" onclick="event.stopPropagation();viewStatusLikes('+Number(status.id)+')">Likes ('+(likes[key]||0)+')</button>'+
+            '<button class="danger" onclick="event.stopPropagation();deleteStatus('+Number(status.id)+')">Delete</button>'+
+            ((own||adminUser)?'<button class="secondary" onclick="event.stopPropagation();manageStatusAccess('+Number(status.id)+')">Permissions</button>':'')+
+            '</div>' : '';
+        return '<article class="item" onclick="recordStatusView('+Number(status.id)+')">'+
+          '<div class="row between"><div class="row" style="gap:9px">'+avatar+'<div><b>'+esc(name)+(own?' (You)':'')+'</b>'+
+          '<div class="small muted">'+new Date(status.created_at).toLocaleString()+' · '+esc(status.privacy||'public')+'</div></div></div>'+controls+'</div>'+
+          (status.caption?'<p>'+esc(status.caption)+'</p>':'')+media+
+          '<div class="row" style="flex-wrap:wrap;margin-top:9px">'+
+          '<button class="secondary" onclick="event.stopPropagation();toggleStatusLike(\''+key+'\')">'+(liked[key]?'♥ Liked':'♡ Like')+' · '+(likes[key]||0)+'</button>'+
+          '<button class="secondary" onclick="event.stopPropagation();commentOnStatus(\''+key+'\')">Comment · '+(comments[key]||0)+'</button>'+
+          '<span class="small muted">👁 '+(views[key]||0)+'</span></div></article>';
+      }).join('');
+      if (profilesRes.error) console.warn('Status profile lookup:', profilesRes.error.message);
+      for (const [label,result] of [['likes',likesRes],['comments',commentsRes],['views',viewsRes],['managers',managersRes]]) {
+        if (result.error) console.warn('Status '+label+' lookup:', result.error.message);
+      }
+    } catch (error) {
+      console.error('Bilal Connect status feed:', error);
+      host.innerHTML = '<div class="empty error">Status load nahi hua: '+esc(error.message||String(error))+'</div>';
+    }
+  };
+  // Refresh the feed when the user returns to the app; the existing navigation
+  // handler also calls loadStatuses whenever the Status tab is opened.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState==='visible' && window.me && $('page-statuses')?.classList.contains('active')) {
+      window.loadStatuses();
+    }
+  });
+})();
+</script>
