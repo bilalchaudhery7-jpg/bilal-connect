@@ -2859,7 +2859,7 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
     $('modalTitle').textContent='Edit status';
     $('modalBody').innerHTML=
       '<div class="field"><label>Status text / caption</label><textarea id="bcEditStatusCaption" rows="3">'+attr(s.caption||'')+'</textarea></div>'+
-      '<div class="field"><label>Photo / video URL</label><input id="bcEditStatusMedia" type="url" value="'+attr(s.media_url||'')+'" placeholder="https://..."></div>'+
+      '<div class="field"><label>Replace photo/video file</label><input id="bcEditStatusMediaFile" type="file" accept="image/*,video/*" onchange="uploadPickedFile(this,&#39;bcEditStatusMedia&#39;,&#39;statuses&#39;)"><label>Or media URL</label><input id="bcEditStatusMedia" type="url" value="'+attr(s.media_url||'')+'" placeholder="https://..."></div>'+
       '<div class="grid2"><div class="field"><label>Media type</label><select id="bcEditStatusType"><option value="text">Text</option><option value="image">Image</option><option value="video">Video</option></select></div>'+
       '<div class="field"><label>Who can view?</label><select id="bcEditStatusPrivacy"><option value="public">Everyone</option><option value="contacts">Mutual contacts</option><option value="private">Only me</option></select></div></div>'+
       '<label class="row" style="gap:8px;align-items:center"><input id="bcEditStatusActive" type="checkbox" style="width:auto"> Status active</label>'+
