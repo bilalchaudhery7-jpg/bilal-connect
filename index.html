@@ -3525,21 +3525,15 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
       if (!caption && !url) return toast('Status ke liye text ya media select karein.');
       const audience = [...document.querySelectorAll('.status-audience-person:checked')].map(x => x.value);
       if (privacy==='only_share_with' && !audience.length) return toast('Only Share With ke liye kam az kam aik contact select karein.');
-      const {data: status, error} = await db.from('statuses').insert({
-        user_id:user.id, caption, media_url:url||null, media_type:type,
-        privacy, is_active:true, expires_at:new Date(Date.now()+86400000).toISOString()
-      }).select('id').single();
+      const {data: statusId, error} = await db.rpc('create_status_secure', {
+        p_caption: caption,
+        p_media_url: url || null,
+        p_media_type: type,
+        p_privacy: privacy,
+        p_audience_ids: audience
+      });
       if (error) throw error;
-      if (audience.length) {
-        const action = privacy==='contacts_except' ? 'exclude' : 'include';
-        const {error: audienceError} = await db.from('status_audience').insert(
-          audience.map(profile_id => ({status_id:status.id,profile_id,audience_action:action}))
-        );
-        if (audienceError) {
-          await db.from('statuses').delete().eq('id',status.id).eq('user_id',user.id);
-          throw audienceError;
-        }
-      }
+      if (!statusId) throw new Error('Database ne status ID return nahi ki.');
       document.getElementById('statusText').value='';
       document.getElementById('statusMedia').value='';
       if(document.getElementById('statusMediaFile'))document.getElementById('statusMediaFile').value='';
