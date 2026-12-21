@@ -2797,5 +2797,189 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
 })();
 </script>
 
+
+<script id="bilal-status-permission-and-group-delete-fix">
+(function(){
+  const attr = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const admin = () => typeof isAdmin === 'function' && isAdmin();
+
+  // Owners and site admins can grant/revoke status-management permission.
+  window.manageStatusAccess = async function(statusId){
+    if(!me)return toast('Pehle login karein.');
+    const {data:s,error:se}=await db.from('statuses').select('id,user_id,caption').eq('id',statusId).maybeSingle();
+    if(se)return toast(se.message);
+    if(!s)return toast('Status nahi mila.');
+    if(s.user_id!==me.id&&!admin())return toast('Sirf status owner ya admin permissions manage kar sakta hai.');
+    const {data:rows,error}=await db.from('status_managers').select('manager_id,created_at').eq('status_id',statusId).order('created_at',{ascending:true});
+    if(error)return toast(error.message);
+    const ids=(rows||[]).map(x=>x.manager_id);
+    const pr=ids.length?await db.from('profiles').select('id,full_name,display_name,username,email,avatar_url').in('id',ids):{data:[],error:null};
+    if(pr.error)return toast(pr.error.message);
+    $('modalTitle').textContent='Status permissions';
+    $('modalBody').innerHTML=
+      '<div class="card"><p class="small muted">In users ko is status ko edit aur delete karne ki permission milegi.</p>'+
+      '<label>Registered Gmail</label><input id="statusManagerEmail" type="email" placeholder="member@gmail.com">'+
+      '<button style="margin-top:8px" onclick="grantStatusAccess('+Number(statusId)+')">Grant permission</button></div>'+
+      '<h3>Users with permission</h3>'+
+      (rows||[]).map(x=>{const u=(pr.data||[]).find(p=>p.id===x.manager_id)||{};return '<div class="item row between"><span><b>'+attr(u.full_name||u.display_name||u.username||u.email||'Member')+'</b><div class="small muted">'+attr(u.email||'')+'</div></span><button class="danger" onclick="revokeStatusAccess('+Number(statusId)+',\''+attr(x.manager_id)+'\')">Remove</button></div>';}).join('')+
+      ((rows||[]).length?'':'<div class="empty">No extra managers yet.</div>');
+    $('modal').classList.remove('hidden');
+  };
+
+  window.grantStatusAccess = async function(statusId){
+    const email=String($('statusManagerEmail')?.value||'').trim().toLowerCase();
+    if(!email)return toast('Gmail address enter karein.');
+    const {data:user,error}=await findUserByEmail(email);
+    if(error)return toast(error.message);
+    if(!user)return toast('Registered user nahi mila.');
+    const {error:grantError}=await db.rpc('set_status_manager',{p_status_id:statusId,p_manager_id:user.id,p_enabled:true});
+    if(grantError)return toast('Permission nahi mili: '+grantError.message);
+    toast('Status edit permission granted.');
+    await manageStatusAccess(statusId);
+    await loadStatuses();
+  };
+
+  window.revokeStatusAccess = async function(statusId,userId){
+    if(!confirm('Is user ki status-management permission remove karein?'))return;
+    const {error}=await db.rpc('set_status_manager',{p_status_id:statusId,p_manager_id:userId,p_enabled:false});
+    if(error)return toast('Permission remove nahi hui: '+error.message);
+    toast('Status permission removed.');
+    await manageStatusAccess(statusId);
+    await loadStatuses();
+  };
+
+  // Full editor: text, media URL/type, visibility, and active state.
+  window.editStatus = async function(statusId){
+    if(!me)return toast('Pehle login karein.');
+    const {data:s,error}=await db.from('statuses').select('*').eq('id',statusId).maybeSingle();
+    if(error)return toast(error.message);
+    if(!s)return toast('Status nahi mila.');
+    const {data:permission}=await db.from('status_managers').select('manager_id').eq('status_id',statusId).eq('manager_id',me.id).maybeSingle();
+    if(s.user_id!==me.id&&!admin()&&!permission)return toast('Aapko is status ko edit karne ki permission nahi hai.');
+    $('modalTitle').textContent='Edit status';
+    $('modalBody').innerHTML=
+      '<div class="field"><label>Status text / caption</label><textarea id="bcEditStatusCaption" rows="3">'+attr(s.caption||'')+'</textarea></div>'+
+      '<div class="field"><label>Photo / video URL</label><input id="bcEditStatusMedia" type="url" value="'+attr(s.media_url||'')+'" placeholder="https://..."></div>'+
+      '<div class="grid2"><div class="field"><label>Media type</label><select id="bcEditStatusType"><option value="text">Text</option><option value="image">Image</option><option value="video">Video</option></select></div>'+
+      '<div class="field"><label>Who can view?</label><select id="bcEditStatusPrivacy"><option value="public">Everyone</option><option value="contacts">Mutual contacts</option><option value="private">Only me</option></select></div></div>'+
+      '<label class="row" style="gap:8px;align-items:center"><input id="bcEditStatusActive" type="checkbox" style="width:auto"> Status active</label>'+
+      '<div class="row" style="margin-top:12px"><button onclick="saveStatusEdits('+Number(statusId)+')">Save changes</button><button class="secondary" onclick="document.getElementById(\'modal\').classList.add(\'hidden\')">Cancel</button></div>';
+    $('bcEditStatusType').value=s.media_type||'text';
+    $('bcEditStatusPrivacy').value=s.privacy||'contacts';
+    $('bcEditStatusActive').checked=s.is_active!==false;
+    $('modal').classList.remove('hidden');
+  };
+
+  window.saveStatusEdits = async function(statusId){
+    const caption=String($('bcEditStatusCaption')?.value||'').trim();
+    const media=String($('bcEditStatusMedia')?.value||'').trim();
+    const type=String($('bcEditStatusType')?.value||'text');
+    const privacy=String($('bcEditStatusPrivacy')?.value||'contacts');
+    if(!caption&&!media)return toast('Status text ya media URL zaroori hai.');
+    if(media&&!/^https:\/\//i.test(media))return toast('Media URL https:// se start honi chahiye.');
+    const payload={caption,media_url:media||null,media_type:media?type:'text',privacy,is_active:!!$('bcEditStatusActive')?.checked};
+    const {error}=await db.from('statuses').update(payload).eq('id',statusId);
+    if(error)return toast('Status update failed: '+error.message);
+    toast('Status updated successfully.');
+    $('modal').classList.add('hidden');
+    await loadStatuses();
+  };
+
+  // Re-render status feed with RLS-filtered related users and delegated managers.
+  window.loadStatuses = async function(){
+    if(!me)return;
+    const {data,error}=await db.from('statuses').select('*,profiles:user_id(full_name,display_name,username,avatar_url)').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(100);
+    if(error){$('statusList').innerHTML='<div class="empty error">'+attr(error.message)+'</div>';return;}
+    const statuses=data||[],ids=statuses.map(x=>String(x.id));
+    if(!ids.length){$('statusList').innerHTML='<div class="empty">No active statuses. Apna pehla status share karein.</div>';return;}
+    const [managerRes,likesRes,commentsRes,viewsRes]=await Promise.all([
+      db.from('status_managers').select('status_id,manager_id').in('status_id',ids),
+      db.from('status_likes').select('status_id,user_id').in('status_id',ids),
+      db.from('status_comments').select('status_id,id').in('status_id',ids),
+      db.from('status_views').select('status_id').in('status_id',statuses.filter(x=>x.user_id===me.id||admin()||(managerResSafe(x.id))).map(x=>x.id))
+    ]);
+    function managerResSafe(id){return (managerRes.data||[]).some(m=>String(m.status_id)===String(id)&&m.manager_id===me.id);}
+    const managers={},likes={},comments={},views={},liked={};
+    (managerRes.data||[]).forEach(x=>(managers[x.status_id]??=[]).push(x.manager_id));
+    (likesRes.data||[]).forEach(x=>{likes[x.status_id]=(likes[x.status_id]||0)+1;if(x.user_id===me.id)liked[x.status_id]=true;});
+    (commentsRes.data||[]).forEach(x=>comments[x.status_id]=(comments[x.status_id]||0)+1);
+    (viewsRes.data||[]).forEach(x=>views[x.status_id]=(views[x.status_id]||0)+1);
+    $('statusList').innerHTML=statuses.map(s=>{
+      const key=String(s.id),own=s.user_id===me.id,isAdminUser=admin();
+      const canManage=own||isAdminUser||(managers[key]||[]).includes(me.id);
+      const canGrant=own||isAdminUser;
+      const profile=s.profiles||{};
+      const controls=canManage?
+        '<div class="row" style="flex-wrap:wrap">'+
+        '<button class="secondary" onclick="event.stopPropagation();editStatus('+Number(s.id)+')">Edit</button>'+
+        '<button class="secondary" onclick="event.stopPropagation();viewStatusViewers('+Number(s.id)+')">Viewers ('+(views[key]||0)+')</button>'+
+        '<button class="danger" onclick="event.stopPropagation();deleteStatus('+Number(s.id)+')">Delete</button>'+
+        (canGrant?'<button class="secondary" onclick="event.stopPropagation();manageStatusAccess('+Number(s.id)+')">Permissions</button>':'')+
+        '</div>':'';
+      return '<article class="item" onclick="recordStatusView('+Number(s.id)+')">'+
+        '<div class="row between"><div><b>'+attr(profile.full_name||profile.display_name||profile.username||'Member')+'</b>'+
+        '<div class="small muted">'+new Date(s.created_at).toLocaleString()+' · '+attr(s.privacy||'contacts')+'</div></div>'+controls+'</div>'+
+        (s.caption?'<p>'+attr(s.caption)+'</p>':'')+
+        (s.media_url?mediaMarkup(s.media_url):'')+
+        '<div class="row" style="flex-wrap:wrap">'+
+        '<button class="secondary" onclick="event.stopPropagation();toggleStatusLike(\''+key+'\')">'+(liked[key]?'♥ Liked':'♡ Like')+' · '+(likes[key]||0)+'</button>'+
+        '<button class="secondary" onclick="event.stopPropagation();commentOnStatus(\''+key+'\')">Comment · '+(comments[key]||0)+'</button>'+
+        '</div></article>';
+    }).join('');
+  };
+
+  // Keep group chat separate, and expose a clear delete action to owners/site admins.
+  window.loadGroups = async function(){
+    if(!me)return;
+    let rows=[],error=null;
+    if(admin()){
+      const res=await db.from('groups').select('id,name,creator_id').order('created_at',{ascending:false});
+      rows=res.data||[];error=res.error;
+    }else{
+      const res=await db.from('group_auth_members').select('group_id,role,groups(id,name,creator_id)').eq('user_id',me.id);
+      rows=(res.data||[]).map(x=>({...x.groups,role:x.role}));
+      error=res.error;
+    }
+    $('groupsList').innerHTML=error?'<div class="error">'+attr(error.message)+'</div>':rows.map(g=>{
+      const canDelete=admin()||g.creator_id===me.id;
+      return '<div class="item row between"><div><b>'+attr(g.name||'Group')+'</b><div class="small muted">'+(g.creator_id===me.id?'Owner':(g.role||'Group'))+'</div></div>'+
+        '<div class="row" style="flex-wrap:wrap"><button class="secondary" onclick="showGroupMembers('+Number(g.id)+')">Members / Settings</button><button onclick="chooseGroupChat('+Number(g.id)+',\''+attr(g.name||'Group')+'\');go(\'chats\')">Open chat</button>'+
+        (canDelete?'<button class="danger" onclick="deleteGroup('+Number(g.id)+')">Delete group</button>':'')+
+        '</div></div>';
+    }).join('')||'<div class="empty">No groups joined yet.</div>';
+  };
+
+  const previousMembersPanel=window.showGroupMembers;
+  window.showGroupMembers=async function(groupId){
+    await previousMembersPanel(groupId);
+    if(!admin())return;
+    const {data:g}=await db.from('groups').select('id,creator_id').eq('id',groupId).maybeSingle();
+    if(!g||g.creator_id===me.id)return;
+    const body=$('modalBody');if(!body)return;
+    const panel=document.createElement('div');panel.className='card';
+    panel.innerHTML='<h3>Site admin controls</h3><p class="small muted">Admin can permanently delete this group and its linked chat data.</p><button class="danger" onclick="deleteGroup('+Number(groupId)+')">Delete group permanently</button>';
+    body.prepend(panel);
+  };
+
+  window.deleteGroup = async function(groupId){
+    const phrase=prompt('Group aur uski chat history permanently delete hogi. Confirm karne ke liye DELETE likhein:');
+    if(phrase!=='DELETE')return toast('Group deletion cancelled.');
+    const {error}=await db.rpc('manage_social_group',{p_group_id:Number(groupId),p_action:'delete_group'});
+    if(error)return toast('Group delete nahi hua: '+error.message);
+    toast('Group and its linked chat history deleted.');
+    $('modal')?.classList.add('hidden');
+    if(typeof loadGroups==='function')await loadGroups();
+    if(typeof loadChatList==='function')await loadChatList();
+  };
+
+  // Correct the label in status privacy dropdown: private means owner-only.
+  const statusPrivacy=$('statusPrivacy');
+  if(statusPrivacy){
+    const opt=[...statusPrivacy.options].find(x=>x.value==='private');
+    if(opt)opt.textContent='Only me';
+  }
+})();
+</script>
+
 </body>
 </html>
