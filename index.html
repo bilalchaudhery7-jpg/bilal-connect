@@ -3212,5 +3212,37 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
 })();
 </script>
 
-</body>
+
+<script id="bilal-gmail-verification-duplicate-admin-guard">
+(() => {
+  const gmailOnly = value => /^[a-z0-9._%+-]+@gmail\.com$/i.test(String(value || '').trim());
+
+  // A Gmail-shaped address is not enough: the mailbox must be confirmed by Supabase Auth.
+  const originalEnsureProfile = window.ensureProfile;
+  window.ensureProfile = async function () {
+    if (!me || !gmailOnly(me.email)) throw new Error('Sirf Gmail account allowed hai.');
+    if (!me.email_confirmed_at) {
+      await db.auth.signOut();
+      me = null;
+      throw new Error('Pehle apne Gmail inbox se verification link confirm karein. Verification ke baghair account use nahi ho sakta.');
+    }
+    return originalEnsureProfile();
+  };
+
+  // Hide legacy phone/.invalid rows from the Admin Users directory without deleting records.
+  window.adminLoadUsers = async function () {
+    if (!isAdmin()) return toast('Admin access required.');
+    const { data, error } = await db.rpc('admin_user_directory');
+    if (error) {
+      $('adminResults').innerHTML = '<p class="error">' + escHtml(error.message) + '</p>';
+      return;
+    }
+    const validGmailUsers = (data || []).filter(u => gmailOnly(u.email));
+    $('adminResults').innerHTML = validGmailUsers.map(u =>
+      `<div class="item row between"><div><b>${escHtml(u.display_name || 'User')}</b><div class="small muted">${escHtml(u.email || '')} · ${escHtml(u.role || 'customer')}</div></div><div class="row"><button class="secondary" onclick="viewChatProfile('${u.profile_id}')">View profile</button>${isSuperAdmin() && u.profile_id !== me.id ? `<button class="secondary" onclick="adminChangeRole('${u.profile_id}','${escHtml(u.role || 'customer')}')">Change role</button>` : ''}</div></div>`
+    ).join('') || '<div class="empty">No verified Gmail users found.</div>';
+  };
+})();
+</script>
+\n</body>
 </html>
