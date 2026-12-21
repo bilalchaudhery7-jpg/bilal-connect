@@ -2952,42 +2952,42 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
   // Re-render status feed with RLS-filtered related users and delegated managers.
   window.loadStatuses = async function(){
     if(!me)return;
-    const {data,error}=await db.from('statuses').select('*,profiles:user_id(full_name,display_name,username,avatar_url)').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(100);
+    const {data,error}=await db.from('statuses').select('*,profiles:user_id(full_name,display_name,username,avatar_url)').gt('expires_at',new Date().toISOString()).eq('is_active',true).order('created_at',{ascending:false}).limit(100);
     if(error){$('statusList').innerHTML='<div class="empty error">'+attr(error.message)+'</div>';return;}
-    const statuses=data||[],ids=statuses.map(x=>String(x.id));
+    const statuses=data||[],ids=statuses.map(x=>Number(x.id));
     if(!ids.length){$('statusList').innerHTML='<div class="empty">No active statuses. Apna pehla status share karein.</div>';return;}
-    const [managerRes,likesRes,commentsRes,viewsRes]=await Promise.all([
+    const [managerRes,engagementRes]=await Promise.all([
       db.from('status_managers').select('status_id,manager_id').in('status_id',ids),
-      db.from('status_likes').select('status_id,user_id').in('status_id',ids),
-      db.from('status_comments').select('status_id,id').in('status_id',ids),
-      db.from('status_views').select('status_id').in('status_id',statuses.map(x=>x.id))
+      db.rpc('get_status_engagement',{p_status_ids:ids})
     ]);
-    function managerResSafe(id){return (managerRes.data||[]).some(m=>String(m.status_id)===String(id)&&m.manager_id===me.id);}
-    const managers={},likes={},comments={},views={},liked={};
-    (managerRes.data||[]).forEach(x=>(managers[x.status_id]??=[]).push(x.manager_id));
-    (likesRes.data||[]).forEach(x=>{likes[x.status_id]=(likes[x.status_id]||0)+1;if(x.user_id===me.id)liked[x.status_id]=true;});
-    (commentsRes.data||[]).forEach(x=>comments[x.status_id]=(comments[x.status_id]||0)+1);
-    (viewsRes.data||[]).forEach(x=>views[x.status_id]=(views[x.status_id]||0)+1);
+    if(managerRes.error){$('statusList').innerHTML='<div class="empty error">Status permissions load error: '+attr(managerRes.error.message)+'</div>';return;}
+    if(engagementRes.error){$('statusList').innerHTML='<div class="empty error">Likes/views count load error: '+attr(engagementRes.error.message)+'</div>';return;}
+    const managers={},engagement={};
+    (managerRes.data||[]).forEach(x=>(managers[String(x.status_id)]??=[]).push(x.manager_id));
+    (engagementRes.data||[]).forEach(x=>engagement[String(x.status_id)]=x);
     $('statusList').innerHTML=statuses.map(s=>{
       const key=String(s.id),own=s.user_id===me.id,isAdminUser=admin();
       const canManage=own||isAdminUser||(managers[key]||[]).includes(me.id);
       const canGrant=own||isAdminUser;
+      const stats=engagement[key]||{};
       const profile=s.profiles||{};
       const controls=canManage?
         '<div class="row" style="flex-wrap:wrap">'+
         '<button class="secondary" onclick="event.stopPropagation();editStatus('+Number(s.id)+')">Edit</button>'+
-        '<button class="secondary" onclick="event.stopPropagation();viewStatusViewers('+Number(s.id)+')">Viewers ('+(views[key]||0)+')</button>'+
+        '<button class="secondary" onclick="event.stopPropagation();viewStatusViewers('+Number(s.id)+')">Viewers ('+Number(stats.views_count||0)+')</button>'+
         '<button class="danger" onclick="event.stopPropagation();deleteStatus('+Number(s.id)+')">Delete</button>'+
         (canGrant?'<button class="secondary" onclick="event.stopPropagation();manageStatusAccess('+Number(s.id)+')">Permissions</button>':'')+
         '</div>':'';
       return '<article class="item" onclick="recordStatusView('+Number(s.id)+')">'+
-        '<div class="row between"><div><b>'+attr(profile.full_name||profile.display_name||profile.username||'Member')+'</b>'+
-        '<div class="small muted">'+new Date(s.created_at).toLocaleString()+' · '+attr(s.privacy||'contacts')+'</div></div>'+controls+'</div>'+
+        '<div class="row between"><div class="row" style="gap:9px"><div class="avatar">'+(profile.avatar_url?'<img class="avatar" src="'+attr(profile.avatar_url)+'" alt="Profile">':attr((profile.full_name||profile.display_name||profile.username||'M').slice(0,1).toUpperCase()))+'</div><div><b>'+attr(profile.full_name||profile.display_name||profile.username||'Member')+'</b>'+
+        '<div class="small muted">'+new Date(s.created_at).toLocaleString()+' · '+attr(s.privacy||'contacts')+'</div></div></div>'+controls+'</div>'+
         (s.caption?'<p>'+attr(s.caption)+'</p>':'')+
         (s.media_url?mediaMarkup(s.media_url):'')+
-        '<div class="row" style="flex-wrap:wrap">'+
-        '<button class="secondary" onclick="event.stopPropagation();toggleStatusLike(\''+key+'\')">'+(liked[key]?'♥ Liked':'♡ Like')+' · '+(likes[key]||0)+'</button>'+
-        '<button class="secondary" onclick="event.stopPropagation();commentOnStatus(\''+key+'\')">Comment · '+(comments[key]||0)+'</button>'+
+        '<div class="row" style="flex-wrap:wrap;margin-top:9px">'+
+        '<button class="secondary" onclick="event.stopPropagation();toggleStatusLike(\''+key+'\')">'+(stats.liked_by_me?'♥ Liked':'♡ Like')+' · '+Number(stats.likes_count||0)+'</button>'+
+        '<span class="small muted">👁 '+Number(stats.views_count||0)+' viewers</span>'+
+        '<span class="small muted">Comments · '+Number(stats.comments_count||0)+'</span>'+
+        '<button class="secondary" onclick="event.stopPropagation();commentOnStatus(\''+key+'\')">Comment</button>'+
         '</div></article>';
     }).join('');
   };
