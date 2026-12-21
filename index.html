@@ -4177,7 +4177,7 @@ window.loginWithGoogle = async function () {
   const esc = v => window.escHtml ? window.escHtml(v) : String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   // Fetch statuses with RLS still enforcing each owner's audience/privacy choices.
   window.loadStatuses = async function(){
-    const host=$('statusList'); if(!host||!window.me||!window.db)return;
+    const host=$('statusList'); if(!host||!me||!db)return;
     host.innerHTML='<div class="empty">Statuses load ho rahe hain…</div>';
     try{
       const {data,error}=await db.from('statuses')
