@@ -82,21 +82,17 @@
       const addButton = () => {
         const section = document.getElementById('page-profile') || document.getElementById('page-notifications');
         const card = section?.querySelector('.card');
-        if (!card || document.getElementById('bcEnablePushButton')) return;
-        const button = document.createElement('button');
-        button.id = 'bcEnablePushButton';
-        button.type = 'button';
-        button.className = 'secondary';
-        const granted = 'Notification' in window && Notification.permission === 'granted';
-        button.textContent = granted ? '🔔 Notifications ON (this device)' : '🔔 Enable notifications once';
-        button.setAttribute('aria-pressed', granted ? 'true' : 'false');
-        button.style.margin = '0 0 14px';
-        button.addEventListener('click', async () => {
-          const ok = await window.bcEnablePushNotifications();
-          button.textContent = ok ? '🔔 Notifications ON (this device)' : '🔔 Enable notifications once';
-          button.setAttribute('aria-pressed', ok ? 'true' : 'false');
-        });
-        card.insertBefore(button, card.firstChild);
+        if (!card || document.getElementById('bcPushPermissionStatus')) return;
+        const status = document.createElement('p');
+        status.id = 'bcPushPermissionStatus';
+        status.className = 'small muted';
+        const permission = ('Notification' in window) ? Notification.permission : 'unsupported';
+        status.textContent = permission === 'granted'
+          ? '🔔 Notifications are enabled on this device.'
+          : permission === 'denied'
+            ? '🔕 Notifications are blocked in Android/site settings.'
+            : '🔔 Notification permission is requested only once during sign-up.';
+        card.insertBefore(status, card.firstChild);
       };
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addButton, { once: true });
       else addButton();
