@@ -3675,9 +3675,10 @@ adminLoadUsers=async function(){
    const password=document.getElementById('authPassword')?.value||'';
    if(!gmailOnly.test(email))return setAuthMessage('Account banane ke liye sirf valid @gmail.com address allowed hai.',true);
    if(password.length<8)return setAuthMessage('Password kam az kam 8 characters ka rakhein.',true);
-   // Permission prompt is initiated only by the user's signup tap, and only if undecided.
+   // Ask once from the explicit Create account tap. Never request on login or later visits.
    if(typeof window.bcEnablePushNotifications==='function' && 'Notification' in window && Notification.permission==='default'){
-     window.bcEnablePushNotifications().catch(error=>console.warn('Signup notification setup:',error));
+     try { await window.bcEnablePushNotifications(); }
+     catch(error) { console.warn('Signup notification setup:',error); }
    }
    const {data,error}=await db.auth.signUp({email,password,options:{data:{email,full_name:email.split('@')[0]}}});
    if(error)return setAuthMessage(error.message,true);
@@ -3900,15 +3901,12 @@ adminLoadUsers=async function(){
   }
   window.bcEnableAlerts=async function(){
     const ok=await unlockAudio();
-    let permission='unsupported';
-    if('Notification' in window)permission=Notification.permission;
-    let push=permission==='granted';
-    if(permission==='default' && typeof window.bcEnablePushNotifications==='function')push=await window.bcEnablePushNotifications();
-    const ready=permission==='granted'||push;
+    const permission=('Notification' in window)?Notification.permission:'unsupported';
+    const ready=permission==='granted';
     const b=document.getElementById('bcEnableAlerts');
-    if(b){b.textContent=ready?'🔔 Alerts: ON':'🔔 Enable alerts';b.setAttribute('aria-pressed',ready?'true':'false');}
-    const msg=ready?'Background notifications enabled on this device.':permission==='denied'?'Notifications are blocked in Android/site settings. Enable them there; the app will not ask again.':'Notifications permission was not granted.';
-    toast(msg+(ok?' Loud in-app ringtone enabled.':' Tap once to enable sound when the app is open.'));
+    if(b){b.textContent=ready?'🔔 Alerts: ON':'🔔 Permission requested at sign-up';b.setAttribute('aria-pressed',ready?'true':'false');}
+    const msg=ready?'Notifications are enabled on this device.':permission==='denied'?'Notifications are blocked in Android/site settings. Change them there if needed.':permission==='default'?'Notification permission is requested only during account sign-up.':'Notifications are not supported by this browser.';
+    toast(msg+(ok?' Loud in-app ringtone enabled while the app is open.':' Open the app and interact with it to enable in-app sound.'));
   };
   function showBrowserNotice(title,body,icon,onClick){
     if(!('Notification' in window)||Notification.permission!=='granted'||document.visibilityState==='visible')return;
