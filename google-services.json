@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "957149305836",
+    "project_id": "bilal-connect",
+    "storage_bucket": "bilal-connect.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:957149305836:android:02c7e8195a805af39cfec9",
+        "android_client_info": {
+          "package_name": "com.bilalconnect.app"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyBWhfEvNJ-S9ogq_Kmyn77YgddGbQP3EcI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
