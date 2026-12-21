@@ -185,6 +185,28 @@ jobs:
           print("Manifest permissions verified:", ", ".join(required))
           PY
 
+      - name: Add Firebase Android credentials
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "::error::Add GOOGLE_SERVICES_JSON_BASE64 in GitHub Actions secrets. Use the NEW Firebase google-services.json for bilal-connect (not the service-account private key)."
+            exit 1
+          fi
+          mkdir -p android/app
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path("android/app/google-services.json")
+          data = json.loads(p.read_text())
+          project = data.get("project_info", {})
+          print("Firebase project:", project.get("project_id", "unknown"))
+          print("Firebase project number:", project.get("project_number", "unknown"))
+          if project.get("project_number") != "957149305836":
+              raise SystemExit("Firebase project number mismatch for Bilal Connect.")
+          PY
+
       - name: Sync Android
         run: npx cap sync android
 
