@@ -148,7 +148,7 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
 <div class="notice">Bilal Connect mein apne Gmail address aur password se login ya account create karein.</div>
 <div class="field"><label>Gmail Address</label><input id="authPhone" type="email" placeholder="yourname@gmail.com" autocomplete="username"></div>
 <div class="field"><label>Password</label><input id="authPassword" type="password" minlength="8" placeholder="At least 8 characters" autocomplete="current-password"></div>
-<div class="grid2"><button onclick="loginWithPassword()">Login</button><button class="secondary" onclick="signupWithPassword()">Create account</button></div><p id="authMsg" class="small muted"></p><p class="small muted">Sirf Gmail address se account banayein aur registered Gmail users ko search karke chat karein. Email confirmation enabled ho to inbox verify karein.</p>
+<div class="grid2"><button onclick="loginWithPassword()">Login</button><button class="secondary" onclick="signupWithPassword()">Create account</button></div><button class="secondary" style="width:100%;margin-top:10px" type="button" onclick="loginWithGoogle()">Continue with Google</button><p id="authMsg" class="small muted"></p><p class="small muted">Sirf Gmail address se account banayein aur registered Gmail users ko search karke chat karein. Email confirmation enabled ho to inbox verify karein.</p>
 </div>
 <div id="appView" class="layout hidden">
 <aside class="sidebar panel">
@@ -4041,4 +4041,24 @@ adminLoadUsers=async function(){
     }
   });
 })();
+</script>
+
+
+<script id="bc-google-oauth-login">
+window.loginWithGoogle = async function () {
+  const message = document.getElementById('authMsg');
+  try {
+    if (!window.db?.auth) throw new Error('Supabase authentication initialize nahi hua.');
+    if (message) { message.className='small muted'; message.textContent='Google sign-in khul raha hai…'; }
+    const redirectTo = window.location.origin + window.location.pathname;
+    const { error } = await window.db.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo, queryParams: { prompt: 'select_account' } }
+    });
+    if (error) throw error;
+  } catch (error) {
+    console.error('Google sign-in:', error);
+    if (message) { message.className='small error'; message.textContent='Google login setup pending: '+(error.message||String(error)); }
+  }
+};
 </script>
