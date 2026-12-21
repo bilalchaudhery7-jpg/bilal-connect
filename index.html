@@ -3878,12 +3878,12 @@ adminLoadUsers=async function(){
     gain.gain.exponentialRampToValueAtTime(.001,audioContext.currentTime+duration);
     osc.connect(gain);gain.connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+duration);
   }
-  function playMessageTone(){tone(880,.13,.045);setTimeout(()=>tone(1175,.16,.04),130);}
+  function playMessageTone(){tone(880,.18,.16);setTimeout(()=>tone(1175,.20,.15),130);}
   function stopRing(){if(ringTimer){clearInterval(ringTimer);ringTimer=null;}ringKind=null;}
   function startRing(kind){
     stopRing();ringKind=kind;
-    const pattern=()=>{if(kind==='video'){tone(740,.35,.09);setTimeout(()=>tone(880,.35,.09),390);setTimeout(()=>tone(740,.35,.09),780);}
-      else {tone(660,.42,.09);setTimeout(()=>tone(880,.42,.09),470);}};
+    const pattern=()=>{if(kind==='video'){tone(740,.38,.19);setTimeout(()=>tone(880,.38,.19),390);setTimeout(()=>tone(740,.38,.19),780);}
+      else {tone(660,.44,.20);setTimeout(()=>tone(880,.44,.20),470);}};
     pattern();ringTimer=setInterval(pattern,kind==='video'?1900:1500);
   }
   window.bcEnableAlerts=async function(){
@@ -3922,10 +3922,14 @@ adminLoadUsers=async function(){
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me)listenForMessages();});
 
   const priorSignal=window.handleCallSignal;
+  let lastRingingOfferKey='';
   if(typeof priorSignal==='function'){
     window.handleCallSignal=async function(msg){
       const result=await priorSignal.apply(this,arguments);
       if(msg?.type==='offer'){
+        const offerKey=String(msg.from||'')+'|'+String(msg.offer?.sdp||'');
+        if(offerKey===lastRingingOfferKey)return result;
+        lastRingingOfferKey=offerKey;
         startRing(msg.video?'video':'voice');
         if(navigator.vibrate)navigator.vibrate([350,160,350,160,350]);
         const {data:p}=await db.from('profiles').select('full_name,display_name,username,avatar_url').eq('id',msg.from).maybeSingle();
@@ -3948,7 +3952,6 @@ adminLoadUsers=async function(){
 })();
 </script>
 
-<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <script src="./onesignal-client.js" defer></script>
 
@@ -4164,5 +4167,83 @@ window.loginWithGoogle = async function () {
   // Explain the actual rule in the UI instead of asking both users to save contacts.
   const note = document.querySelector('#page-chats .chat-start-card > p.small.muted');
   if (note) note.textContent = 'Kisi bhi verified Bilal Connect Gmail user ko search karke private chat shuru karein. Dono taraf contact save hona zaroori nahi. Block kiye gaye users chat nahi kar sakte.';
+})();
+</script>
+
+
+<script id="bc-status-unread-and-call-alert-repair">
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = v => window.escHtml ? window.escHtml(v) : String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // Fetch statuses with RLS still enforcing each owner's audience/privacy choices.
+  window.loadStatuses = async function(){
+    const host=$('statusList'); if(!host||!window.me||!window.db)return;
+    host.innerHTML='<div class="empty">Statuses load ho rahe hain…</div>';
+    try{
+      const {data,error}=await db.from('statuses')
+        .select('id,user_id,caption,media_url,media_type,privacy,created_at,expires_at,is_active')
+        .gt('expires_at',new Date().toISOString())
+        .order('created_at',{ascending:false}).limit(100);
+      if(error)throw error;
+      const rows=(data||[]).filter(x=>x.is_active!==false);
+      if(!rows.length){host.innerHTML='<div class="empty">Koi visible active status nahi. Status owner ki privacy settings apply hoti hain.</div>';return;}
+      const ids=rows.map(x=>x.id),uids=[...new Set(rows.map(x=>x.user_id))];
+      const [profiles,likes,comments,views]=await Promise.all([
+        db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',uids),
+        db.from('status_likes').select('status_id,user_id').in('status_id',ids),
+        db.from('status_comments').select('status_id,id').in('status_id',ids),
+        db.from('status_views').select('status_id').in('status_id',ids)
+      ]);
+      const pm=new Map((profiles.data||[]).map(x=>[x.id,x])),lc={},cc={},vc={},liked={};
+      (likes.data||[]).forEach(x=>{const k=String(x.status_id);lc[k]=(lc[k]||0)+1;if(x.user_id===me.id)liked[k]=true;});
+      (comments.data||[]).forEach(x=>{const k=String(x.status_id);cc[k]=(cc[k]||0)+1;});
+      (views.data||[]).forEach(x=>{const k=String(x.status_id);vc[k]=(vc[k]||0)+1;});
+      host.innerHTML=rows.map(x=>{
+        const k=String(x.id),own=x.user_id===me.id,p=pm.get(x.user_id)||{},name=p.full_name||p.display_name||p.username||'Bilal Connect user';
+        const avatar=p.avatar_url?'<img class="avatar" src="'+esc(p.avatar_url)+'" alt="Profile">':'<div class="avatar">'+esc(name.slice(0,1).toUpperCase())+'</div>';
+        const media=x.media_url?(String(x.media_type||'').toLowerCase()==='video'?'<video class="media" controls playsinline preload="metadata" src="'+esc(x.media_url)+'"></video>':'<img class="media" loading="lazy" src="'+esc(x.media_url)+'" alt="Status media">'):'';
+        const manage=own||(typeof isAdmin==='function'&&isAdmin());
+        return '<article class="item" onclick="recordStatusView('+Number(x.id)+')"><div class="row between"><div class="row" style="gap:9px">'+avatar+'<div><b>'+esc(name)+(own?' (You)':'')+'</b><div class="small muted">'+new Date(x.created_at).toLocaleString()+' · '+esc(x.privacy||'contacts')+'</div></div></div>'+
+          (manage?'<div class="row" style="flex-wrap:wrap"><button class="secondary" onclick="event.stopPropagation();editStatus('+Number(x.id)+')">Edit</button><button class="secondary" onclick="event.stopPropagation();viewStatusViewers('+Number(x.id)+')">Viewers ('+(vc[k]||0)+')</button><button class="danger" onclick="event.stopPropagation();deleteStatus('+Number(x.id)+')">Delete</button></div>':'')+
+          '</div>'+(x.caption?'<p>'+esc(x.caption)+'</p>':'')+media+
+          '<div class="row" style="gap:8px;margin-top:8px"><button class="secondary" onclick="event.stopPropagation();toggleStatusLike(\''+k+'\')">'+(liked[k]?'♥ Liked':'♡ Like')+' · '+(lc[k]||0)+'</button><button class="secondary" onclick="event.stopPropagation();commentOnStatus(\''+k+'\')">Comment · '+(cc[k]||0)+'</button></div></article>';
+      }).join('');
+      for(const [n,r] of [['profiles',profiles],['likes',likes],['comments',comments],['views',views]])if(r.error)console.warn('Status '+n+':',r.error.message);
+    }catch(e){console.error('Status feed error',e);host.innerHTML='<div class="empty error">Status load error: '+esc(e.message||e)+'</div>';}
+  };
+
+  // WhatsApp-style unread counters based on per-user read receipts.
+  const previousLoadChatList=window.loadChatList;
+  window.loadChatList=async function(){
+    if(typeof previousLoadChatList==='function')await previousLoadChatList.apply(this,arguments);
+    if(!window.me||!window.db)return;
+    try{
+      const {data:messages,error}=await db.from('chat_messages').select('id,sender_id,receiver_id,group_id,created_at')
+        .eq('receiver_id',me.id).order('created_at',{ascending:false}).limit(500);
+      if(error)throw error;
+      const ids=(messages||[]).map(x=>x.id);
+      const {data:receipts,error:receiptError}=ids.length?await db.from('message_receipts').select('message_id,status').eq('user_id',me.id).in('message_id',ids):{data:[],error:null};
+      if(receiptError)throw receiptError;
+      const read=new Set((receipts||[]).filter(x=>x.status==='read').map(x=>String(x.message_id)));
+      const counts={};let total=0;
+      for(const m of messages||[]){if(!read.has(String(m.id))){const peer=m.sender_id;counts[peer]=(counts[peer]||0)+1;total++;}}
+      document.querySelectorAll('#chatList .chat-row').forEach(row=>{
+        const match=(row.getAttribute('onclick')||'').match(/openDirectChat\(['"]([^'"]+)/);
+        if(!match)return;
+        const count=counts[match[1]]||0;
+        const name=row.querySelector('.chat-row-name');if(!name)return;
+        row.querySelector('.bc-unread-badge')?.remove();
+        if(count){const b=document.createElement('span');b.className='bc-unread-badge';b.textContent=count>99?'99+':String(count);name.append(' ',b);}
+      });
+      const nav=document.querySelector('.navbtn[data-page="chats"]');
+      if(nav){nav.querySelector('.bc-total-unread')?.remove();if(total){const b=document.createElement('span');b.className='bc-total-unread';b.textContent=total>99?'99+':String(total);nav.appendChild(b);}}
+    }catch(e){console.warn('Unread count update failed:',e.message||e);}
+  };
+  const style=document.createElement('style');
+  style.textContent='.bc-unread-badge,.bc-total-unread{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 6px;border-radius:999px;background:#16a34a;color:#fff;font-size:11px;font-weight:700;line-height:19px}.bc-total-unread{margin-left:4px}';
+  document.head.appendChild(style);
+
+  // Reconnect inbox listeners and refresh badges when returning to the foreground.
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&window.me){setTimeout(()=>window.loadChatList?.(),300);setTimeout(()=>window.loadStatuses?.(),500);}});
 })();
 </script>
