@@ -3882,8 +3882,8 @@ adminLoadUsers=async function(){
   function stopRing(){if(ringTimer){clearInterval(ringTimer);ringTimer=null;}ringKind=null;}
   function startRing(kind){
     stopRing();ringKind=kind;
-    const pattern=()=>{if(kind==='video'){tone(740,.38,.19);setTimeout(()=>tone(880,.38,.19),390);setTimeout(()=>tone(740,.38,.19),780);}
-      else {tone(660,.44,.20);setTimeout(()=>tone(880,.44,.20),470);}};
+    const pattern=()=>{if(kind==='video'){tone(740,.42,.32);setTimeout(()=>tone(880,.42,.32),430);setTimeout(()=>tone(740,.42,.32),860);}
+      else {tone(660,.48,.32);setTimeout(()=>tone(880,.48,.32),510);}};
     pattern();ringTimer=setInterval(pattern,kind==='video'?1900:1500);
   }
   window.bcEnableAlerts=async function(){
