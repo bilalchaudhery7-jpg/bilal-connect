@@ -3734,3 +3734,198 @@ adminLoadUsers=async function(){
 </body>
 </html>
 <!-- Bilal Connect status publishing and PWA cache refresh build 2026-12-21 -->
+
+
+<!-- Bilal Connect: permission-aware status cards + incoming call/message alerts -->
+<style id="bc-alert-and-status-ui">
+#bcEnableAlerts{background:#e7f5f1;color:#075e54;border-radius:20px;padding:8px 12px;font-size:12px}
+#callAvatar.bc-photo{background:transparent;padding:0;overflow:hidden}
+#callAvatar.bc-photo img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.bc-status-author{display:flex;align-items:center;gap:10px;min-width:0}
+.bc-status-author .avatar{width:46px;height:46px;min-width:46px;overflow:hidden}
+.bc-status-author .avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.bc-status-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.bc-status-actions button{font-size:13px}
+@media(max-width:600px){#bcEnableAlerts{padding:7px 8px;font-size:11px}.bc-status-actions button{flex:1 1 42%}}
+</style>
+<script id="bilal-connect-status-permission-and-ringtone-final">
+(() => {
+  const esc = v => window.escHtml ? window.escHtml(v) : String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const isAdminUser = () => typeof window.isAdmin==='function' && window.isAdmin();
+  const ownerOrManager = async status => {
+    if(!me || !status)return false;
+    if(status.user_id===me.id || isAdminUser())return true;
+    const {data,error}=await db.from('status_managers').select('manager_id')
+      .eq('status_id',status.id).eq('manager_id',me.id).maybeSingle();
+    return !error && !!data;
+  };
+
+  // Supabase RLS + can_view_status() is the security boundary. The feed query
+  // deliberately does not bypass it; the owner always receives their own rows.
+  window.loadStatuses = async function(){
+    if(!me)return;
+    const {data:rows,error}=await db.from('statuses')
+      .select('id,user_id,caption,media_url,media_type,privacy,created_at,expires_at,is_active')
+      .gt('expires_at',new Date().toISOString()).eq('is_active',true)
+      .order('created_at',{ascending:false}).limit(100);
+    const host=document.getElementById('statusList');
+    if(error){host.innerHTML='<div class="empty error">'+esc(error.message)+'</div>';return;}
+    const statuses=rows||[];
+    if(!statuses.length){host.innerHTML='<div class="empty">No active statuses visible to your account. Apna pehla status share karein.</div>';return;}
+    const ids=statuses.map(s=>Number(s.id));
+    const pids=[...new Set(statuses.map(s=>s.user_id).filter(Boolean))];
+    const [profilesRes,managersRes,engagementRes]=await Promise.all([
+      pids.length?db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',pids):Promise.resolve({data:[],error:null}),
+      db.from('status_managers').select('status_id,manager_id').in('status_id',ids),
+      db.rpc('get_status_engagement',{p_status_ids:ids})
+    ]);
+    if(profilesRes.error){console.warn('Status profile photos:',profilesRes.error.message);}
+    if(managersRes.error){host.innerHTML='<div class="empty error">Status permissions load error: '+esc(managersRes.error.message)+'</div>';return;}
+    if(engagementRes.error){host.innerHTML='<div class="empty error">Status likes/views load error: '+esc(engagementRes.error.message)+'</div>';return;}
+    const profiles=new Map((profilesRes.data||[]).map(p=>[p.id,p]));
+    const managers={};(managersRes.data||[]).forEach(x=>(managers[String(x.status_id)]??=[]).push(x.manager_id));
+    const stats={};(engagementRes.data||[]).forEach(x=>stats[String(x.status_id)]=x);
+    const mine=statuses.filter(s=>s.user_id===me.id);
+    const others=statuses.filter(s=>s.user_id!==me.id);
+    const render=s=>{
+      const key=String(s.id),own=s.user_id===me.id,admin=isAdminUser();
+      const canManage=own||admin||(managers[key]||[]).includes(me.id);
+      const p=profiles.get(s.user_id)||{},st=stats[key]||{};
+      const name=p.full_name||p.display_name||p.username||'Bilal Connect member';
+      const avatar=p.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="Profile picture">':esc(name.slice(0,1).toUpperCase());
+      const management=canManage
+        ? '<button class="secondary" onclick="event.stopPropagation();editStatus('+Number(s.id)+')">✎ Edit</button>'+
+          '<button class="secondary" onclick="event.stopPropagation();viewStatusViewers('+Number(s.id)+')">👁 Viewers ('+Number(st.views_count||0)+')</button>'+
+          '<button class="secondary" onclick="event.stopPropagation();viewStatusLikes('+Number(s.id)+')">♥ Likes ('+Number(st.likes_count||0)+')</button>'+
+          '<button class="danger" onclick="event.stopPropagation();deleteStatus('+Number(s.id)+')">Delete</button>'+
+          ((own||admin)?'<button class="secondary" onclick="event.stopPropagation();manageStatusAccess('+Number(s.id)+')">Permissions</button>':'')
+        : '';
+      return '<article class="item" onclick="recordStatusView('+Number(s.id)+')">'+
+        '<div class="row between" style="align-items:flex-start;gap:8px"><div class="bc-status-author">'+
+        '<div class="avatar">'+avatar+'</div><div><b>'+esc(name)+(own?' (You)':'')+'</b>'+
+        '<div class="small muted">'+new Date(s.created_at).toLocaleString()+' · '+esc(s.privacy||'contacts')+'</div></div></div></div>'+
+        (s.caption?'<p>'+esc(s.caption)+'</p>':'')+(s.media_url?mediaMarkup(s.media_url):'')+
+        '<div class="bc-status-actions"><button class="secondary" onclick="event.stopPropagation();toggleStatusLike(\''+key+'\')">'+(st.liked_by_me?'♥ Liked':'♡ Like')+' · '+Number(st.likes_count||0)+'</button>'+
+        '<button class="secondary" onclick="event.stopPropagation();commentOnStatus(\''+key+'\')">Comment · '+Number(st.comments_count||0)+'</button>'+
+        (canManage?'<span class="small muted" style="align-self:center">👁 '+Number(st.views_count||0)+' viewers</span>':'')+
+        management+'</div></article>';
+    };
+    host.innerHTML=(mine.length?'<h3>My Status</h3>'+mine.map(render).join(''):'')+
+      (others.length?'<h3>Contacts / permitted statuses</h3>'+others.map(render).join(''):'');
+  };
+
+  // View and like lists are only returned to status owner, admin, or assigned manager.
+  window.viewStatusLikes=async function(statusId){
+    const {data:s,error:se}=await db.from('statuses').select('id,user_id').eq('id',statusId).maybeSingle();
+    if(se)return toast(se.message);if(!s)return toast('Status nahi mila.');
+    if(!(await ownerOrManager(s)))return toast('Likes sirf owner, admin ya authorized manager dekh sakta hai.');
+    const {data,error}=await db.from('status_likes').select('user_id,created_at').eq('status_id',String(statusId)).order('created_at',{ascending:false});
+    if(error)return toast(error.message);
+    const ids=[...new Set((data||[]).map(x=>x.user_id))];
+    const pr=ids.length?await db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',ids):{data:[],error:null};
+    if(pr.error)return toast(pr.error.message);
+    const map=new Map((pr.data||[]).map(p=>[p.id,p]));
+    $('modalTitle').textContent='Status likes ('+(data||[]).length+')';
+    $('modalBody').innerHTML=(data||[]).map(v=>{const p=map.get(v.user_id)||{};return '<div class="item row"><div class="avatar">'+(p.avatar_url?'<img class="avatar" src="'+esc(p.avatar_url)+'" alt="">':esc((p.full_name||p.username||'U').slice(0,1)))+'</div><div><b>'+esc(p.full_name||p.display_name||p.username||'Member')+'</b><div class="small muted">'+new Date(v.created_at).toLocaleString()+'</div></div></div>';}).join('')||'<div class="empty">No likes yet.</div>';
+    $('modal').classList.remove('hidden');
+  };
+  window.viewStatusViewers=async function(statusId){
+    const {data:s,error:se}=await db.from('statuses').select('id,user_id').eq('id',statusId).maybeSingle();
+    if(se)return toast(se.message);if(!s)return toast('Status nahi mila.');
+    if(!(await ownerOrManager(s)))return toast('Viewers sirf owner, admin ya authorized manager dekh sakta hai.');
+    const {data,error}=await db.from('status_views').select('viewer_id,viewed_at').eq('status_id',statusId).order('viewed_at',{ascending:false});
+    if(error)return toast(error.message);
+    const ids=[...new Set((data||[]).map(x=>x.viewer_id))];
+    const pr=ids.length?await db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',ids):{data:[],error:null};
+    if(pr.error)return toast(pr.error.message);
+    const map=new Map((pr.data||[]).map(p=>[p.id,p]));
+    $('modalTitle').textContent='Status viewers ('+(data||[]).length+')';
+    $('modalBody').innerHTML=(data||[]).map(v=>{const p=map.get(v.viewer_id)||{};return '<div class="item row"><div class="avatar">'+(p.avatar_url?'<img class="avatar" src="'+esc(p.avatar_url)+'" alt="">':esc((p.full_name||p.username||'U').slice(0,1)))+'</div><div><b>'+esc(p.full_name||p.display_name||p.username||'Viewer')+'</b><div class="small muted">'+new Date(v.viewed_at).toLocaleString()+'</div></div></div>';}).join('')||'<div class="empty">No views yet.</div>';
+    $('modal').classList.remove('hidden');
+  };
+
+  // Audible alerts: browser audio can ring while the website/app is active.
+  let audioContext=null,ringTimer=null,ringKind=null,messageChannel=null;
+  async function unlockAudio(){
+    const Ctx=window.AudioContext||window.webkitAudioContext;
+    if(!Ctx)return false;
+    if(!audioContext)audioContext=new Ctx();
+    if(audioContext.state==='suspended')await audioContext.resume();
+    return audioContext.state==='running';
+  }
+  function tone(freq,duration,volume=.075){
+    if(!audioContext||audioContext.state!=='running')return;
+    const osc=audioContext.createOscillator(),gain=audioContext.createGain();
+    osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(volume,audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.001,audioContext.currentTime+duration);
+    osc.connect(gain);gain.connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+duration);
+  }
+  function playMessageTone(){tone(880,.13,.045);setTimeout(()=>tone(1175,.16,.04),130);}
+  function stopRing(){if(ringTimer){clearInterval(ringTimer);ringTimer=null;}ringKind=null;}
+  function startRing(kind){
+    stopRing();ringKind=kind;
+    const pattern=()=>{if(kind==='video'){tone(740,.35,.09);setTimeout(()=>tone(880,.35,.09),390);setTimeout(()=>tone(740,.35,.09),780);}
+      else {tone(660,.42,.09);setTimeout(()=>tone(880,.42,.09),470);}};
+    pattern();ringTimer=setInterval(pattern,kind==='video'?1900:1500);
+  }
+  window.bcEnableAlerts=async function(){
+    const ok=await unlockAudio();
+    let permission='unsupported';
+    if('Notification' in window){try{permission=await Notification.requestPermission();}catch(e){permission='denied';}}
+    toast(ok?'Sound enabled. Call/message alerts ready.': 'Notification permission '+permission+'. Browser audio unavailable.');
+    const b=document.getElementById('bcEnableAlerts');if(b)b.textContent=ok?'🔔 Alerts enabled':'🔔 Enable alerts';
+  };
+  function showBrowserNotice(title,body,icon,onClick){
+    if(!('Notification' in window)||Notification.permission!=='granted'||document.visibilityState==='visible')return;
+    try{const n=new Notification(title,{body,icon:icon||undefined,tag:'bilal-connect-'+Date.now()});n.onclick=()=>{window.focus();n.close();if(onClick)onClick();};}catch(e){console.warn('Browser notification unavailable',e);}
+  }
+  async function listenForMessages(){
+    if(!me||!db)return;
+    if(messageChannel){try{await db.removeChannel(messageChannel);}catch(e){}messageChannel=null;}
+    messageChannel=db.channel('bc-message-inbox-'+me.id)
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',filter:'receiver_id=eq.'+me.id},async payload=>{
+        const m=payload.new||{};if(!m.id||m.sender_id===me.id)return;
+        const {data:p}=await db.from('profiles').select('full_name,display_name,username,avatar_url').eq('id',m.sender_id).maybeSingle();
+        const name=p?.full_name||p?.display_name||p?.username||'New message';
+        const current=activeChat?.type==='direct'&&activeChat.id===m.sender_id&&document.visibilityState==='visible';
+        if(!current){if(audioContext?.state==='running')playMessageTone();showBrowserNotice(name,'Aapko naya message mila hai.',p?.avatar_url,()=>{go('chats');openDirectChat(m.sender_id);});}
+        if(typeof loadChatList==='function')loadChatList();
+      }).subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')console.warn('Message notification channel:',status);});
+  }
+  window.bcStartMessageAlerts=listenForMessages;
+
+  const alertButton=document.createElement('button');
+  alertButton.id='bcEnableAlerts';alertButton.type='button';alertButton.textContent='🔔 Enable alerts';alertButton.onclick=bcEnableAlerts;
+  const topActions=document.querySelector('.topbar .row');
+  if(topActions&&!document.getElementById('bcEnableAlerts'))topActions.insertBefore(alertButton,document.getElementById('logoutBtn')||null);
+
+  const priorShowApp=window.showApp;
+  window.showApp=function(){if(typeof priorShowApp==='function')priorShowApp();listenForMessages();};
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me)listenForMessages();});
+
+  const priorSignal=window.handleCallSignal;
+  if(typeof priorSignal==='function'){
+    window.handleCallSignal=async function(msg){
+      const result=await priorSignal.apply(this,arguments);
+      if(msg?.type==='offer'){
+        startRing(msg.video?'video':'voice');
+        if(navigator.vibrate)navigator.vibrate([350,160,350,160,350]);
+        const {data:p}=await db.from('profiles').select('full_name,display_name,username,avatar_url').eq('id',msg.from).maybeSingle();
+        const name=p?.full_name||p?.display_name||p?.username||msg.fromName||'Incoming call';
+        $('callPersonName').textContent=name;
+        if(p?.avatar_url){$('callAvatar').classList.add('bc-photo');$('callAvatar').innerHTML='<img src="'+esc(p.avatar_url)+'" alt="Caller profile">';}
+        showBrowserNotice(name,msg.video?'Incoming video call':'Incoming voice call',p?.avatar_url);
+      }else if(['answer','end','busy'].includes(msg?.type)){stopRing();}
+      return result;
+    };
+  }
+  const priorAnswer=window.answerIncomingCall;
+  window.answerIncomingCall=async function(){stopRing();return priorAnswer.apply(this,arguments);};
+  const priorEnd=window.endCall;
+  window.endCall=async function(){stopRing();return priorEnd.apply(this,arguments);};
+
+  // Unlock audio on the first intentional user interaction; still offer explicit
+  // enable button because Android browsers require a gesture before playback.
+  document.addEventListener('pointerdown',()=>{if(!audioContext)unlockAudio().catch(()=>{});},{once:true,passive:true});
+})();
+</script>
