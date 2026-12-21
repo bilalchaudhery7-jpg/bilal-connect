@@ -186,25 +186,22 @@ jobs:
           PY
 
       - name: Add Firebase Android credentials
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
-            echo "::error::Add GOOGLE_SERVICES_JSON in GitHub Actions secrets. Paste the complete NEW Firebase google-services.json content (not the service-account private key)."
-            exit 1
-          fi
+          test -f google-services.json
           mkdir -p android/app
-          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          cp google-services.json android/app/google-services.json
           python3 - <<'PY'
           import json
           from pathlib import Path
-          p = Path("android/app/google-services.json")
-          data = json.loads(p.read_text())
+          data = json.loads(Path("android/app/google-services.json").read_text())
           project = data.get("project_info", {})
           print("Firebase project:", project.get("project_id", "unknown"))
           print("Firebase project number:", project.get("project_number", "unknown"))
-          if project.get("project_number") != "957149305836":
-              raise SystemExit("Firebase project number mismatch for Bilal Connect.")
+          if project.get("project_id") != "bilal-connect" or project.get("project_number") != "957149305836":
+              raise SystemExit("Firebase project mismatch for Bilal Connect.")
+          clients = data.get("client", [])
+          if not any(c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.bilalconnect.app" for c in clients):
+              raise SystemExit("Android package name mismatch.")
           PY
 
       - name: Sync Android
