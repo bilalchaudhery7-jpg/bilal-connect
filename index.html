@@ -244,7 +244,7 @@ async function editMessage(id,oldText){const value=prompt("Edit message:",oldTex
 async function deleteMessage(id){if(!confirm("Delete this message?"))return;const {error}=await db.from("chat_messages").update({deleted_at:new Date().toISOString(),encrypted_content:""}).eq("id",id).eq("sender_id",me.id);if(error)toast(error.message);loadMessages()}
 async function createGroup(){const name=$("groupName").value.trim();if(!name)return toast("Group name required");const {data,error}=await db.from("groups").insert({name,creator_id:me.id}).select().single();if(error)return toast(error.message);$("groupName").value="";toast("Group created");loadGroups();if(data)activeChat={type:"group",id:data.id,name:data.name}}
 async function loadGroups(){const {data,error}=await db.from("group_members").select("group_id,groups(id,name,creator_id)").eq("user_id",me.id);$("groupsList").innerHTML=error?window.escHtml(error.message):(data||[]).map(x=>`<div class="item row between"><strong>${esc(x.groups?.name||"Group")}</strong><button class="secondary" onclick="chooseGroupChat('${x.group_id}','${esc(x.groups?.name||"Group")}');go('chats')">Open chat</button></div>`).join("")||'<div class="empty">No groups joined yet.</div>'}
-async function createStatus(){if(!me)return toast("Pehle login karein");const caption=$("statusText").value.trim(),type=$("statusType").value,url=$("statusMedia").value.trim(),privacy=$("statusPrivacy").value;if(!caption&&!url)return toast("Status text ya media file select karein");const {error}=await db.from("statuses").insert({user_id:me.id,caption,media_url:url||null,media_type:url?type:"text",privacy,expires_at:new Date(Date.now()+86400000).toISOString(),is_active:true});if(error)return toast("Status post nahi hua: "+error.message);$("statusText").value="";$("statusMedia").value="";$("statusMediaFile").value="";toast("Status posted");await loadStatuses()}
+async function createStatus(){return window.createStatus?.()||toast("Status service load nahi hui. Page refresh karein.");}
 async function editStatus(id,oldCaption){const value=prompt("Edit status text:",oldCaption||"");if(value===null)return;const {error}=await db.from("statuses").update({caption:value.trim()}).eq("id",id).eq("user_id",me.id);if(error)return toast("Status edit failed: "+error.message);toast("Status updated");loadStatuses()}
 async function deleteStatus(id){if(!confirm("Delete this status permanently?"))return;const {error}=await db.from("statuses").delete().eq("id",id).eq("user_id",me.id);if(error)return toast("Status delete failed: "+error.message);toast("Status deleted");loadStatuses()}
 async function loadStatuses(){if(!me)return;const {data,error}=await db.from("statuses").select("*,profiles:user_id(full_name,avatar_url)").gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(80);if(error){$("statusList").innerHTML='<div class="empty error">Status load error: '+window.escHtml(error.message)+'</div>';return}const rows=data||[];$("statusList").innerHTML=rows.map(s=>{const own=s.user_id===me.id;return `<article class="item"><div class="row between"><div><strong>${esc(s.profiles?.full_name||"Member")}</strong><div class="small muted">${new Date(s.created_at).toLocaleString()} · ${esc(s.privacy||"contacts")}</div></div>${own?`<div class="row"><button class="secondary" onclick="editStatus('${s.id}','${esc(s.caption||"")}')">Edit</button><button class="danger" onclick="deleteStatus('${s.id}')">Delete</button></div>`:""}</div><p>${esc(s.caption||"")}</p>${s.media_url?mediaMarkup(s.media_url):""}</article>`}).join("")||'<div class="empty">No active statuses. Apna pehla status share karein.</div>'}
@@ -387,6 +387,10 @@ async function uploadPickedFile(input,targetId,folder){
     if(error)throw error;
     const {data:pub}=db.storage.from('bilal-connect-media').getPublicUrl(data.path);
     $(targetId).value=pub.publicUrl;
+    if(targetId==='statusMedia'){
+      const typeSelect=$('statusType');
+      if(typeSelect)typeSelect.value=file.type.startsWith('video/')?'video':'image';
+    }
     toast('File upload ho gayi.');
   }catch(e){toast('Upload error: '+(e.message||e));input.value='';}
 }
@@ -398,16 +402,7 @@ async function createPost(){
   if(error)return toast(error.message);
   $('postText').value='';$('postMedia').value='';$('postMediaFile').value='';toast('Post published');loadFeed();
 }
-async function createStatus(){
-  if(!me)return toast('Pehle login karein.');
-  const caption=$('statusText').value.trim(),url=$('statusMedia').value.trim();
-  const type=url?(url.match(/\.(mp4|webm|ogg|mov)(\?|$)/i)?'video':'image'):'text';
-  const privacy=$('statusPrivacy')?.value||'public';
-  if(!caption&&!url)return toast('Status text likhein ya media file select karein.');
-  const {error}=await db.from('statuses').insert({user_id:me.id,caption,media_url:url||null,media_type:type,privacy,is_active:true,expires_at:new Date(Date.now()+86400000).toISOString()});
-  if(error)return toast('Status post nahi hua: '+error.message);
-  $('statusText').value='';$('statusMedia').value='';$('statusMediaFile').value='';toast('Status posted');await loadStatuses();
-}
+async function createStatus(){return window.createStatus?.()||toast('Status service load nahi hui. Page refresh karein.');}
 async function saveProfile(){
   const payload={full_name:$('profileName').value.trim(),username:$('profileUsername').value.trim()||null,avatar_url:$('profileAvatar').value.trim()||null,bio:$('profileBio').value.trim(),updated_at:new Date().toISOString()};
   const {error}=await db.from('profiles').update(payload).eq('id',me.id);if(error)return setMsg('profileMsg',error.message,true);
@@ -1997,17 +1992,15 @@ body.dark-mode .chat-compose{background:#111b21}
       const type=$('statusType')?.value||(url?(/\.(mp4|webm|ogg|mov)(\?|$)/i.test(url)?'video':'image'):'text');
       if(!caption&&!url)return toast('Status ke liye text ya media select karein.');
       const {data:privacyRow}=await db.from('user_privacy_settings').select('status_visibility').eq('user_id',user.id).maybeSingle();
-      const payload={
-        user_id:user.id,
-        caption,
-        media_url:url||null,
-        media_type:type,
-        privacy:privacyRow?.status_visibility||'contacts',
-        is_active:true,
-        expires_at:new Date(Date.now()+86400000).toISOString()
-      };
-      const {error}=await db.from('statuses').insert(payload);
+      const {data:statusId,error}=await db.rpc('create_status_secure',{
+        p_caption:caption,
+        p_media_url:url||null,
+        p_media_type:type,
+        p_privacy:privacyRow?.status_visibility||$('statusPrivacy')?.value||'public',
+        p_audience_ids:[]
+      });
       if(error)throw error;
+      if(!statusId)throw new Error('Database ne status ID return nahi ki.');
       $('statusText').value='';
       $('statusMedia').value='';
       if($('statusMediaFile'))$('statusMediaFile').value='';
