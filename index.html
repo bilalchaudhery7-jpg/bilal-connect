@@ -187,7 +187,7 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
 <section id="page-contacts" class="section"><div class="card"><h2>Contacts</h2><div class="grid2"><input id="contactPhone" type="email" placeholder="User Gmail address"><input id="contactName" placeholder="Contact name"></div><button style="margin-top:9px" onclick="addContact()">Add Gmail contact</button></div><div class="card"><h3>Registered users</h3><p class="small muted">Users ki profile photo aur naam. Kisi ko email se dhoond kar message karein.</p><div class="field"><input id="directorySearch" type="email" placeholder="Enter exact Gmail address" onkeydown="if(event.key==='Enter')searchRegisteredUsers()"><button onclick="searchRegisteredUsers()">Search user</button></div><div id="userDirectory"></div></div><div class="card" id="contactsList"></div></section>
 <section id="page-groups" class="section"><div class="card"><h2>Groups</h2><input id="groupName" placeholder="Group name"><button style="margin-top:9px" onclick="createGroup()">Create group</button></div><div class="card" id="groupsList"></div></section>
 <section id="page-statuses" class="section"><div class="card"><h2>24-hour Status</h2><textarea id="statusText" placeholder="Write a status..."></textarea><div class="grid2"><select id="statusType"><option value="text">Text</option><option value="image">Image</option><option value="video">Video</option></select><select id="statusPrivacy"><option value="public" selected>Everyone</option><option value="contacts">My Contacts (mutual contacts)</option><option value="contacts_except">My Contacts Except…</option><option value="only_share_with">Only Share With…</option><option value="private">Nobody</option></select></div><div class="field"><label>Status photo/video</label><input id="statusMediaFile" type="file" accept="image/*,video/*" onchange="uploadPickedFile(this,'statusMedia','statuses')"><input id="statusMedia" type="hidden"></div><button style="margin-top:9px" onclick="createStatus()">Post status</button></div><div class="card"><div id="statusList" class="statuslist"></div></div></section>
-<section id="page-profile" class="section"><div class="card"><h2>Your profile</h2><div class="field"><label>Full name</label><input id="profileName"></div><div class="field"><label>Gmail / Email address</label><input id="profileEmail" type="email" placeholder="yourname@gmail.com" autocomplete="email"></div><div class="field"><label>Username</label><input id="profileUsername"></div><div class="field"><label>Profile photo</label><input id="profileAvatar" type="hidden"><input id="profileAvatarFile" type="file" accept="image/*" onchange="uploadPickedFile(this,'profileAvatar','profiles')"></div><div class="field"><label>Bio</label><textarea id="profileBio"></textarea></div><button onclick="saveProfile()">Save profile</button><p id="profileMsg" class="small"></p></div><div class="card"><h3>Privacy settings</h3><div class="field"><label>Status visibility</label><select id="privacyStatus"><option value="contacts">Contacts</option><option value="public">Everyone</option><option value="private">Nobody</option></select></div><div class="field"><label>Profile visibility</label><select id="privacyProfile"><option value="public">Everyone</option><option value="contacts">Contacts</option><option value="private">Only me</option></select></div><button onclick="savePrivacy()">Save privacy</button></div></section>
+<section id="page-profile" class="section"><div class="card"><h2>Your profile</h2><div class="field"><label>Full name</label><input id="profileName"></div><div class="field"><label>Gmail / Email address</label><input id="profileEmail" type="email" placeholder="yourname@gmail.com" autocomplete="email"></div><div class="field"><label>Username</label><input id="profileUsername"></div><div class="field"><label>Profile photo</label><input id="profileAvatar" type="hidden"><input id="profileAvatarFile" type="file" accept="image/*" onchange="uploadPickedFile(this,'profileAvatar','profiles')"></div><div class="field"><label>Bio</label><textarea id="profileBio"></textarea></div><button onclick="saveProfile()">Save profile</button><p id="profileMsg" class="small"></p></div><div class="card"><h3>Privacy settings</h3><div class="field"><label>Status visibility</label><select id="privacyStatus"><option value="contacts">Contacts</option><option value="public">Everyone</option><option value="private">Nobody</option></select></div><div class="field"><label>Profile visibility</label><select id="privacyProfile"><option value="public">Everyone</option><option value="contacts">Contacts</option><option value="private">Only me</option></select></div><button onclick="savePrivacy()">Save privacy</button></div><div class="card"><h3>Profile access permissions</h3><p class="small muted">Select karein kaun aapki private profile dekh sakta hai. Admin ko hamesha access rahega.</p><div id="profileAccessChoices" class="small muted">Loading contacts…</div><button class="secondary" onclick="saveProfileAccess()">Save profile permissions</button></div></section>
 <section id="page-notifications" class="section"><div class="card"><h2>Notifications</h2><div id="notificationList"></div></div></section>
 <section id="page-store" class="section"><div class="card"><h2>Products & Services</h2><p class="small muted">Available products aur services yahan se order karein.</p><div id="storeList"></div></div></section>
 <section id="page-orders" class="section"><div class="card"><h2>My Orders</h2><div id="myOrders"></div></div></section>
@@ -3513,6 +3513,85 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
     } catch(e) { toast('Status post nahi hua: '+(e.message||e)); }
   };
 })();
+</script>
+
+
+<script id="bilal-profile-permissions-ui">
+async function loadProfileAccessChoices(){
+ const host=$('profileAccessChoices'); if(!host||!me)return;
+ host.innerHTML='<span class="muted">Loading contacts…</span>';
+ const {data:rows,error}=await db.from('contacts').select('contact_profile_id,contact_name,contact_phone').eq('user_id',me.id);
+ if(error){host.textContent=error.message;return}
+ const linked=new Map();
+ for(const c of (rows||[])){
+  let id=c.contact_profile_id;
+  if(!id&&c.contact_phone){
+   const found=await findUserByEmail(c.contact_phone);
+   if(found?.data?.id)id=found.data.id;
+  }
+  if(id&&id!==me.id)linked.set(id,c.contact_name||c.contact_phone||'Contact');
+ }
+ const ids=[...linked.keys()];
+ if(!ids.length){host.innerHTML='<span class="muted">No linked registered contacts. Add a registered Gmail contact first.</span>';return}
+ const [{data:grants,error:grantError},{data:profiles,error:profileError}]=await Promise.all([
+  db.from('profile_access_grants').select('viewer_id').eq('owner_id',me.id),
+  db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',ids)
+ ]);
+ if(grantError||profileError){host.textContent=(grantError||profileError).message;return}
+ const allowed=new Set((grants||[]).map(g=>g.viewer_id));
+ host.innerHTML=(profiles||[]).map(p=>'<label class="row item" style="gap:9px;align-items:center"><input type="checkbox" class="profile-access-person" value="'+p.id+'" '+(allowed.has(p.id)?'checked':'')+' style="width:auto"><span>'+window.escHtml(p.full_name||p.display_name||p.username||linked.get(p.id)||'User')+'</span></label>').join('')||'<span class="muted">No registered contacts found.</span>';
+}
+async function saveProfileAccess(){
+ if(!me)return toast('Login required');
+ const ids=[...document.querySelectorAll('.profile-access-person:checked')].map(x=>x.value);
+ const {error:delError}=await db.from('profile_access_grants').delete().eq('owner_id',me.id);
+ if(delError)return toast('Permission update failed: '+delError.message);
+ if(ids.length){
+  const {error}=await db.from('profile_access_grants').insert(ids.map(viewer_id=>({owner_id:me.id,viewer_id})));
+  if(error)return toast('Permission save failed: '+error.message);
+ }
+ toast('Profile viewing permissions saved');
+}
+async function openUserProfile(id){
+ if(!me)return toast('Login required');
+ const {data:p,error}=await db.from('profiles').select('id,full_name,display_name,username,avatar_url,bio,role,created_at,is_private').eq('id',id).maybeSingle();
+ if(error||!p){toast(error?.code==='PGRST116'?'Profile not available':(error?.message||'Profile private hai ya aapko permission nahi.'));return}
+ $('modalTitle').textContent='User Profile';
+ $('modalBody').innerHTML='<div class="row" style="align-items:center;gap:12px">'+(p.avatar_url?'<img class="avatar" src="'+window.escHtml(p.avatar_url)+'" alt="Profile">':'<div class="avatar">'+window.escHtml((p.full_name||p.username||'U').slice(0,1).toUpperCase())+'</div>')+'<div><strong>'+window.escHtml(p.full_name||p.display_name||p.username||'User')+'</strong><div class="small muted">@'+window.escHtml(p.username||'user')+'</div><span class="pill">'+window.escHtml(p.role||'customer')+'</span></div></div><p>'+window.escHtml(p.bio||'No bio added.')+'</p>';
+ $('modal').classList.remove('hidden');
+}
+const originalLoadProfileForPermissions=loadProfile;
+loadProfile=async function(){await originalLoadProfileForPermissions();await loadProfileAccessChoices();};
+const originalAddContactForPermissions=addContact;
+addContact=async function(){
+ const email=String($('contactPhone').value||'').trim().toLowerCase();
+ const name=$('contactName').value.trim();
+ if(!email)return toast('Gmail address required');
+ const {data:user,error}=await findUserByEmail(email);
+ if(error)return toast(error.message);
+ if(!user)return toast('Is Gmail se registered user nahi mila');
+ if(user.id===me.id)return toast('Apne aap ko contact mein add nahi kar sakte');
+ const {error:saveError}=await db.from('contacts').insert({user_id:me.id,contact_profile_id:user.id,contact_phone:email,contact_name:name||user.full_name||email});
+ if(saveError)return toast(saveError.message);
+ $('contactPhone').value='';$('contactName').value='';
+ await loadContacts();await loadProfileAccessChoices();toast('Contact saved');
+};
+const originalSearchRegisteredUsers=searchRegisteredUsers;
+searchRegisteredUsers=async function(){
+ const email=$('directorySearch')?.value.trim();
+ if(!email)return toast('Gmail address enter karein');
+ const box=$('userDirectory');box.innerHTML='<div class="small muted">Searching...</div>';
+ const {data:user,error}=await findUserByEmail(email);
+ if(error){box.innerHTML='<p class="error">'+window.escHtml(error.message)+'</p>';return}
+ if(!user){box.innerHTML='<div class="empty">Is Gmail se koi registered user nahi mila.</div>';return}
+ box.innerHTML='<div class="item row between">'+memberAvatar(user)+'<div class="grow"><b>'+window.escHtml(user.full_name||user.username||'Bilal Connect user')+'</b><div class="small muted">'+window.escHtml(user.email||'')+'</div></div><button class="secondary" title="View profile" onclick="openUserProfile(\''+user.id+'\')">👤 Profile</button><button onclick="startChatByPhone(\''+window.escHtml(user.email||email)+'\')">Message</button></div>';
+};
+const originalAdminLoadUsersForProfile=adminLoadUsers;
+adminLoadUsers=async function(){
+ if(!await adminGuard())return;
+ const {data,error}=await db.from('profiles').select('id,full_name,phone_number,email,role,created_at').order('created_at',{ascending:false}).limit(200);
+ $('adminResults').innerHTML=error?window.escHtml(error.message):(data||[]).map(u=>'<div class="item row between"><div class="grow"><b>'+window.escHtml(u.full_name||'User')+'</b> · '+window.escHtml(u.phone_number||u.email||'')+' · <span class="pill">'+window.escHtml(u.role||'customer')+'</span></div><button class="secondary" title="View user profile" onclick="openUserProfile(\''+u.id+'\')">👤 Profile</button>'+(isSuperAdmin()&&u.id!==me.id?'<button class="secondary" onclick="adminChangeRole(\''+u.id+'\',\''+window.escHtml(u.role||'customer')+'\')">Change role</button>':'')+'</div>').join('')||'No users';
+};
 </script>
 
 </body>
