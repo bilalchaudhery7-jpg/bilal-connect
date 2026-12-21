@@ -138,7 +138,8 @@ body.dark-mode .chat-compose input{background:#202c33;color:#e9edef}
 body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#202c33;color:#e9edef;border-color:#34434c}
 </style>
 
-<link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#075e54"></head>
+<link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#075e54"><script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+</head>
 <body>
 <header class="topbar"><div class="brand"><div class="logo">B</div>Bilal Connect</div><div class="row"><span id="topUser" class="muted small"></span><button id="themeToggle" class="secondary" type="button" onclick="toggleDarkMode()" aria-label="Toggle dark mode">🌙 Dark</button><button id="logoutBtn" class="secondary hidden" onclick="logout()">Logout</button></div></header>
 <div id="authView" class="auth-wrap panel">
@@ -3929,3 +3930,5 @@ adminLoadUsers=async function(){
   document.addEventListener('pointerdown',()=>{if(!audioContext)unlockAudio().catch(()=>{});},{once:true,passive:true});
 })();
 </script>
+
+<script src="./onesignal-client.js" defer></script>
