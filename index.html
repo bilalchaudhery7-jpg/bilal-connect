@@ -1956,6 +1956,10 @@ body.dark-mode .chat-compose{background:#111b21}
     return data.user;
   }
 
+  // Share the helper with later classic-script handlers (including status audience controls).
+  // It was previously private to this IIFE, causing "getSignedInUser is not defined".
+  window.getSignedInUser = getSignedInUser;
+
   window.createPost=async function(){
     try{
       await getSignedInUser();
