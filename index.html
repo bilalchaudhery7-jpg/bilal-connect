@@ -1061,6 +1061,22 @@ logout = async function(){await endCall(true);if(callListener)await db.removeCha
 /* One-to-one voice/video calling. Supabase Realtime Broadcast must be enabled. */
 let callListener=null, callPeer=null, callLocalStream=null, callRemoteId=null;
 let incomingCallOffer=null, callIsVideo=false, callIceQueue=[];
+function bcCallIceServers(){
+  const servers=[{urls:["stun:stun.l.google.com:19302","stun:stun1.l.google.com:19302"]}];
+  if(Array.isArray(window.BC_TURN_SERVERS)) servers.push(...window.BC_TURN_SERVERS);
+  return servers;
+}
+function bcCallAttachRemote(event){
+  const video=document.getElementById("remoteVideo"); if(!video)return;
+  const stream=event.streams?.[0] || new MediaStream([event.track]);
+  video.srcObject=stream; video.play?.().catch(()=>{});
+  const state=document.getElementById("callState"); if(state)state.textContent="Connected";
+}
+async function bcCallFlushIce(){
+  if(!callPeer?.remoteDescription)return;
+  const queued=callIceQueue.splice(0);
+  for(const candidate of queued){try{await callPeer.addIceCandidate(new RTCIceCandidate(candidate));}catch(error){console.warn("Skipping invalid/expired ICE candidate",error);}}
+}
 async function setupCallListener(){
   if(!me||callListener)return;
   callListener=db.channel("bilal-calls-"+me.id,{config:{broadcast:{self:false}}});
@@ -1085,11 +1101,11 @@ async function startCall(video){
   if(!me||!activeChat||activeChat.type!=="direct")return toast("Pehle kisi user ki direct chat open karein.");
   if(!navigator.mediaDevices?.getUserMedia)return toast("Calls ke liye HTTPS/localhost aur microphone/camera permission zaroori hai.");
   try{
-    callRemoteId=activeChat.id;callIsVideo=!!video;
+    callRemoteId=activeChat.id;callIsVideo=!!video;callIceQueue=[];
     showCallOverlay(activeChat.name,"Calling…",callIsVideo,false);
     callLocalStream=await bcGetMediaStream(callIsVideo);
     $("localVideo").srcObject=callLocalStream;
-    callPeer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+    callPeer=new RTCPeerConnection({iceServers:bcCallIceServers(),iceCandidatePoolSize:4});
     callLocalStream.getTracks().forEach(track=>callPeer.addTrack(track,callLocalStream));
     callPeer.ontrack=e=>{$("remoteVideo").srcObject=e.streams[0];};
     callPeer.onicecandidate=e=>{if(e.candidate&&callRemoteId)sendCallSignal(callRemoteId,{type:"ice",candidate:e.candidate});};
@@ -1105,10 +1121,10 @@ async function handleCallSignal(msg){
     showCallOverlay(msg.fromName||"Incoming call","Incoming "+(callIsVideo?"video":"voice")+" call",callIsVideo,true);
   }else if(msg.type==="answer"&&callPeer){
     await callPeer.setRemoteDescription(new RTCSessionDescription(msg.answer));
-    for(const c of callIceQueue)await callPeer.addIceCandidate(new RTCIceCandidate(c));callIceQueue=[];
+    await bcCallFlushIce();
     $("callState").textContent="Connected";
-  }else if(msg.type==="ice"&&callPeer){
-    if(callPeer.remoteDescription)await callPeer.addIceCandidate(new RTCIceCandidate(msg.candidate));
+  }else if(msg.type==="ice"&&msg.candidate){
+    if(callPeer?.remoteDescription){try{await callPeer.addIceCandidate(new RTCIceCandidate(msg.candidate));}catch(error){console.warn("ICE candidate rejected",error);}}
     else callIceQueue.push(msg.candidate);
   }else if(msg.type==="end"){
     await endCall(true);toast("Call ended");
@@ -1171,7 +1187,7 @@ async function startCall(video){
     $("localVideo").srcObject=callLocalStream;
     callPeer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
     callLocalStream.getTracks().forEach(track=>callPeer.addTrack(track,callLocalStream));
-    callPeer.ontrack=e=>{$("remoteVideo").srcObject=e.streams[0];$("callState").textContent="Connected";};
+    callPeer.ontrack=bcCallAttachRemote;
     callPeer.onicecandidate=e=>{if(e.candidate&&callRemoteId)sendCallSignal(callRemoteId,{type:"ice",candidate:e.candidate}).catch(err=>toast(err.message));};
     callPeer.onconnectionstatechange=()=>{if(callPeer&&["failed","disconnected"].includes(callPeer.connectionState))$("callState").textContent="Connection lost — check internet/TURN server";};
     const offer=await callPeer.createOffer();await callPeer.setLocalDescription(offer);
@@ -1205,7 +1221,7 @@ async function answerIncomingCall(){
     $("localVideo").srcObject=callLocalStream;
     callPeer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
     callLocalStream.getTracks().forEach(track=>callPeer.addTrack(track,callLocalStream));
-    callPeer.ontrack=e=>{$("remoteVideo").srcObject=e.streams[0];$("callState").textContent="Connected";};
+    callPeer.ontrack=bcCallAttachRemote;
     callPeer.onicecandidate=e=>{if(e.candidate&&callRemoteId)sendCallSignal(callRemoteId,{type:"ice",candidate:e.candidate}).catch(err=>toast(err.message));};
     await callPeer.setRemoteDescription(new RTCSessionDescription(incomingCallOffer.offer));
     for(const c of callIceQueue)await callPeer.addIceCandidate(new RTCIceCandidate(c));callIceQueue=[];
