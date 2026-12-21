@@ -3448,7 +3448,7 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
   let loaded = false;
   async function loadChoices() {
     const host = document.getElementById('statusAudienceChoices');
-    if (!window.me || !window.db) { host.innerHTML = '<div class="muted small">Login required.</div>'; return; }
+    if (typeof me === 'undefined' || !me || typeof db === 'undefined') { host.innerHTML = '<div class="muted small">Login required.</div>'; return; }
     const {data: contacts, error} = await db.from('contacts')
       .select('contact_profile_id,contact_name')
       .eq('user_id', me.id)
