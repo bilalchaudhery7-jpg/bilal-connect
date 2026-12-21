@@ -4244,6 +4244,6 @@ window.loginWithGoogle = async function () {
   document.head.appendChild(style);
 
   // Reconnect inbox listeners and refresh badges when returning to the foreground.
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&window.me){setTimeout(()=>window.loadChatList?.(),300);setTimeout(()=>window.loadStatuses?.(),500);}});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me){setTimeout(()=>window.loadChatList?.(),300);setTimeout(()=>window.loadStatuses?.(),500);}});
 })();
 </script>
