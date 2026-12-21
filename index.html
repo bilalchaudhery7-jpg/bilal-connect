@@ -3359,6 +3359,8 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
 
 <script id="bilal-own-status-viewers-likes-editor-fix">
 (() => {
+  // Keep the admin check in this script's own scope; the helper in the previous script is private to its IIFE.
+  const admin = () => typeof isAdmin === 'function' && isAdmin();
   window.viewStatusLikes = async function(statusId){
     if(!me)return toast('Pehle login karein.');
     const {data:s,error:se}=await db.from('statuses').select('id,user_id').eq('id',statusId).maybeSingle();
