@@ -45,13 +45,13 @@
       };
 
       try {
-        const result = await window.db?.auth?.getUser?.();
+        const result = await (typeof db !== 'undefined' ? db : null)?.auth?.getUser?.();
         if (result?.data?.user) await syncIdentity(result.data.user);
       } catch (error) {
         console.warn('[Bilal Connect Push] Initial session check failed:', error);
       }
 
-      if (window.db?.auth?.onAuthStateChange) {
+      if ((typeof db !== 'undefined' ? db : null)?.auth?.onAuthStateChange) {
         window.db.auth.onAuthStateChange(async (_event, session) => {
           if (session?.user) await syncIdentity(session.user);
           else {
@@ -65,7 +65,7 @@
         try {
           const granted = await OneSignal.Notifications.requestPermission();
           if (granted) {
-            const result = await window.db?.auth?.getUser?.();
+            const result = await (typeof db !== 'undefined' ? db : null)?.auth?.getUser?.();
             if (result?.data?.user) await syncIdentity(result.data.user);
             notify('Notifications enabled. Test alert OneSignal dashboard se bhejein.');
             return true;
