@@ -1,12 +1,12 @@
 /* Bilal Connect — OneSignal Web Push bootstrap.
- * Replace BC_ONESIGNAL_APP_ID with the Web App ID from OneSignal > Settings > Keys & IDs.
- * Never put the OneSignal REST API key in this public file.
+ * Public OneSignal App ID only. Never place REST API or Firebase service-account keys here.
  */
 (() => {
   'use strict';
-  const APP_ID = 'PASTE_ONESIGNAL_APP_ID_HERE';
-  const WORKER_PATH = 'push/onesignal/OneSignalSDKWorker.js';
+  const APP_ID = '1616c016-50f8-4d54-92d0-0fdfaac0ddf0';
+  const WORKER_PATH = '/bilal-connect/push/onesignal/OneSignalSDKWorker.js';
   const WORKER_SCOPE = '/bilal-connect/push/onesignal/';
+  const client = (typeof db !== 'undefined' ? db : null);
 
   let resolveReady;
   window.BCOneSignalReady = new Promise(resolve => { resolveReady = resolve; });
@@ -14,16 +14,6 @@
   function notify(message) {
     if (typeof window.toast === 'function') window.toast(message);
     else console.info('[Bilal Connect Push]', message);
-  }
-
-  if (!APP_ID || APP_ID.includes('PASTE_')) {
-    console.warn('[Bilal Connect Push] Add your OneSignal App ID in onesignal-client.js to activate web push.');
-    resolveReady(null);
-    window.bcEnablePushNotifications = async () => {
-      notify('OneSignal App ID abhi configure nahi hua. Setup guide follow karein.');
-      return false;
-    };
-    return;
   }
 
   window.OneSignalDeferred = window.OneSignalDeferred || [];
@@ -45,14 +35,14 @@
       };
 
       try {
-        const result = await (typeof db !== 'undefined' ? db : null)?.auth?.getUser?.();
+        const result = await client?.auth?.getUser?.();
         if (result?.data?.user) await syncIdentity(result.data.user);
       } catch (error) {
         console.warn('[Bilal Connect Push] Initial session check failed:', error);
       }
 
-      if ((typeof db !== 'undefined' ? db : null)?.auth?.onAuthStateChange) {
-        window.db.auth.onAuthStateChange(async (_event, session) => {
+      if (client?.auth?.onAuthStateChange) {
+        client.auth.onAuthStateChange(async (_event, session) => {
           if (session?.user) await syncIdentity(session.user);
           else {
             try { await OneSignal.logout(); }
@@ -65,12 +55,12 @@
         try {
           const granted = await OneSignal.Notifications.requestPermission();
           if (granted) {
-            const result = await (typeof db !== 'undefined' ? db : null)?.auth?.getUser?.();
+            const result = await client?.auth?.getUser?.();
             if (result?.data?.user) await syncIdentity(result.data.user);
-            notify('Notifications enabled. Test alert OneSignal dashboard se bhejein.');
+            notify('Push notifications enabled for this device.');
             return true;
           }
-          notify('Notifications allow nahi huin. Browser settings mein permission enable karein.');
+          notify('Notifications allow nahi huin. Browser/site settings mein permission enable karein.');
           return false;
         } catch (error) {
           console.error('[Bilal Connect Push] Permission request failed:', error);
@@ -87,7 +77,7 @@
         button.id = 'bcEnablePushButton';
         button.type = 'button';
         button.className = 'secondary';
-        button.textContent = '🔔 Enable message & call alerts';
+        button.textContent = '🔔 Enable background push notifications';
         button.style.margin = '0 0 14px';
         button.addEventListener('click', () => window.bcEnablePushNotifications());
         card.insertBefore(button, card.firstChild);
@@ -100,7 +90,7 @@
     } catch (error) {
       console.error('[Bilal Connect Push] OneSignal initialization failed:', error);
       resolveReady(null);
-      notify('Push notification initialization failed. Check OneSignal App ID and service worker URL.');
+      notify('Push initialization failed. Check site worker path and OneSignal settings.');
     }
   });
 })();
