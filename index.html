@@ -2541,7 +2541,7 @@ body.dark-mode .chat-compose{background:#111b21}
       const avatar=e.user?`<span class="chat-avatar-click" title="View profile" onclick="event.stopPropagation();viewChatProfile('${e.id}')">${typeof memberAvatar==='function'?memberAvatar(e.user):escHtml((e.name||'U').slice(0,1))}</span>`:'<span class="avatar">👥</span>';
       const preview=e.message?((e.message.sender_id===me.id?'You: ':'')+(typeof chatSafePreview==='function'?chatSafePreview(e.message):'Message')):(isAdmin()?'User profile · Admin access':'');
       return `<div class="chat-row${activeChat&&activeChat.type===e.kind&&String(activeChat.id)===String(e.id)?' selected':''}" data-search-text="${escHtml((e.name+' '+preview).toLowerCase())}" onclick="${e.kind==='direct'?'openDirectChat':'openGroupChat'}('${e.id}')">${avatar}<span class="chat-row-info"><span class="chat-row-top"><span class="chat-row-name">${escHtml(e.name)} ${e.pinned?'📌':''} ${e.muted?'🔕':''}</span><span class="chat-row-time">${e.message&&typeof chatTimeLabel==='function'?chatTimeLabel(e.message.created_at):''}</span></span><span class="chat-row-preview">${escHtml(preview)}</span></span></div>`;
-    }).join('')||'<div class="empty">No conversations yet. Pehle mutual contact save karein.</div>';
+    }).join('')||'<div class="empty">No chats yet. Upar registered Gmail search karke private chat shuru karein.</div>';
     filterChatRows($('chatListSearch')?.value||'');
   };
 
