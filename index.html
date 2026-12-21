@@ -2885,6 +2885,38 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
     await loadStatuses();
   };
 
+
+  window.deleteStatus = async function(statusId){
+    if(!me)return toast('Pehle login karein.');
+    const {data:s,error}=await db.from('statuses').select('id,user_id').eq('id',statusId).maybeSingle();
+    if(error)return toast(error.message);
+    if(!s)return toast('Status nahi mila.');
+    const {data:permission}=await db.from('status_managers').select('manager_id').eq('status_id',statusId).eq('manager_id',me.id).maybeSingle();
+    if(s.user_id!==me.id&&!admin()&&!permission)return toast('Aapko is status ko delete karne ki permission nahi hai.');
+    if(!confirm('Is status ko permanently delete karein?'))return;
+    const {error:delError}=await db.from('statuses').delete().eq('id',statusId);
+    if(delError)return toast('Status delete nahi hua: '+delError.message);
+    toast('Status deleted.');
+    await loadStatuses();
+  };
+
+  window.viewStatusViewers = async function(statusId){
+    if(!me)return toast('Pehle login karein.');
+    const {data:s,error:se}=await db.from('statuses').select('id,user_id').eq('id',statusId).maybeSingle();
+    if(se)return toast(se.message);
+    if(!s)return toast('Status nahi mila.');
+    const {data:permission}=await db.from('status_managers').select('manager_id').eq('status_id',statusId).eq('manager_id',me.id).maybeSingle();
+    if(s.user_id!==me.id&&!admin()&&!permission)return toast('Sirf owner, admin ya authorized manager viewers dekh sakta hai.');
+    const {data,error}=await db.from('status_views').select('viewer_id,viewed_at').eq('status_id',statusId).order('viewed_at',{ascending:false});
+    if(error)return toast(error.message);
+    const ids=[...new Set((data||[]).map(x=>x.viewer_id))];
+    const pr=ids.length?await db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',ids):{data:[],error:null};
+    if(pr.error)return toast(pr.error.message);
+    $('modalTitle').textContent='Status viewers';
+    $('modalBody').innerHTML=(data||[]).map(v=>{const u=(pr.data||[]).find(x=>x.id===v.viewer_id)||{};return '<div class="item">'+attr(u.full_name||u.display_name||u.username||'Viewer')+' · '+new Date(v.viewed_at).toLocaleString()+'</div>';}).join('')||'<div class="empty">No views yet.</div>';
+    $('modal').classList.remove('hidden');
+  };
+
   // Re-render status feed with RLS-filtered related users and delegated managers.
   window.loadStatuses = async function(){
     if(!me)return;
