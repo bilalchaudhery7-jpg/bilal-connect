@@ -3968,6 +3968,50 @@ adminLoadUsers=async function(){
 <script src="./onesignal-client.js" defer></script>
 
 
+<script id="bc-status-permission-controls-fix">
+(() => {
+  const $ = id => document.getElementById(id);
+  window.editStatus = async function(id) {
+    if(!window.me)return;
+    const {data:status,error}=await db.from('statuses').select('id,user_id,caption,media_url').eq('id',id).maybeSingle();
+    if(error)return toast('Status load error: '+error.message);
+    if(!status)return toast('Status nahi mila ya aapko permission nahi.');
+    const {data:manager}=await db.from('status_managers').select('status_id').eq('status_id',id).eq('manager_id',me.id).maybeSingle();
+    if(status.user_id!==me.id&&!isAdmin()&&!manager)return toast('Edit permission nahi hai.');
+    const caption=prompt('Status text edit karein:',status.caption||'');
+    if(caption===null)return;
+    const {error:updateError}=await db.from('statuses').update({caption:caption.trim()}).eq('id',id);
+    if(updateError)return toast('Status edit error: '+updateError.message);
+    toast('Status updated');await loadStatuses();
+  };
+  window.viewStatusViewers = async function(id) {
+    const {data:status,error:se}=await db.from('statuses').select('id,user_id').eq('id',id).maybeSingle();
+    if(se)return toast(se.message);
+    if(!status)return toast('Status nahi mila.');
+    const {data:manager}=await db.from('status_managers').select('status_id').eq('status_id',id).eq('manager_id',me.id).maybeSingle();
+    if(status.user_id!==me.id&&!isAdmin()&&!manager)return toast('Viewers dekhne ki permission nahi.');
+    const {data,error}=await db.from('status_views').select('viewer_id,viewed_at').eq('status_id',id).order('viewed_at',{ascending:false});
+    if(error)return toast('Viewers load error: '+error.message);
+    const ids=[...new Set((data||[]).map(x=>x.viewer_id))];
+    const pr=ids.length?await db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',ids):{data:[]};
+    $('modalTitle').textContent='Status viewers';
+    $('modalBody').innerHTML=(data||[]).map(v=>{const u=(pr.data||[]).find(x=>x.id===v.viewer_id)||{};return '<div class="item">'+esc(u.full_name||u.display_name||u.username||'Viewer')+' · '+new Date(v.viewed_at).toLocaleString()+'</div>';}).join('')||'No views yet';
+    $('modal').classList.remove('hidden');
+  };
+  window.deleteStatus = async function(id) {
+    if(!confirm('Delete this status permanently?'))return;
+    const {data:status,error:se}=await db.from('statuses').select('id,user_id').eq('id',id).maybeSingle();
+    if(se)return toast(se.message);
+    if(!status)return toast('Status nahi mila.');
+    const {data:manager}=await db.from('status_managers').select('status_id').eq('status_id',id).eq('manager_id',me.id).maybeSingle();
+    if(status.user_id!==me.id&&!isAdmin()&&!manager)return toast('Delete permission nahi hai.');
+    const {error}=await db.from('statuses').delete().eq('id',id);
+    if(error)return toast('Delete error: '+error.message);
+    toast('Status deleted');await loadStatuses();
+  };
+})();
+</script>
+
 <!-- Bilal Connect: resilient status feed renderer (keeps database RLS/privacy rules). -->
 <script id="bc-status-feed-repair">
 (() => {
