@@ -3013,5 +3013,204 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
 })();
 </script>
 
+
+<script id="bilal-gmail-only-auth-and-contacts">
+(() => {
+  const isGmail = value => /^[a-z0-9._%+-]+@gmail\.com$/i.test(String(value || '').trim());
+  const normalizedGmail = value => String(value || '').trim().toLowerCase();
+
+  // Keep the old element ID for compatibility, but it now accepts Gmail only.
+  const authInput = document.getElementById('authPhone');
+  if (authInput) {
+    authInput.type = 'email';
+    authInput.placeholder = 'yourname@gmail.com';
+    authInput.autocomplete = 'email';
+    authInput.setAttribute('aria-label', 'Gmail address');
+  }
+  const chatInput = document.getElementById('chatPhone');
+  if (chatInput) { chatInput.type='email'; chatInput.placeholder='Enter registered Gmail address'; }
+  const contactInput = document.getElementById('contactPhone');
+  if (contactInput) { contactInput.type='email'; contactInput.placeholder='User Gmail address'; }
+
+  // Phone identifiers are no longer used anywhere in the active UI.
+  window.currentPhone = () => '';
+  window.accountEmail = () => {
+    const email = normalizedGmail(window.me?.email);
+    return isGmail(email) ? email : '';
+  };
+
+  window.loginWithPassword = async function () {
+    const email = normalizedGmail(document.getElementById('authPhone')?.value);
+    const password = document.getElementById('authPassword')?.value || '';
+    if (!isGmail(email)) return setMsg('authMsg', 'Sirf valid @gmail.com address se login karein.', true);
+    if (!password) return setMsg('authMsg', 'Password enter karein.', true);
+    try {
+      const { data, error } = await db.auth.signInWithPassword({ email, password });
+      if (error) return setMsg('authMsg', error.message, true);
+      if (!isGmail(data?.user?.email)) {
+        await db.auth.signOut();
+        return setMsg('authMsg', 'Sirf Gmail accounts allowed hain.', true);
+      }
+      me = data.user;
+      await ensureProfile();
+      showApp();
+    } catch (e) { setMsg('authMsg', e.message || String(e), true); }
+  };
+
+  window.signupWithPassword = async function () {
+    const email = normalizedGmail(document.getElementById('authPhone')?.value);
+    const password = document.getElementById('authPassword')?.value || '';
+    if (!isGmail(email)) return setMsg('authMsg', 'Account sirf @gmail.com address se ban sakta hai.', true);
+    if (password.length < 8) return setMsg('authMsg', 'Password kam az kam 8 characters ka rakhein.', true);
+    try {
+      const { data, error } = await db.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: email.split('@')[0] } }
+      });
+      if (error) return setMsg('authMsg', error.message, true);
+      if (data?.session && data?.user) {
+        me = data.user;
+        await ensureProfile();
+        showApp();
+        setMsg('authMsg', 'Gmail account successfully create ho gaya.', false);
+      } else {
+        setMsg('authMsg', 'Signup request submit ho gayi. Apna Gmail inbox check karein aur verification link open karein.', false);
+      }
+    } catch (e) { setMsg('authMsg', e.message || String(e), true); }
+  };
+
+  window.ensureProfile = async function () {
+    if (!me || !isGmail(me.email)) throw new Error('Verified Gmail account required.');
+    const email = normalizedGmail(me.email);
+    const { data, error } = await db.from('profiles').select('*').eq('id', me.id).maybeSingle();
+    if (error) throw error;
+    if (!data) {
+      const { data: created, error: createError } = await db.from('profiles').insert({
+        id: me.id, email, phone_number: null, role: 'customer',
+        full_name: me.user_metadata?.full_name || email.split('@')[0]
+      }).select().single();
+      if (createError) throw createError;
+      myProfile = created;
+    } else {
+      const { data: updated, error: updateError } = await db.from('profiles')
+        .update({ email, phone_number: null })
+        .eq('id', me.id).select().maybeSingle();
+      if (updateError) throw updateError;
+      myProfile = updated || data;
+    }
+  };
+
+  window.loadProfile = async function () {
+    if (!me) return;
+    const { data, error } = await db.from('profiles').select('*').eq('id', me.id).maybeSingle();
+    if (error) return setMsg('profileMsg', error.message, true);
+    if (data) myProfile = data;
+    if (document.getElementById('profileName')) $('profileName').value = myProfile?.full_name || '';
+    if (document.getElementById('profileUsername')) $('profileUsername').value = myProfile?.username || '';
+    if (document.getElementById('profileEmail')) $('profileEmail').value = accountEmail();
+    if (document.getElementById('profileAvatar')) $('profileAvatar').value = myProfile?.avatar_url || '';
+    if (document.getElementById('profileBio')) $('profileBio').value = myProfile?.bio || '';
+    $('topUser').textContent = myProfile?.full_name || accountEmail();
+    if (typeof loadPrivacySettings === 'function') await loadPrivacySettings();
+  };
+
+  window.saveProfile = async function () {
+    const email = accountEmail();
+    if (!email) return setMsg('profileMsg', 'Valid Gmail account required.', true);
+    const payload = {
+      full_name: $('profileName').value.trim(),
+      username: $('profileUsername').value.trim() || null,
+      email,
+      phone_number: null,
+      avatar_url: $('profileAvatar').value.trim() || null,
+      bio: $('profileBio').value.trim(),
+      updated_at: new Date().toISOString()
+    };
+    const { error } = await db.from('profiles').update(payload).eq('id', me.id);
+    if (error) return setMsg('profileMsg', error.message, true);
+    await loadProfile();
+    toast('Profile saved');
+  };
+
+  window.findUserByEmail = async function (value) {
+    const email = normalizedGmail(value);
+    if (!isGmail(email)) return { data: null, error: { message: 'Sirf @gmail.com address se user search karein.' } };
+    const result = await db.rpc('find_profile_by_email', { p_email: email });
+    if (result.error) return { data: null, error: result.error };
+    const rows = Array.isArray(result.data) ? result.data : [];
+    return { data: rows[0] || null, error: null };
+  };
+
+  // Save contacts by authenticated profile UUID; never save or search phone numbers.
+  window.addContact = async function () {
+    if (!me) return toast('Pehle login karein.');
+    const email = normalizedGmail($('contactPhone')?.value);
+    const label = $('contactName')?.value.trim();
+    if (!isGmail(email)) return toast('Registered Gmail address enter karein.');
+    const { data: user, error } = await findUserByEmail(email);
+    if (error) return toast(error.message);
+    if (!user) return toast('Is Gmail se verified registered user nahi mila.');
+    if (user.id === me.id) return toast('Apne aap ko contact mein add nahi kar sakte.');
+    const { error: saveError } = await db.from('contacts').insert({
+      user_id: me.id,
+      contact_profile_id: user.id,
+      contact_phone: null,
+      contact_name: label || user.full_name || user.username || 'Bilal Connect user'
+    });
+    if (saveError) return toast(saveError.code === '23505' ? 'Ye contact pehle se saved hai.' : saveError.message);
+    $('contactPhone').value = '';
+    if ($('contactName')) $('contactName').value = '';
+    await loadContacts();
+    toast('Gmail contact saved.');
+  };
+
+  window.loadContacts = async function () {
+    if (!me) return;
+    const { data, error } = await db.from('contacts')
+      .select('id,contact_profile_id,contact_name,created_at')
+      .eq('user_id', me.id).order('created_at', { ascending: false });
+    if (error) { $('contactsList').innerHTML = '<div class="error">' + esc(error.message) + '</div>'; return; }
+    const ids = [...new Set((data || []).map(x => x.contact_profile_id).filter(Boolean))];
+    const profiles = ids.length
+      ? await db.from('profiles').select('id,full_name,username,avatar_url').in('id', ids)
+      : { data: [], error: null };
+    if (profiles.error) { $('contactsList').innerHTML = '<div class="error">' + esc(profiles.error.message) + '</div>'; return; }
+    $('contactsList').innerHTML = (data || []).map(c => {
+      const p = (profiles.data || []).find(x => x.id === c.contact_profile_id) || {};
+      const name = p.full_name || p.username || c.contact_name || 'Bilal Connect user';
+      return '<div class="item row between"><div class="row grow">' + memberAvatar(p) +
+        '<div><strong>' + esc(name) + '</strong><div class="small muted">Gmail contact</div></div></div>' +
+        '<div class="row"><button class="secondary" onclick="startChatByPhone(\'' + esc(c.contact_profile_id) + '\')">Message</button>' +
+        '<button class="danger" onclick="removeContact(\'' + esc(c.id) + '\')">×</button></div></div>';
+    }).join('') || '<div class="empty">No Gmail contacts saved yet.</div>';
+  };
+
+  // Backwards-compatible handler name used by existing buttons; the argument is Gmail only.
+  window.startChatByPhone = async function (value) {
+    if (!me) return toast('Pehle login karein.');
+    const raw = String(value || $('chatPhone')?.value || '').trim();
+    let user = null;
+    if (/^[0-9a-f-]{36}$/i.test(raw)) {
+      const { data, error } = await db.from('profiles')
+        .select('id,full_name,username,avatar_url,bio').eq('id', raw).maybeSingle();
+      if (error) return toast(error.message);
+      user = data;
+    } else {
+      const email = normalizedGmail(raw);
+      if (!isGmail(email)) return toast('Sirf Gmail address se user search karein.');
+      const result = await findUserByEmail(email);
+      if (result.error) return toast(result.error.message);
+      user = result.data;
+    }
+    if (!user) return toast('Verified Gmail user nahi mila.');
+    if (user.id === me.id) return toast('Apne aap ko message nahi kar sakte.');
+    if ($('chatPhone')) $('chatPhone').value = '';
+    go('chats');
+    await openDirectChat(user.id);
+  };
+})();
+</script>
+
 </body>
 </html>
