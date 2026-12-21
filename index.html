@@ -2967,7 +2967,7 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
   // Re-render status feed with RLS-filtered related users and delegated managers.
   window.loadStatuses = async function(){
     if(!me)return;
-    const {data,error}=await db.from('statuses').select('*,profiles:user_id(full_name,display_name,username,avatar_url)').gt('expires_at',new Date().toISOString()).eq('is_active',true).order('created_at',{ascending:false}).limit(100);
+    const {data,error}=await db.from('statuses').select('*,profiles:user_id(full_name,display_name,username,avatar_url)').order('created_at',{ascending:false}).limit(100);
     if(error){$('statusList').innerHTML='<div class="empty error">'+attr(error.message)+'</div>';return;}
     const statuses=data||[],ids=statuses.map(x=>Number(x.id));
     if(!ids.length){$('statusList').innerHTML='<div class="empty">No active statuses. Apna pehla status share karein.</div>';return;}
