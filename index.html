@@ -186,7 +186,7 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
 </section>
 <section id="page-contacts" class="section"><div class="card"><h2>Contacts</h2><div class="grid2"><input id="contactPhone" type="email" placeholder="User Gmail address"><input id="contactName" placeholder="Contact name"></div><button style="margin-top:9px" onclick="addContact()">Add Gmail contact</button></div><div class="card"><h3>Registered users</h3><p class="small muted">Users ki profile photo aur naam. Kisi ko email se dhoond kar message karein.</p><div class="field"><input id="directorySearch" type="email" placeholder="Enter exact Gmail address" onkeydown="if(event.key==='Enter')searchRegisteredUsers()"><button onclick="searchRegisteredUsers()">Search user</button></div><div id="userDirectory"></div></div><div class="card" id="contactsList"></div></section>
 <section id="page-groups" class="section"><div class="card"><h2>Groups</h2><input id="groupName" placeholder="Group name"><button style="margin-top:9px" onclick="createGroup()">Create group</button></div><div class="card" id="groupsList"></div></section>
-<section id="page-statuses" class="section"><div class="card"><h2>24-hour Status</h2><textarea id="statusText" placeholder="Write a status..."></textarea><div class="grid2"><select id="statusType"><option value="text">Text</option><option value="image">Image</option><option value="video">Video</option></select><select id="statusPrivacy"><option value="public" selected>Everyone</option><option value="contacts">Mutual contacts</option><option value="private">Only me</option></select></div><div class="field"><label>Status photo/video</label><input id="statusMediaFile" type="file" accept="image/*,video/*" onchange="uploadPickedFile(this,'statusMedia','statuses')"><input id="statusMedia" type="hidden"></div><button style="margin-top:9px" onclick="createStatus()">Post status</button></div><div class="card"><div id="statusList" class="statuslist"></div></div></section>
+<section id="page-statuses" class="section"><div class="card"><h2>24-hour Status</h2><textarea id="statusText" placeholder="Write a status..."></textarea><div class="grid2"><select id="statusType"><option value="text">Text</option><option value="image">Image</option><option value="video">Video</option></select><select id="statusPrivacy"><option value="public" selected>Everyone</option><option value="contacts">My Contacts (mutual contacts)</option><option value="contacts_except">My Contacts Except…</option><option value="only_share_with">Only Share With…</option><option value="private">Nobody</option></select></div><div class="field"><label>Status photo/video</label><input id="statusMediaFile" type="file" accept="image/*,video/*" onchange="uploadPickedFile(this,'statusMedia','statuses')"><input id="statusMedia" type="hidden"></div><button style="margin-top:9px" onclick="createStatus()">Post status</button></div><div class="card"><div id="statusList" class="statuslist"></div></div></section>
 <section id="page-profile" class="section"><div class="card"><h2>Your profile</h2><div class="field"><label>Full name</label><input id="profileName"></div><div class="field"><label>Gmail / Email address</label><input id="profileEmail" type="email" placeholder="yourname@gmail.com" autocomplete="email"></div><div class="field"><label>Username</label><input id="profileUsername"></div><div class="field"><label>Profile photo</label><input id="profileAvatar" type="hidden"><input id="profileAvatarFile" type="file" accept="image/*" onchange="uploadPickedFile(this,'profileAvatar','profiles')"></div><div class="field"><label>Bio</label><textarea id="profileBio"></textarea></div><button onclick="saveProfile()">Save profile</button><p id="profileMsg" class="small"></p></div><div class="card"><h3>Privacy settings</h3><div class="field"><label>Status visibility</label><select id="privacyStatus"><option value="contacts">Contacts</option><option value="public">Everyone</option><option value="private">Nobody</option></select></div><div class="field"><label>Profile visibility</label><select id="privacyProfile"><option value="public">Everyone</option><option value="contacts">Contacts</option><option value="private">Only me</option></select></div><button onclick="savePrivacy()">Save privacy</button></div></section>
 <section id="page-notifications" class="section"><div class="card"><h2>Notifications</h2><div id="notificationList"></div></div></section>
 <section id="page-store" class="section"><div class="card"><h2>Products & Services</h2><p class="small muted">Available products aur services yahan se order karein.</p><div id="storeList"></div></div></section>
@@ -3430,6 +3430,87 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
         '<button class="secondary" onclick="event.stopPropagation();commentOnStatus(\''+key+'\')">Comment · '+(comments[key]||0)+'</button></div></article>';
     };
     $('statusList').innerHTML=(ownStatuses.length?'<h3>My Status</h3>'+ownStatuses.map(render).join(''):'')+(others.length?'<h3>Recent Statuses</h3>'+others.map(render).join(''):'');
+  };
+})();
+</script>
+
+
+<script id="bilal-status-audience-permission-ui">
+(() => {
+  const select = document.getElementById('statusPrivacy');
+  if (!select) return;
+  const panel = document.createElement('div');
+  panel.id = 'statusAudiencePanel';
+  panel.className = 'field hidden';
+  panel.innerHTML = '<label id="statusAudienceLabel">Choose contacts</label><div id="statusAudienceChoices" class="card" style="max-height:220px;overflow:auto;margin:0;padding:10px"><div class="muted small">Loading contacts…</div></div><p class="small muted">Only mutual contacts can view a contact-based status. Blocked users are always excluded.</p>';
+  select.closest('.grid2')?.after(panel);
+
+  let loaded = false;
+  async function loadChoices() {
+    const host = document.getElementById('statusAudienceChoices');
+    if (!window.me || !window.db) { host.innerHTML = '<div class="muted small">Login required.</div>'; return; }
+    const {data: contacts, error} = await db.from('contacts')
+      .select('contact_profile_id,contact_name')
+      .eq('user_id', me.id)
+      .not('contact_profile_id','is',null);
+    if (error) { host.innerHTML = '<div class="error small">' + esc(error.message) + '</div>'; return; }
+    const ids = [...new Set((contacts || []).map(c => c.contact_profile_id).filter(Boolean))];
+    if (!ids.length) { host.innerHTML = '<div class="muted small">No contacts saved yet. Add contacts first.</div>'; loaded=true; return; }
+    const {data: profiles, error: profileError} = await db.from('profiles')
+      .select('id,display_name,full_name,username')
+      .in('id', ids);
+    if (profileError) { host.innerHTML = '<div class="error small">' + esc(profileError.message) + '</div>'; return; }
+    const map = new Map((profiles || []).map(p => [p.id,p]));
+    host.innerHTML = contacts.filter(c => c.contact_profile_id && map.has(c.contact_profile_id)).map(c => {
+      const p=map.get(c.contact_profile_id);
+      const name=p.display_name||p.full_name||p.username||c.contact_name||'Contact';
+      return '<label class="row item" style="gap:10px;cursor:pointer"><input type="checkbox" class="status-audience-person" value="'+p.id+'" style="width:auto"><span>'+esc(name)+'</span></label>';
+    }).join('') || '<div class="muted small">No available contacts.</div>';
+    loaded=true;
+  }
+  function syncPanel() {
+    const mode=select.value;
+    const show=mode==='contacts_except'||mode==='only_share_with';
+    panel.classList.toggle('hidden',!show);
+    document.getElementById('statusAudienceLabel').textContent =
+      mode==='contacts_except' ? 'Hide status from these contacts' : 'Share status only with these contacts';
+    if (show && !loaded) loadChoices();
+  }
+  select.addEventListener('change',syncPanel);
+  syncPanel();
+
+  window.createStatus = async function() {
+    try {
+      const user = await getSignedInUser();
+      const caption = document.getElementById('statusText').value.trim();
+      const url = document.getElementById('statusMedia').value.trim();
+      const type = document.getElementById('statusType')?.value || (url ? (/\.(mp4|webm|ogg|mov)(\?|$)/i.test(url)?'video':'image') : 'text');
+      const privacy = select.value || 'contacts';
+      if (!caption && !url) return toast('Status ke liye text ya media select karein.');
+      const audience = [...document.querySelectorAll('.status-audience-person:checked')].map(x => x.value);
+      if (privacy==='only_share_with' && !audience.length) return toast('Only Share With ke liye kam az kam aik contact select karein.');
+      const {data: status, error} = await db.from('statuses').insert({
+        user_id:user.id, caption, media_url:url||null, media_type:type,
+        privacy, is_active:true, expires_at:new Date(Date.now()+86400000).toISOString()
+      }).select('id').single();
+      if (error) throw error;
+      if (audience.length) {
+        const action = privacy==='contacts_except' ? 'exclude' : 'include';
+        const {error: audienceError} = await db.from('status_audience').insert(
+          audience.map(profile_id => ({status_id:status.id,profile_id,audience_action:action}))
+        );
+        if (audienceError) {
+          await db.from('statuses').delete().eq('id',status.id).eq('user_id',user.id);
+          throw audienceError;
+        }
+      }
+      document.getElementById('statusText').value='';
+      document.getElementById('statusMedia').value='';
+      if(document.getElementById('statusMediaFile'))document.getElementById('statusMediaFile').value='';
+      document.querySelectorAll('.status-audience-person').forEach(x=>x.checked=false);
+      toast('Status successfully posted. Audience permission apply ho gayi.');
+      await loadStatuses();
+    } catch(e) { toast('Status post nahi hua: '+(e.message||e)); }
   };
 })();
 </script>
