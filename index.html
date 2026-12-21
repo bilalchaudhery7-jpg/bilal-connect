@@ -1162,6 +1162,22 @@ async function endCall(silent=false){
 
 
 <script id="bilal-call-db-signaling">
+function bcCallIceServers(){
+  const servers=[{urls:["stun:stun.l.google.com:19302","stun:stun1.l.google.com:19302"]}];
+  if(Array.isArray(window.BC_TURN_SERVERS)) servers.push(...window.BC_TURN_SERVERS);
+  return servers;
+}
+function bcCallAttachRemote(event){
+  const video=document.getElementById("remoteVideo"); if(!video)return;
+  const stream=event.streams?.[0] || new MediaStream([event.track]);
+  video.srcObject=stream; video.play?.().catch(()=>{});
+  const state=document.getElementById("callState"); if(state)state.textContent="Connected";
+}
+async function bcCallFlushIce(){
+  if(!callPeer?.remoteDescription)return;
+  const queued=callIceQueue.splice(0);
+  for(const candidate of queued){try{await callPeer.addIceCandidate(new RTCIceCandidate(candidate));}catch(error){console.warn("Skipping invalid/expired ICE candidate",error);}}
+}
 async function setupCallListener(){
   if(!me)return;
   if(callListener){try{await db.removeChannel(callListener);}catch(e){} callListener=null;}
@@ -1181,11 +1197,11 @@ async function startCall(video){
   if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)return toast("Calls ke liye HTTPS website/localhost aur microphone-camera permission zaroori hai.");
   try{
     await setupCallListener();
-    callRemoteId=activeChat.id;callIsVideo=!!video;
+    callRemoteId=activeChat.id;callIsVideo=!!video;callIceQueue=[];
     showCallOverlay(activeChat.name,"Calling… doosre user ke online hone ka intezar hai",callIsVideo,false);
     callLocalStream=await bcGetMediaStream(callIsVideo);
     $("localVideo").srcObject=callLocalStream;
-    callPeer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+    callPeer=new RTCPeerConnection({iceServers:bcCallIceServers(),iceCandidatePoolSize:4});
     callLocalStream.getTracks().forEach(track=>callPeer.addTrack(track,callLocalStream));
     callPeer.ontrack=bcCallAttachRemote;
     callPeer.onicecandidate=e=>{if(e.candidate&&callRemoteId)sendCallSignal(callRemoteId,{type:"ice",candidate:e.candidate}).catch(err=>toast(err.message));};
@@ -1203,10 +1219,10 @@ async function handleCallSignal(msg){
     if(navigator.vibrate)navigator.vibrate([250,120,250]);
   }else if(msg.type==="answer"&&callPeer){
     await callPeer.setRemoteDescription(new RTCSessionDescription(msg.answer));
-    for(const c of callIceQueue)await callPeer.addIceCandidate(new RTCIceCandidate(c));callIceQueue=[];
+    await bcCallFlushIce();
     $("callState").textContent="Connected";
-  }else if(msg.type==="ice"&&callPeer){
-    if(callPeer.remoteDescription)await callPeer.addIceCandidate(new RTCIceCandidate(msg.candidate));
+  }else if(msg.type==="ice"&&msg.candidate){
+    if(callPeer?.remoteDescription){try{await callPeer.addIceCandidate(new RTCIceCandidate(msg.candidate));}catch(error){console.warn("ICE candidate rejected",error);}}
     else callIceQueue.push(msg.candidate);
   }else if(msg.type==="end"){
     await endCall(true);toast("Call ended");
@@ -1219,12 +1235,12 @@ async function answerIncomingCall(){
   try{
     callLocalStream=await bcGetMediaStream(callIsVideo);
     $("localVideo").srcObject=callLocalStream;
-    callPeer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+    callPeer=new RTCPeerConnection({iceServers:bcCallIceServers(),iceCandidatePoolSize:4});
     callLocalStream.getTracks().forEach(track=>callPeer.addTrack(track,callLocalStream));
     callPeer.ontrack=bcCallAttachRemote;
     callPeer.onicecandidate=e=>{if(e.candidate&&callRemoteId)sendCallSignal(callRemoteId,{type:"ice",candidate:e.candidate}).catch(err=>toast(err.message));};
     await callPeer.setRemoteDescription(new RTCSessionDescription(incomingCallOffer.offer));
-    for(const c of callIceQueue)await callPeer.addIceCandidate(new RTCIceCandidate(c));callIceQueue=[];
+    await bcCallFlushIce();
     const answer=await callPeer.createAnswer();await callPeer.setLocalDescription(answer);
     await sendCallSignal(callRemoteId,{type:"answer",answer});
     incomingCallOffer=null;$("answerCallBtn").classList.add("hidden");$("callState").textContent="Connecting…";
