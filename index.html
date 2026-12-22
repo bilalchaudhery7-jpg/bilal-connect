@@ -2414,22 +2414,52 @@ body.dark-mode .chat-compose{background:#111b21}
   };
 
   window.createGroup = async function(){
-    const name=String($id('groupName')?.value||'').trim();
+    if(!me?.id)return toast('Pehle Gmail account se login karein.');
+    const field=$id('groupName');
+    const name=String(field?.value||'').trim();
     if(!name)return toast('Group name required.');
-    const {data:group,error}=await window.db.from('groups').insert({name,creator_id:me.id}).select().single();
-    if(error)return toast(error.message);
-    // Database trigger adds the creator to group_auth_members automatically.
-    $id('groupName').value='';toast('Group created.');
-    activeChat={type:'group',id:group.id,name:group.name};
-    await loadGroups();
+    if(name.length>80)return toast('Group name 80 characters se chhota rakhein.');
+    if(window.__bcCreatingGroup)return;
+    window.__bcCreatingGroup=true;
+    const button=field?.parentElement?.querySelector('button[onclick*="createGroup"]');
+    if(button)button.disabled=true;
+    try{
+      const {data:group,error}=await window.db.from('groups')
+        .insert({name,creator_id:me.id}).select('id,name,creator_id').single();
+      if(error)throw error;
+      // A database trigger creates the owner's UUID membership atomically.
+      const {data:membership,error:memberError}=await window.db.from('group_auth_members')
+        .select('group_id,user_id').eq('group_id',group.id).eq('user_id',me.id).maybeSingle();
+      if(memberError)throw memberError;
+      if(!membership)throw new Error('Group create hua lekin owner membership verify nahi hui. Database trigger check karein.');
+      if(field)field.value='';
+      activeChat={type:'group',id:group.id,name:group.name};
+      await loadGroups();
+      toast('Group created. Aap owner hain; Members / Settings se edit kar sakte hain.');
+    }catch(error){console.error('[Group create]',error);toast('Group create nahi hua: '+(error?.message||'Unknown error'));}
+    finally{window.__bcCreatingGroup=false;if(button)button.disabled=false;}
   };
 
   window.loadGroups = async function(){
     if(!me)return;
-    const {data,error}=await window.db.from('group_auth_members').select('group_id,role,groups(id,name,creator_id)').eq('user_id',me.id);
-    $id('groupsList').innerHTML=error?window.escHtml(error.message):(data||[]).map(x=>
-      `<div class="item row between"><strong>${esc(x.groups?.name||'Group')}</strong><div class="row"><button class="secondary" onclick="chooseGroupChat('${x.group_id}','${esc(x.groups?.name||'Group')}');go('chats')">Open chat</button><button class="secondary" onclick="showGroupMembers('${x.group_id}')">Members</button></div></div>`
-    ).join('')||'<div class="empty">No groups joined yet.</div>';
+    const {data,error}=await window.db.from('group_auth_members')
+      .select('group_id,role,groups(id,name,creator_id,description,avatar_url)')
+      .eq('user_id',me.id);
+    const host=$id('groupsList');
+    if(error){host.innerHTML='<div class="empty error">'+window.escHtml(error.message)+'</div>';return;}
+    host.innerHTML=(data||[]).filter(x=>x.groups).map(x=>{
+      const g=x.groups;
+      const isOwner=g.creator_id===me.id;
+      const isGroupAdmin=x.role==='admin'||x.role==='owner';
+      const title=esc(g.name||'Group');
+      return `<div class="item row between" style="gap:10px;flex-wrap:wrap">
+        <div class="grow"><strong>${title}</strong><div class="small muted">${esc(x.role||'member')}</div></div>
+        <div class="row" style="flex-wrap:wrap">
+          <button class="secondary" onclick="chooseGroupChat('${x.group_id}','${title.replace(/'/g,'&#39;')}');go('chats')">Open chat</button>
+          <button class="secondary" onclick="showGroupMembers('${x.group_id}')">Members / Settings${isOwner||isGroupAdmin?' · Edit':''}</button>
+        </div>
+      </div>`;
+    }).join('')||'<div class="empty">No groups joined yet. Create your own group above.</div>';
   };
 
   window.showGroupMembers = async function(groupId){
@@ -5726,18 +5756,34 @@ window.adminLoadUsers=async function(){
       shareText=caption||'Bilal Connect post';
       // Load the official Capacitor plugins against one shared Capacitor Core instance.
       const loadNativeSharePlugins=async()=>{
-        const [fsMod,shareMod]=await Promise.all([
-          import('@capacitor/filesystem'),
-          import('@capacitor/share')
-        ]);
-        // Prefer Capacitor's native registry when available; otherwise use the
-        // package proxy bound to the app's shared @capacitor/core import map.
+        // Capacitor's native registry must be checked BEFORE network-backed ESM imports.
+        // The previous Promise.all(import(...)) path failed outright when esm.sh was
+        // unavailable, even when Android had already registered the native plugins.
         const nativePlugins=window.Capacitor?.Plugins||{};
-        const Filesystem=fsMod.Filesystem||fsMod.default?.Filesystem||nativePlugins.Filesystem;
-        const Directory=fsMod.Directory||fsMod.default?.Directory;
-        const Share=shareMod.Share||shareMod.default?.Share||nativePlugins.Share;
+        let Filesystem=nativePlugins.Filesystem;
+        let Share=nativePlugins.Share;
+        let Directory=null;
+        if(Filesystem?.writeFile&&Filesystem?.getUri&&Share?.share){
+          try{
+            const fsMod=await import('@capacitor/filesystem');
+            Directory=fsMod.Directory||fsMod.default?.Directory;
+          }catch(registryImportError){console.warn('[Native share] Directory enum import unavailable; using Cache=2.',registryImportError);}
+          Directory=Directory||{Cache:'CACHE'};
+          return {Filesystem,Directory,Share};
+        }
+        try{
+          const [fsMod,shareMod]=await Promise.all([
+            import('@capacitor/filesystem'),
+            import('@capacitor/share')
+          ]);
+          Filesystem=fsMod.Filesystem||fsMod.default?.Filesystem||nativePlugins.Filesystem;
+          Directory=fsMod.Directory||fsMod.default?.Directory;
+          Share=shareMod.Share||shareMod.default?.Share||nativePlugins.Share;
+        }catch(importError){
+          throw new Error('Native Filesystem/Share plugin JavaScript bridge load nahi hua: '+(importError?.message||importError));
+        }
         if(!Filesystem?.writeFile||!Filesystem?.getUri||!Directory?.Cache||!Share?.share)
-          throw new Error('Capacitor Filesystem/Share plugin registration missing. Please install the latest Bilal Connect APK.');
+          throw new Error('Capacitor Filesystem/Share plugin Android APK mein register nahi hai. Updated APK install/sync required.');
         return {Filesystem,Directory,Share};
       };
 
