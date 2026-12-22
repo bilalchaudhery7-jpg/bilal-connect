@@ -1472,15 +1472,42 @@ function bcRenderMessage(m){
   const time=m.created_at?new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'';
   return `<div class="bubble ${mine?'mine':''}" data-message-id="${esc(m.id)}">${body}<div class="small muted">${time}${m.edited_at?' · edited':''}</div>${!deleted?`<div class="row" style="gap:4px;flex-wrap:wrap;margin-top:5px"><button class="secondary small" onclick="replyToMessage('${m.id}')">↩ Reply</button><button class="secondary small" onclick="reactToMessage('${m.id}','❤️')">❤️</button><button class="secondary small" onclick="reactToMessage('${m.id}','👍')">👍</button><button class="secondary small" onclick="starMessage('${m.id}')">☆ Star</button>${mine?`<button class="secondary small" onclick="editMessage('${m.id}','${esc(text).replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')">Edit</button><button class="secondary small" onclick="deleteMessage('${m.id}')">Delete</button>`:''}</div>`:''}</div>`;
 }
+function bcChatLocalKey(kind,id,suffix='messages'){return 'bc_'+suffix+'_v1_'+String(me?.id||'guest')+'_'+String(kind)+'_'+String(id);}
+function bcChatCutoff(){try{return Number(localStorage.getItem(bcChatLocalKey(activeChat.type,activeChat.id,'cleared_at'))||0)}catch(_){return 0}}
+function bcRenderCachedMessages(data){
+  const cutoff=bcChatCutoff();
+  const visible=(data||[]).filter(m=>!cutoff||new Date(m.created_at||0).getTime()>cutoff);
+  $('chatMessages').innerHTML=visible.map(bcRenderMessage).join('')||'<div class="empty">No saved messages in this chat.</div>';
+  $('chatMessages').scrollTop=$('chatMessages').scrollHeight;
+}
+async function clearCurrentChatForMe(){
+  if(!activeChat||!me)return toast('Pehle chat select karein');
+  if(!confirm('Is chat ko sirf apne device/account par clear karna hai? Doosre user ke messages delete nahi honge.'))return;
+  try{
+    localStorage.setItem(bcChatLocalKey(activeChat.type,activeChat.id,'cleared_at'),String(Date.now()));
+    localStorage.setItem(bcChatLocalKey(activeChat.type,activeChat.id),JSON.stringify([]));
+  }catch(e){return toast('Chat clear nahi hui: device storage full hai');}
+  $('chatMessages').innerHTML='<div class="empty">Chat cleared for you. New messages will still arrive.</div>';
+  toast('Chat aap ke liye clear ho gayi');
+  if(typeof loadChatList==='function')await loadChatList();
+}
 async function loadMessages(){
   if(!activeChat||!me)return;
+  const key=bcChatLocalKey(activeChat.type,activeChat.id);
   let q=db.from('chat_messages').select('*').order('created_at',{ascending:true}).limit(150);
   q=activeChat.type==='direct'?q.or(`and(sender_id.eq.${me.id},receiver_id.eq.${activeChat.id}),and(sender_id.eq.${activeChat.id},receiver_id.eq.${me.id})`):q.eq('group_id',activeChat.id);
-  const {data,error}=await q;if(error){$('chatMessages').innerHTML=`<p class="error">${window.escHtml(error.message)}</p>`;return;}
-  $('chatMessages').innerHTML=(data||[]).map(bcRenderMessage).join('')||'<div class="empty">No messages yet.</div>';
-  $('chatMessages').scrollTop=$('chatMessages').scrollHeight;
-  // Mark received messages as delivered/read where permitted by the companion SQL.
-  const incoming=(data||[]).filter(m=>m.sender_id!==me.id).map(m=>({message_id:m.id,user_id:me.id,status:'read',read_at:new Date().toISOString()}));
+  const {data,error}=await q;
+  if(error){
+    let cached=[];try{cached=JSON.parse(localStorage.getItem(key)||'[]')}catch(_){}
+    if(cached.length){bcRenderCachedMessages(cached);toast('Offline mode: saved messages shown');}
+    else $('chatMessages').innerHTML='<div class="empty">Internet nahi hai aur is chat ka saved data abhi available nahi.</div>';
+    return;
+  }
+  const rows=data||[];
+  try{localStorage.setItem(key,JSON.stringify(rows));}catch(e){console.warn('Chat offline cache full',e);}
+  bcRenderCachedMessages(rows);
+  if(!navigator.onLine)return;
+  const incoming=rows.filter(m=>m.sender_id!==me.id).map(m=>({message_id:m.id,user_id:me.id,status:'read',read_at:new Date().toISOString()}));
   if(incoming.length)await db.from('message_receipts').upsert(incoming,{onConflict:'message_id,user_id'});
 }
 async function sendMessage(){
@@ -1501,7 +1528,7 @@ async function blockCurrentChat(){if(!activeChat||activeChat.type!=='direct')ret
 async function muteCurrentChat(){if(!activeChat)return;const payload={user_id:me.id,chat_type:activeChat.type,chat_id:String(activeChat.id),is_muted:true};const {error}=await db.from('chat_preferences').upsert(payload,{onConflict:'user_id,chat_type,chat_id'});if(error)return toast(error.message);toast('Chat muted');}
 async function pinCurrentChat(){if(!activeChat)return;const payload={user_id:me.id,chat_type:activeChat.type,chat_id:String(activeChat.id),is_pinned:true};const {error}=await db.from('chat_preferences').upsert(payload,{onConflict:'user_id,chat_type,chat_id'});if(error)return toast(error.message);toast('Chat pinned');}
 // Add quick chat controls without replacing the existing project layout.
-(function addChatActions(){const h=document.querySelector('.chat-conversation-header');if(!h||document.getElementById('bcChatMore'))return;const b=document.createElement('button');b.id='bcChatMore';b.className='secondary';b.type='button';b.textContent='⋮';b.title='Chat options';b.onclick=()=>{const action=prompt('Chat options: mute, pin, block');if(action==='mute')muteCurrentChat();else if(action==='pin')pinCurrentChat();else if(action==='block')blockCurrentChat();};h.appendChild(b);})();
+(function addChatActions(){const h=document.querySelector('.chat-conversation-header');if(!h||document.getElementById('bcChatMore'))return;const b=document.createElement('button');b.id='bcChatMore';b.className='secondary';b.type='button';b.textContent='⋮';b.title='Chat options';b.onclick=()=>{const action=prompt('Chat options: mute, pin, block, clear');if(action==='mute')muteCurrentChat();else if(action==='pin')pinCurrentChat();else if(action==='block')blockCurrentChat();else if(action==='clear')clearCurrentChatForMe();};h.appendChild(b);})();
 </script>
 
 
