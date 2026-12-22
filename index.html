@@ -1264,7 +1264,7 @@ async function setupCallListener(){
     const previous=callListener;
     callListener=null;
     if(previous){try{await window.db.removeChannel(previous);}catch(error){console.warn("Old call listener cleanup:",error);}}
-    const channel=window.db.channel("bilal-call-inbox-"+me.id);
+    const channelTopic="bilal-call-inbox-"+me.id+"-"+Date.now()+"-"+Math.random().toString(36).slice(2);\n    const channel=window.db.channel(channelTopic);
     // All event handlers are registered before subscribe() is ever called.
     channel.on("postgres_changes",{event:"INSERT",schema:"public",table:"call_signals",filter:"to_user=eq."+me.id},
       async(payload)=>{
