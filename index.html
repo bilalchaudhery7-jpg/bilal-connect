@@ -5081,3 +5081,32 @@ window.adminLoadUsers=async function(){
   };
 })();
 </script>
+
+<script id="bilal-connect-post-comments-schema-fix">
+(() => {
+  const db=window.db;
+  const esc=v=>window.escHtml?window.escHtml(String(v??'')):String(v??'');
+  window.openComments=async function(postId){
+    $('modalTitle').textContent='Post comments';
+    $('modalBody').innerHTML='<div id="commentsArea">Loading comments…</div><textarea id="commentText" placeholder="Write a comment"></textarea><button onclick="addComment('+Number(postId)+')">Comment</button>';
+    $('modal').classList.remove('hidden');
+    const {data,error}=await db.from('post_comments').select('id,user_id,content,created_at').eq('post_id',postId).order('created_at',{ascending:true});
+    if(error){$('commentsArea').innerHTML=esc(error.message);return;}
+    const ids=[...new Set((data||[]).map(c=>c.user_id))];
+    const pr=ids.length?await db.from('profiles').select('id,full_name,display_name,username').in('id',ids):{data:[]};
+    $('commentsArea').innerHTML=(data||[]).map(c=>{
+      const p=(pr.data||[]).find(x=>x.id===c.user_id)||{};
+      return '<div class="item"><strong>'+esc(p.full_name||p.display_name||p.username||'Member')+'</strong><p>'+esc(c.content||'')+'</p></div>';
+    }).join('')||'No comments yet';
+  };
+  window.addComment=async function(postId){
+    if(!window.me)return toast('Pehle login karein.');
+    const content=$('commentText')?.value.trim()||'';
+    if(!content)return toast('Comment likhein.');
+    const {error}=await db.from('post_comments').insert({post_id:postId,user_id:window.me.id,content});
+    if(error)return toast(error.message);
+    await window.openComments(postId);
+    await window.loadFeed();
+  };
+})();
+</script>
