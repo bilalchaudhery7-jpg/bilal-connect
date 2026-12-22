@@ -1460,6 +1460,7 @@ async function sendChatAttachment(input){
     const type=mime.startsWith('image/')?'image':mime.startsWith('video/')?'video':mime.startsWith('audio/')?'audio':'file';
     const {error:sendError}=await window.db.from('chat_messages').insert(bcPayload('',type,{url:pub.publicUrl,name:file.name,mime,size:file.size}));
     if(sendError)throw sendError;
+    if(activeChat.type==='direct'&&activeChat.id)void bcSendPush(activeChat.id,'message',type==='audio'?'🎤 Voice message':type==='video'?'🎥 Video attachment':type==='image'?'📷 Photo':'📎 File attachment');
     toast('Attachment send ho gayi');await loadMessages();await loadChatList();
   }catch(e){console.error('Bilal Connect attachment upload failed',e);toast('Attachment error: '+(e.message||e));}finally{input.value='';}
 }
@@ -1495,6 +1496,7 @@ async function toggleVoiceRecording(){
         const {data:pub}=window.db.storage.from('bilal-connect-media').getPublicUrl(uploaded.path);
         const {error}=await window.db.from('chat_messages').insert(bcPayload('', 'audio',{url:pub.publicUrl,name:'Voice message',mime,size:blob.size}));
         if(error)throw error;
+        if(activeChat.type==='direct'&&activeChat.id)void bcSendPush(activeChat.id,'message','🎤 Voice message');
         await loadMessages();await loadChatList();toast('Voice message send ho gaya');
       }catch(e){console.error('Bilal Connect voice upload failed',e);toast('Voice message error: '+(e.message||e));}
     };
@@ -3944,6 +3946,7 @@ adminLoadUsers=async function(){
 
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <script src="./onesignal-client.js" defer></script>
+<script src="./onesignal-native.js" defer></script>
 
 
 <script id="bc-status-permission-controls-fix">
