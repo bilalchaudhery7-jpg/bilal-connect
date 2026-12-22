@@ -4155,6 +4155,102 @@ window.loginWithGoogle = async function () {
     await window.loadMessages();
     if (typeof window.loadChatList === 'function') await window.loadChatList();
   };
+  // Offline chat cache: keep a bounded copy of the latest messages per chat.
+  const BC_OFFLINE_CHAT_LIMIT = 100;
+  const bcOfflineKey = (chat) => 'bc_offline_chat_v2_' + me.id + '_' + chat.type + '_' + chat.id;
+  const bcGlobalClearKey = () => 'bc_all_chats_cleared_v2_' + me.id;
+  const bcCacheMessages = (chat, rows) => {
+    try {
+      const safeRows = (rows || []).slice(-BC_OFFLINE_CHAT_LIMIT);
+      localStorage.setItem(bcOfflineKey(chat), JSON.stringify(safeRows));
+    } catch (err) {
+      // Recover quota by removing oldest Bilal Connect chat caches, then retry once.
+      try {
+        const keys = Object.keys(localStorage).filter(k => k.startsWith('bc_offline_chat_v2_' + me.id + '_'));
+        keys.slice(0, Math.max(1, Math.ceil(keys.length / 2))).forEach(k => localStorage.removeItem(k));
+        localStorage.setItem(bcOfflineKey(chat), JSON.stringify((rows || []).slice(-40)));
+      } catch (retryErr) { console.warn('Offline chat cache full; cache skipped.', retryErr); }
+    }
+  };
+  const bcReadCachedMessages = (chat) => {
+    try { return JSON.parse(localStorage.getItem(bcOfflineKey(chat)) || '[]'); }
+    catch (_) { return []; }
+  };
+  const bcFilterClearedMessages = async (chat, rows) => {
+    const pref = await db.from('chat_preferences').select('cleared_before')
+      .eq('user_id', me.id).eq('chat_type', chat.type).eq('chat_id', String(chat.id)).maybeSingle();
+    const globalCutoff = Number(localStorage.getItem(bcGlobalClearKey()) || 0);
+    const perChatCutoff = pref.data?.cleared_before ? new Date(pref.data.cleared_before).getTime() : 0;
+    const cutoff = Math.max(globalCutoff, perChatCutoff);
+    return (rows || []).filter(m => !cutoff || new Date(m.created_at).getTime() > cutoff);
+  };
+  window.clearAllChatsForMe = async function() {
+    if (!me) return toast('Pehle login karein.');
+    if (!confirm('Apni tamam chats ki purani history clear karni hai? Ye sirf aap ke account par hide hogi; doosre users ke messages delete nahi honge.')) return;
+    const cutoff = new Date().toISOString();
+    const { data: prefs, error: prefError } = await db.from('chat_preferences')
+      .select('chat_type,chat_id').eq('user_id', me.id);
+    if (prefError) return toast('Clear all failed: ' + prefError.message);
+    const rows = await db.from('chat_messages').select('sender_id,receiver_id,group_id')
+      .or('sender_id.eq.' + me.id + ',receiver_id.eq.' + me.id).limit(5000);
+    if (rows.error) return toast('Chats list load nahi hui: ' + rows.error.message);
+    const chats = new Map();
+    (rows.data || []).forEach(m => {
+      if (m.group_id) chats.set('group:' + m.group_id, {user_id:me.id,chat_type:'group',chat_id:String(m.group_id),cleared_before:cutoff});
+      else {
+        const other = m.sender_id === me.id ? m.receiver_id : m.sender_id;
+        if (other) chats.set('direct:' + other, {user_id:me.id,chat_type:'direct',chat_id:String(other),cleared_before:cutoff});
+      }
+    });
+    (prefs || []).forEach(p => chats.set(p.chat_type + ':' + p.chat_id, {user_id:me.id,chat_type:p.chat_type,chat_id:String(p.chat_id),cleared_before:cutoff}));
+    if (chats.size) {
+      const saved = await db.from('chat_preferences').upsert([...chats.values()], {onConflict:'user_id,chat_type,chat_id'});
+      if (saved.error) return toast('Clear all failed: ' + saved.error.message);
+    }
+    try {
+      localStorage.setItem(bcGlobalClearKey(), String(new Date(cutoff).getTime()));
+      Object.keys(localStorage).filter(k => k.startsWith('bc_offline_chat_v2_' + me.id + '_') || k.startsWith('bc_messages_v1_' + me.id + '_')).forEach(k => localStorage.removeItem(k));
+    } catch (err) { console.warn('Could not clear local chat cache:', err); }
+    if ($('chatMessages')) $('chatMessages').innerHTML = '<div class="empty">All old chats cleared for you. New messages will appear here.</div>';
+    await window.loadChatList?.();
+    toast('All chats cleared for your account. Other users ki history safe hai.');
+  };
+  // Replace final loader with bounded offline cache and account-specific clear cutoff.
+  window.loadMessages = async function() {
+    if (!me || !activeChat) return;
+    const chat = {type:activeChat.type,id:activeChat.id};
+    let q = db.from('chat_messages').select('*').order('created_at', {ascending:true}).limit(BC_OFFLINE_CHAT_LIMIT);
+    q = chat.type === 'direct'
+      ? q.or('and(sender_id.eq.' + me.id + ',receiver_id.eq.' + chat.id + '),and(sender_id.eq.' + chat.id + ',receiver_id.eq.' + me.id + ')')
+      : q.eq('group_id', chat.id);
+    const {data,error} = await q;
+    if (error) {
+      const cached = await bcFilterClearedMessages(chat, bcReadCachedMessages(chat));
+      $('chatMessages').innerHTML = cached.map(m => bcRenderMessage(m)).join('') || '<div class="empty">Offline: is chat ki saved history available nahi.</div>';
+      toast('Offline mode: saved chat history shown');
+      return;
+    }
+    const visible = await bcFilterClearedMessages(chat, data || []);
+    bcCacheMessages(chat, visible);
+    $('chatMessages').innerHTML = visible.map(m => bcRenderMessage(m)).join('') || '<div class="empty">No messages yet.</div>';
+    $('chatMessages').scrollTop = $('chatMessages').scrollHeight;
+    if (navigator.onLine) {
+      const incoming = visible.filter(m => m.sender_id !== me.id)
+        .map(m => ({message_id:m.id,user_id:me.id,status:'read',read_at:new Date().toISOString()}));
+      if (incoming.length) {
+        const receipt = await db.from('message_receipts').upsert(incoming,{onConflict:'message_id,user_id'});
+        if (receipt.error) console.warn('Read receipts:', receipt.error.message);
+      }
+    }
+  };
+  const chatHeading = document.querySelector('.chat-list-heading');
+  if (chatHeading && !$('bcClearAllChats')) {
+    const clearBtn = document.createElement('button');
+    clearBtn.id = 'bcClearAllChats'; clearBtn.type = 'button'; clearBtn.className = 'secondary';
+    clearBtn.textContent = 'Clear all'; clearBtn.title = 'Clear all chat history for your account';
+    clearBtn.onclick = () => window.clearAllChatsForMe();
+    chatHeading.appendChild(clearBtn);
+  }
   // Explain the actual rule in the UI instead of asking both users to save contacts.
   const note = document.querySelector('#page-chats .chat-start-card > p.small.muted');
   if (note) note.textContent = 'Kisi bhi verified Bilal Connect Gmail user ko search karke private chat shuru karein. Dono taraf contact save hona zaroori nahi. Block kiye gaye users chat nahi kar sakte.';
