@@ -6168,3 +6168,95 @@ window.adminLoadUsers=async function(){
   console.info('[Bilal Connect] Account-private offline screen snapshots enabled.');
 })();
 </script>
+
+
+<script id="bc-read-on-chat-open-v6">
+(() => {
+  'use strict';
+  let marking = false;
+  let pending = false;
+
+  async function markActiveDirectChatRead() {
+    const user = window.me;
+    const chat = window.activeChat;
+    const db = window.db;
+    if (!user?.id || !chat || chat.type !== 'direct' || !chat.id || !db || !navigator.onLine) return;
+    if (marking) { pending = true; return; }
+    marking = true;
+    try {
+      // Only acknowledge messages addressed to the signed-in user from this chat.
+      const { data: messages, error } = await db.from('chat_messages')
+        .select('id')
+        .eq('receiver_id', user.id)
+        .eq('sender_id', chat.id)
+        .is('group_id', null)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false })
+        .limit(1000);
+      if (error) throw error;
+      const ids = (messages || []).map(row => row.id).filter(id => id != null);
+      if (!ids.length) return;
+      const readAt = new Date().toISOString();
+      const receipts = ids.map(message_id => ({
+        message_id,
+        user_id: user.id,
+        status: 'read',
+        read_at: readAt
+      }));
+      const { error: receiptError } = await db.from('message_receipts')
+        .upsert(receipts, { onConflict: 'message_id,user_id' });
+      if (receiptError) throw receiptError;
+
+      // Refresh the two unread counters only after Supabase confirms the receipts.
+      if (typeof window.bcSyncAllUnread === 'function') await window.bcSyncAllUnread();
+      console.info('[Bilal Connect] Read receipts saved for active direct chat:', ids.length);
+    } catch (error) {
+      console.error('[Bilal Connect] Could not save chat read receipts:', error?.message || error);
+      if (typeof window.toast === 'function') window.toast('Read status save nahi hua. Internet check karke chat dobara kholein.');
+    } finally {
+      marking = false;
+      if (pending) { pending = false; void markActiveDirectChatRead(); }
+    }
+  }
+
+  window.bcMarkActiveDirectChatRead = markActiveDirectChatRead;
+
+  const oldLoadMessages = window.loadMessages;
+  if (typeof oldLoadMessages === 'function' && !oldLoadMessages.__bcReadV6) {
+    const wrappedLoadMessages = async function (...args) {
+      const result = await oldLoadMessages.apply(this, args);
+      await markActiveDirectChatRead();
+      return result;
+    };
+    wrappedLoadMessages.__bcReadV6 = true;
+    window.loadMessages = wrappedLoadMessages;
+  }
+
+  const oldOpenDirectChat = window.openDirectChat;
+  if (typeof oldOpenDirectChat === 'function' && !oldOpenDirectChat.__bcReadV6) {
+    const wrappedOpenDirectChat = async function (...args) {
+      const result = await oldOpenDirectChat.apply(this, args);
+      await markActiveDirectChatRead();
+      return result;
+    };
+    wrappedOpenDirectChat.__bcReadV6 = true;
+    window.openDirectChat = wrappedOpenDirectChat;
+  }
+
+  const oldShowApp = window.showApp;
+  if (typeof oldShowApp === 'function' && !oldShowApp.__bcReadV6) {
+    const wrappedShowApp = function (...args) {
+      const result = oldShowApp.apply(this, args);
+      return result;
+    };
+    wrappedShowApp.__bcReadV6 = true;
+    window.showApp = wrappedShowApp;
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void markActiveDirectChatRead();
+  });
+  window.addEventListener('online', () => void markActiveDirectChatRead());
+  console.info('[Bilal Connect] Read-on-open v6 enabled.');
+})();
+</script>
