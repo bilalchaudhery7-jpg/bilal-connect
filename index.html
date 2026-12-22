@@ -1553,8 +1553,7 @@ async function loadMessages(){
   try{localStorage.setItem(key,JSON.stringify(rows));}catch(e){console.warn('Chat offline cache full',e);}
   bcRenderCachedMessages(rows);
   if(!navigator.onLine)return;
-  const incoming=rows.filter(m=>m.sender_id!==me.id).map(m=>({message_id:m.id,user_id:me.id,status:'read',read_at:new Date().toISOString()}));
-  if(incoming.length)await window.db.from('message_receipts').upsert(incoming,{onConflict:'message_id,user_id'});
+  // Opening a chat does not clear unread state. It is cleared only when the sender profile is opened.
 }
 async function sendMessage(){
   if(!activeChat)return toast('Pehle chat select karein');
@@ -4301,14 +4300,7 @@ window.loginWithGoogle = async function () {
     bcCacheMessages(chat, visible);
     $('chatMessages').innerHTML = visible.map(m => bcRenderMessage(m)).join('') || '<div class="empty">No messages yet.</div>';
     $('chatMessages').scrollTop = $('chatMessages').scrollHeight;
-    if (navigator.onLine) {
-      const incoming = visible.filter(m => m.sender_id !== me.id)
-        .map(m => ({message_id:m.id,user_id:me.id,status:'read',read_at:new Date().toISOString()}));
-      if (incoming.length) {
-        const receipt = await window.db.from('message_receipts').upsert(incoming,{onConflict:'message_id,user_id'});
-        if (receipt.error) console.warn('Read receipts:', receipt.error.message);
-      }
-    }
+    // Keep unread receipts until the sender's profile is opened.
   };
   const chatHeading = document.querySelector('.chat-list-heading');
   if (chatHeading && !$('bcClearAllChats')) {
@@ -4389,7 +4381,8 @@ window.loginWithGoogle = async function () {
         row.querySelector('.bc-unread-badge')?.remove();
         if(count){const b=document.createElement('span');b.className='bc-unread-badge';b.textContent=count>99?'99+':String(count);name.append(' ',b);}
       });
-      const nav=document.querySelector('.navbtn[data-page="chats"]');
+      if('setAppBadge' in navigator){if(data.total)navigator.setAppBadge(data.total).catch(()=>{});else navigator.clearAppBadge?.().catch(()=>{});}
+    const nav=document.querySelector('.navbtn[data-page="chats"]');
       if(nav){nav.querySelector('.bc-total-unread')?.remove();if(total){const b=document.createElement('span');b.className='bc-total-unread';b.textContent=total>99?'99+':String(total);nav.appendChild(b);}}
     }catch(e){console.warn('Unread count update failed:',e.message||e);}
   };
@@ -5524,7 +5517,7 @@ window.adminLoadUsers=async function(){
     ch=window.db.channel('bc-delivery-'+owner)
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',filter:'receiver_id=eq.'+owner},async payload=>{
         const msg=payload.new;if(!msg?.id)return;
-        const status=window.activeChat?.type==='direct'&&String(window.activeChat.id)===String(msg.sender_id)&&document.visibilityState==='visible'?'read':'delivered';
+        const status='delivered'; // Chat visibility alone must not clear the unread badge.
         const row={message_id:msg.id,user_id:owner,status,read_at:status==='read'?new Date().toISOString():null};
         const {error}=await window.db.from('message_receipts').upsert(row,{onConflict:'message_id,user_id'});
         if(error)console.warn('Delivery receipt update failed:',error.message);
@@ -5715,32 +5708,81 @@ window.adminLoadUsers=async function(){
 
   // Native Android/iOS share sheet; browser clipboard is the safe fallback.
   window.sharePost=async function(postId){
-    if(!db)return;
-    const {data:p,error}=await db.from('posts').select('id,caption,content,media_url,auth_user_id,privacy').eq('id',postId).maybeSingle();
-    if(error)return toast('Post share nahi ho saki: '+error.message);
-    if(!p)return toast('Post nahi mili.');
-    if(p.privacy&&String(p.privacy).toLowerCase()!=='public')return toast('Yeh private post hai; isay public apps par share nahi kiya ja sakta.');
-    const mediaRes=await db.from('post_media').select('media_url').eq('post_id',postId).limit(1);
-    const mediaUrl=mediaRes.data?.[0]?.media_url||p.media_url||'';
-    const url=baseUrl()+'?post='+encodeURIComponent(postId);
-    const text=String(p.caption||p.content||'Bilal Connect par ek post dekhein.').slice(0,1500);
-    const shareData={title:'Bilal Connect post',text:text+'\n\nBilal Connect par dekhein:',url:url};
+    if(!db)return toast('Post share nahi ho saki: database unavailable.');
     try{
-      if(navigator.share){
-        await navigator.share(shareData);
+      const {data:p,error}=await db.from('posts')
+        .select('id,caption,content,media_url,auth_user_id,privacy').eq('id',postId).maybeSingle();
+      if(error)throw error;
+      if(!p)return toast('Post nahi mili.');
+      if(p.privacy&&String(p.privacy).toLowerCase()!=='public')
+        return toast('Yeh private post hai; isay public apps par share nahi kiya ja sakta.');
+
+      const mediaRes=await db.from('post_media').select('media_url,media_type')
+        .eq('post_id',postId).order('created_at',{ascending:true});
+      if(mediaRes.error)throw mediaRes.error;
+      let media=(mediaRes.data||[]).filter(x=>x.media_url);
+      if(!media.length&&p.media_url)media=[{media_url:p.media_url,media_type:/\\.(mp4|webm|ogg)(\\?|$)/i.test(p.media_url)?'video':'image'}];
+      const caption=String(p.caption||p.content||'').trim();
+      const shareText=caption||'Bilal Connect post';
+      if(!media.length){
+        const NativeShare=window.Capacitor?.Plugins?.Share;
+        if(NativeShare?.share){await NativeShare.share({title:'Bilal Connect post',text:shareText,dialogTitle:'Share post'});return;}
+        if(navigator.share){await navigator.share({title:'Bilal Connect post',text:shareText});return;}
+        if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(shareText);toast('Post ka text copy ho gaya.');return;}
+        window.prompt('Post text copy karein:',shareText);return;
+      }
+
+      // Native Android: download every media item to app cache, then attach the actual files.
+      if(window.Capacitor?.isNativePlatform?.()){
+        const [fsMod,shareMod]=await Promise.all([
+          import('https://esm.sh/@capacitor/filesystem@7.0.0?bundle'),
+          import('https://esm.sh/@capacitor/share@7.0.0?bundle')
+        ]);
+        const Filesystem=fsMod.Filesystem||fsMod.default?.Filesystem;
+        const Directory=fsMod.Directory||fsMod.default?.Directory;
+        const Share=shareMod.Share||shareMod.default?.Share;
+        if(!Filesystem||!Directory||!Share)throw new Error('Native file sharing plugin is not available in this APK.');
+        const uris=[];
+        for(let i=0;i<media.length;i++){
+          const item=media[i],response=await fetch(item.media_url,{mode:'cors'});
+          if(!response.ok)throw new Error('Post media download failed ('+response.status+').');
+          const blob=await response.blob();
+          if(blob.size>35*1024*1024)throw new Error('A media file is too large to share from the app (maximum 35 MB each).');
+          const type=blob.type||((item.media_type||'').toLowerCase()==='video'?'video/mp4':'image/jpeg');
+          const ext=(type.split('/')[1]||'jpg').split(';')[0].replace(/[^a-z0-9]/gi,'')||'jpg';
+          const bytes=new Uint8Array(await blob.arrayBuffer());
+          let binary='';for(let k=0;k<bytes.length;k+=0x8000)binary+=String.fromCharCode(...bytes.subarray(k,k+0x8000));
+          const base64=btoa(binary);
+          const path='bilal-connect-post-'+String(postId)+'-'+(i+1)+'.'+ext;
+          await Filesystem.writeFile({path,data:base64,directory:Directory.Cache,recursive:true});
+          const saved=await Filesystem.getUri({path,directory:Directory.Cache});
+          uris.push(saved.uri);
+        }
+        await Share.share({title:'Bilal Connect post',text:shareText,files:uris,dialogTitle:'Share complete post'});
         return;
       }
+
+      // Web/PWA: use the system share sheet with real File attachments (never a post URL).
+      const files=[];
+      for(let i=0;i<media.length;i++){
+        const item=media[i],response=await fetch(item.media_url,{mode:'cors'});
+        if(!response.ok)throw new Error('Post media download failed ('+response.status+').');
+        const blob=await response.blob();
+        const type=blob.type||((item.media_type||'').toLowerCase()==='video'?'video/mp4':'image/jpeg');
+        const ext=(type.split('/')[1]||'jpg').split(';')[0].replace(/[^a-z0-9]/gi,'')||'jpg';
+        files.push(new File([blob],'bilal-connect-post-'+(i+1)+'.'+ext,{type}));
+      }
+      if(navigator.share&&navigator.canShare?.({files})){
+        await navigator.share({title:'Bilal Connect post',text:shareText,files});
+        return;
+      }
+      throw new Error('Is browser mein media files share karna supported nahi. Bilal Connect Android APK ko update karein ya Chrome mein open karein.');
     }catch(e){
       if(e?.name==='AbortError')return;
-      console.warn('[Share sheet]',e?.message||e);
+      console.error('[Full post share]',e);
+      toast('Post share nahi ho saki: '+(e?.message||'Unknown error'));
     }
-    const fallback=[text,mediaUrl||url].filter(Boolean).join('\n');
-    try{
-      if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(fallback);toast('Post ka text/link copy ho gaya. WhatsApp ya kisi app mein paste kar dein.');}
-      else {window.prompt('Post share karne ke liye copy karein:',fallback);}
-    }catch(e){window.prompt('Post share karne ke liye copy karein:',fallback);}
   };
-
   function decorateFeed(){
     const host=document.getElementById('feedList');if(!host)return;
     host.querySelectorAll('article.card').forEach(article=>{
@@ -5824,7 +5866,7 @@ window.adminLoadUsers=async function(){
     }
     const host=card.querySelector('#bcProfileInboxRows');host.innerHTML='<div class="empty">Loading messages…</div>';
     const data=await getUnread();if(!data){host.innerHTML='<div class="small muted">Messages abhi load nahi ho sake.</div>';return;}
-    const senders=[...data.bySender.entries()];
+    const senders=[...data.bySender.entries()].filter(([id])=>(data.counts.get(id)||0)>0);
     if(!senders.length){host.innerHTML='<div class="empty">Abhi koi direct message nahi aaya.</div>';return;}
     host.innerHTML=senders.map(([id,m])=>{
       const p=data.people[id]||{},name=p.full_name||p.display_name||p.username||'Bilal Connect user',n=data.counts.get(id)||0;
@@ -5832,7 +5874,27 @@ window.adminLoadUsers=async function(){
       const preview=msgText(m);
       return '<button type="button" class="bc-profile-sender" data-sender="'+esc(id)+'">'+avatar+'<span class="bc-profile-sender-copy"><b>'+esc(name)+'</b><span>'+esc(preview.slice(0,100))+'</span><small>'+new Date(m.created_at).toLocaleString()+'</small></span>'+(n?'<span class="bc-profile-unread-count">'+(n>99?'99+':n)+'</span>':'')+'</button>';
     }).join('');
-    host.querySelectorAll('[data-sender]').forEach(b=>b.addEventListener('click',()=>{window.openDirectChat?.(b.dataset.sender);window.go?.('chats');}));
+    host.querySelectorAll('[data-sender]').forEach(b=>b.addEventListener('click',async()=>{
+      const senderId=b.dataset.sender;
+      if(typeof window.openUserProfile==='function')window.openUserProfile(senderId);
+      // Mark read only after the sender profile has actually opened.
+      setTimeout(async()=>{
+        const modal=document.getElementById('modal');
+        if(!modal||modal.classList.contains('hidden'))return;
+        const {data:rows,error}=await db.from('chat_messages').select('id')
+          .eq('receiver_id',me().id).eq('sender_id',senderId).is('group_id',null).is('deleted_at',null).limit(500);
+        if(error){console.warn('[Profile read receipts]',error.message);return;}
+        const ids=(rows||[]).map(x=>x.id);
+        if(ids.length){
+          const receiptRows=ids.map(message_id=>({message_id,user_id:me().id,status:'read',read_at:new Date().toISOString()}));
+          const {error:up}=await db.from('message_receipts').upsert(receiptRows,{onConflict:'message_id,user_id'});
+          if(up)console.warn('[Profile read receipts]',up.message);
+        }
+        await refreshChatBadges();
+        await renderProfileInbox();
+        if('clearAppBadge' in navigator)navigator.clearAppBadge().catch(()=>{});
+      },250);
+    }));
   }
   const oldProfile=window.loadProfile;
   if(typeof oldProfile==='function')window.loadProfile=async function(){
@@ -5891,6 +5953,7 @@ window.adminLoadUsers=async function(){
     messageChannel=db.channel('bc-message-alerts-'+user.id)
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',filter:'receiver_id=eq.'+user.id},payload=>{
         const m=payload.new;if(!m||m.sender_id===user.id)return;
+        if('setAppBadge' in navigator)navigator.setAppBadge().catch(()=>{});
         if(document.visibilityState==='visible'){messageRingtone();void refreshChatBadges();if(document.getElementById('page-profile')?.classList.contains('active'))void renderProfileInbox();}
       }).subscribe();
   }
