@@ -2,10 +2,8 @@
 name: Build Bilal Connect APK
 
 on:
+  # APK builds are manual only. Routine code commits must not start a build.
   workflow_dispatch:
-  push:
-    branches:
-      - main
 
 permissions:
   contents: read
