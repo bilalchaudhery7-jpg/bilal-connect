@@ -83,6 +83,7 @@ jobs:
           for file in /tmp/bilal-connect-inline-js/*.js; do
             node --check "$file"
           done
+          node --check sw.js
 
       - name: Install Dependencies
         run: npm install
