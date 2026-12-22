@@ -7,7 +7,9 @@
 <script type="importmap">
 {
   "imports": {
-    "@capacitor/core": "https://esm.sh/@capacitor/core@7.0.0"
+    "@capacitor/core": "https://esm.sh/@capacitor/core@7.0.0",
+    "@capacitor/filesystem": "https://esm.sh/@capacitor/filesystem@7.0.0?external=@capacitor/core",
+    "@capacitor/share": "https://esm.sh/@capacitor/share@7.0.0?external=@capacitor/core"
   }
 }
 </script>
@@ -5729,8 +5731,8 @@ window.adminLoadUsers=async function(){
       // Load the official Capacitor plugins against one shared Capacitor Core instance.
       const loadNativeSharePlugins=async()=>{
         const [fsMod,shareMod]=await Promise.all([
-          import('https://esm.sh/@capacitor/filesystem@7.0.0?external=@capacitor/core'),
-          import('https://esm.sh/@capacitor/share@7.0.0?external=@capacitor/core')
+          import('@capacitor/filesystem'),
+          import('@capacitor/share')
         ]);
         // Prefer Capacitor's native registry when available; otherwise use the
         // package proxy bound to the app's shared @capacitor/core import map.
@@ -5764,8 +5766,9 @@ window.adminLoadUsers=async function(){
           const item=media[i],response=await fetch(item.media_url,{mode:'cors'});
           if(!response.ok)throw new Error('Post media download failed ('+response.status+').');
           const blob=await response.blob();
-          if(blob.size>35*1024*1024)throw new Error('A media file is too large to share from the app (maximum 35 MB each).');
-          const type=blob.type||((item.media_type||'').toLowerCase()==='video'?'video/mp4':'image/jpeg');
+          const urlPath=String(item.media_url||'').split('?')[0].toLowerCase();
+        const inferredVideo=(item.media_type||'').toLowerCase().includes('video')||/\.(mp4|m4v|mov|webm|ogg)$/.test(urlPath);
+        const type=blob.type&&blob.type!=='application/octet-stream'?blob.type:(inferredVideo?'video/mp4':'image/jpeg');
           const ext=(type.split('/')[1]||'jpg').split(';')[0].replace(/[^a-z0-9]/gi,'')||'jpg';
           const bytes=new Uint8Array(await blob.arrayBuffer());
           let binary='';for(let k=0;k<bytes.length;k+=0x8000)binary+=String.fromCharCode(...bytes.subarray(k,k+0x8000));
@@ -5809,7 +5812,9 @@ window.adminLoadUsers=async function(){
             const item=media[i],response=await fetch(item.media_url,{mode:'cors'});
             if(!response.ok)throw new Error('Post media download failed ('+response.status+').');
             const blob=await response.blob();
-            const type=blob.type||((item.media_type||'').toLowerCase()==='video'?'video/mp4':'image/jpeg');
+            const urlPath=String(item.media_url||'').split('?')[0].toLowerCase();
+          const inferredVideo=(item.media_type||'').toLowerCase().includes('video')||/\.(mp4|m4v|mov|webm|ogg)$/.test(urlPath);
+          const type=blob.type&&blob.type!=='application/octet-stream'?blob.type:(inferredVideo?'video/mp4':'image/jpeg');
             const ext=(type.split('/')[1]||'jpg').split(';')[0].replace(/[^a-z0-9]/gi,'')||'jpg';
             files.push(new File([blob],'bilal-connect-post-'+(i+1)+'.'+ext,{type}));
           }
