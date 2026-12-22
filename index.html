@@ -5294,3 +5294,95 @@ window.adminLoadUsers=async function(){
   }
 })();
 </script>
+
+<script id="bilal-profile-incoming-message-inbox">
+(() => {
+  const $=id=>document.getElementById(id);
+  const esc=v=>window.escHtml?window.escHtml(String(v??'')):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const profile=$('page-profile');
+  if(profile&&!$('profileIncomingMessages')){
+    const card=document.createElement('div');
+    card.className='card bc-profile-inbox';
+    card.innerHTML='<div class="row between" style="align-items:center;gap:10px"><div><h3 style="margin:0">New messages</h3><div class="small muted">Messages received from other users</div></div><button class="secondary" type="button" onclick="loadProfileIncomingMessages()">↻ Refresh</button></div><div id="profileIncomingMessages" style="margin-top:12px"><div class="empty">Loading messages…</div></div>';
+    const activity=profile.querySelector('#myPostStats')?.closest('.card');
+    if(activity)profile.insertBefore(card,activity);else profile.appendChild(card);
+  }
+  window.loadProfileIncomingMessages=async function(){
+    const host=$('profileIncomingMessages');
+    if(!host||!window.me||!window.db)return;
+    host.innerHTML='<div class="empty">Loading messages…</div>';
+    const {data:messages,error}=await window.db.from('chat_messages')
+      .select('id,sender_id,receiver_id,encrypted_content,message_type,created_at,deleted_at')
+      .eq('receiver_id',window.me.id).is('group_id',null)
+      .order('created_at',{ascending:false}).limit(300);
+    if(error){host.innerHTML='<div class="small error">Messages load nahi huay: '+esc(error.message)+'</div>';return;}
+    const rows=(messages||[]).filter(m=>!m.deleted_at);
+    if(!rows.length){host.innerHTML='<div class="empty">Abhi koi naya message nahi aaya.</div>';return;}
+    const senderIds=[...new Set(rows.map(m=>m.sender_id).filter(Boolean))];
+    const [profilesRes,receiptRes]=await Promise.all([
+      senderIds.length?window.db.from('profiles').select('id,full_name,username,avatar_url').in('id',senderIds):Promise.resolve({data:[],error:null}),
+      window.db.from('message_receipts').select('message_id,status').eq('user_id',window.me.id).in('message_id',rows.map(m=>m.id))
+    ]);
+    if(profilesRes.error)console.warn('Profile inbox profiles:',profilesRes.error.message);
+    if(receiptRes.error)console.warn('Profile inbox receipts:',receiptRes.error.message);
+    const people=Object.fromEntries((profilesRes.data||[]).map(p=>[p.id,p]));
+    const receiptMap=new Map((receiptRes.data||[]).map(r=>[String(r.message_id),r.status]));
+    const latestBySender=new Map();
+    for(const m of rows)if(!latestBySender.has(m.sender_id))latestBySender.set(m.sender_id,m);
+    const html=[...latestBySender.entries()].map(([sender,last])=>{
+      const p=people[sender]||{},name=p.full_name||p.username||'Bilal Connect user';
+      const unread=rows.filter(m=>m.sender_id===sender&&receiptMap.get(String(m.id))!=='read').length;
+      const preview=last.message_type==='text'?(last.encrypted_content||'Message'):('📎 '+(last.message_type||'Attachment'));
+      const photo=p.avatar_url?'<img class="bc-inbox-avatar" src="'+esc(p.avatar_url)+'" alt="" onerror="this.style.display=\'none\'">':'<span class="bc-inbox-avatar bc-inbox-initial">'+esc(name.slice(0,1).toUpperCase())+'</span>';
+      return '<button type="button" class="bc-inbox-row" onclick="openDirectChat(\''+esc(sender)+'\');go(\'chats\')">'+photo+
+        '<span class="bc-inbox-copy"><strong>'+esc(name)+'</strong><span>'+esc(preview)+'</span><small>'+new Date(last.created_at).toLocaleString()+'</small></span>'+
+        (unread?'<span class="bc-inbox-count">'+(unread>99?'99+':unread)+'</span>':'')+'</button>';
+    }).join('');
+    const total=[...rows].filter(m=>receiptMap.get(String(m.id))!=='read').length;
+    host.innerHTML='<div class="bc-inbox-summary">'+total+' unread message'+(total===1?'':'s')+'</div>'+html;
+  };
+  const oldProfileLoad=window.loadProfile;
+  if(typeof oldProfileLoad==='function'){
+    window.loadProfile=async function(){
+      const result=await oldProfileLoad.apply(this,arguments);
+      await window.loadProfileIncomingMessages();
+      return result;
+    };
+  }
+  // Refresh the profile inbox and chat badges immediately when a new direct message arrives.
+  let channel=null;
+  window.bcStartProfileMessageListener=function(){
+    if(!window.me||!window.db)return;
+    if(channel)window.db.removeChannel(channel);
+    channel=window.db.channel('profile-incoming-'+window.me.id)
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',filter:'receiver_id=eq.'+window.me.id},()=>{
+        window.loadProfileIncomingMessages?.();
+        window.loadChatList?.();
+      }).subscribe();
+  };
+  const oldShowApp=window.showApp;
+  if(typeof oldShowApp==='function'){
+    window.showApp=function(){
+      const result=oldShowApp.apply(this,arguments);
+      window.bcStartProfileMessageListener();
+      return result;
+    };
+  }
+  if(!$('bc-profile-inbox-style')){
+    const style=document.createElement('style');style.id='bc-profile-inbox-style';
+    style.textContent=`
+      .bc-profile-inbox{overflow:hidden}
+      .bc-inbox-summary{font-size:13px;color:var(--muted,#68777d);margin:0 0 8px}
+      .bc-inbox-row{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:12px 4px;border:0;border-top:1px solid var(--line,#e3e9eb);background:transparent;color:inherit;cursor:pointer}
+      .bc-inbox-avatar{width:48px;height:48px;flex:0 0 48px;border-radius:50%;object-fit:cover;background:#dff4ee}
+      .bc-inbox-initial{display:grid;place-items:center;font-weight:700;color:#087568}
+      .bc-inbox-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+      .bc-inbox-copy strong,.bc-inbox-copy span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .bc-inbox-copy span{font-size:14px;color:var(--muted,#68777d)}
+      .bc-inbox-copy small{font-size:11px;color:var(--muted,#68777d)}
+      .bc-inbox-count{display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:20px;background:#0d9488;color:white;font-size:12px;font-weight:700}
+    `;
+    document.head.appendChild(style);
+  }
+})();
+</script>
