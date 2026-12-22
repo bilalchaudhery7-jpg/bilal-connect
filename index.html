@@ -5188,7 +5188,7 @@ window.adminLoadUsers=async function(){
       '<div class="post-counts">📝 '+Number(summary.post_count||0)+' Posts · ❤️ '+Number(summary.total_likes||0)+' Total Likes · 👥 '+Number(summary.follower_count||0)+' Followers</div>'+
       '<p>'+esc(p.caption||p.content||'')+'</p>'+mediaHtml(p)+
       '<div class="post-counts">❤️ '+Number(stat.like_count||0)+' Likes · 💬 '+Number(comments[p.id]||0)+' Comments</div>'+
-      '<div class="post-actions"><button class="secondary" onclick="likePost('+p.id+')">'+(stat.liked_by_me?'♥ Liked':'♡ Like')+'</button><button class="secondary" onclick="openComments('+p.id+')">▢ Comment</button><button type="button" class="secondary bc-post-share" onclick="sharePost('+p.id+')">↗ Share</button>'+(own?'<button class="secondary" onclick="showPostLikers('+p.id+')">View people who liked</button>':'')+((own||(typeof window.isAdmin==='function'&&window.isAdmin()))?'<button class="secondary" onclick="editPost(\''+p.id+'\')">✎ Edit</button>':'')+'</div></article>';
+      '<div class="post-actions"><button class="secondary" onclick="likePost('+p.id+')">'+(stat.liked_by_me?'♥ Liked':'♡ Like')+'</button><button class="secondary" onclick="openComments('+p.id+')">▢ Comment</button><button type="button" class="secondary bc-post-share" onclick="sharePost('+p.id+')">↗ Share</button>'+(own?'<button class="secondary" onclick="showPostLikers('+p.id+')">View people who liked</button>':'')+((own||(typeof window.isAdmin==='function'&&window.isAdmin()))?'<button class="danger" onclick="deletePost(\''+p.id+'\')">⌫ Delete</button>':'')+'</div></article>';
     }).join('');
   };
   // Status: show the poster's actual profile picture as well.
@@ -5774,12 +5774,28 @@ window.adminLoadUsers=async function(){
           let binary='';for(let k=0;k<bytes.length;k+=0x8000)binary+=String.fromCharCode(...bytes.subarray(k,k+0x8000));
           const base64=btoa(binary);
           const path='bilal-connect-post-'+String(postId)+'-'+(i+1)+'.'+ext;
-          await Filesystem.writeFile({path,data:base64,directory:Directory.Cache,recursive:true});
-          const saved=await Filesystem.getUri({path,directory:Directory.Cache});
-          uris.push(saved.uri);
+          try {
+            await Filesystem.writeFile({path,data:base64,directory:Directory.Cache,recursive:true});
+            const saved=await Filesystem.getUri({path,directory:Directory.Cache});
+            if(!saved?.uri)throw new Error('Android cache file URI was not returned.');
+            uris.push(saved.uri);
+          } catch(nativeFileError) {
+            const fallbackFile=new File([blob],'bilal-connect-post-'+String(postId)+'-'+(i+1)+'.'+ext,{type});
+            const fallbackFiles=media._fallbackFiles||(media._fallbackFiles=[]);
+            fallbackFiles.push(fallbackFile);
+            console.warn('[Bilal Connect] Native Filesystem unavailable; trying Web Share files:',nativeFileError?.message||nativeFileError);
+          }
         }
-        await Share.share({title:'Bilal Connect post',text:shareText,files:uris,dialogTitle:'Share complete post'});
-        return;
+        if(uris.length===media.length) {
+          await Share.share({title:'Bilal Connect post',text:shareText,files:uris,dialogTitle:'Share complete post'});
+          return;
+        }
+        const directFiles=media._fallbackFiles||[];
+        if(directFiles.length===media.length&&navigator.share&&(!navigator.canShare||navigator.canShare({files:directFiles}))) {
+          await navigator.share({title:'Bilal Connect post',text:shareText,files:directFiles});
+          return;
+        }
+        throw new Error('Android Filesystem plugin APK mein registered nahi hai, aur Web Share file fallback available nahi. Updated APK install/sync required.');
       }
 
       // Web/PWA: use the system share sheet with real File attachments (never a post URL).
