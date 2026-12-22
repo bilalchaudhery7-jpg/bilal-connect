@@ -5772,10 +5772,8 @@ window.adminLoadUsers=async function(){
       // Native Android: save media in app cache and attach real file URIs to Android Sharesheet.
       if(window.Capacitor?.isNativePlatform?.()){
         const {Filesystem,Directory,Share}=await loadNativeSharePlugins();
-        const Filesystem=fsMod.Filesystem||fsMod.default?.Filesystem;
-        const Directory=fsMod.Directory||fsMod.default?.Directory;
-        const Share=shareMod.Share||shareMod.default?.Share;
-        if(!Filesystem||!Directory||!Share)throw new Error('Native file sharing plugin is not available in this APK.');
+        if(!Filesystem?.writeFile||!Filesystem?.getUri||!Directory?.Cache||!Share?.share)
+          throw new Error('Native file sharing plugin is not available in this APK.');
         const uris=[];
         for(let i=0;i<media.length;i++){
           const item=media[i],response=await fetch(item.media_url,{mode:'cors'});
@@ -5888,48 +5886,7 @@ window.adminLoadUsers=async function(){
     const nav=document.querySelector('.navbtn[data-page="chats"]');
     if(nav){nav.querySelectorAll('.bc-nav-unread').forEach(x=>x.remove());if(data.total){const b=badge(data.total);b.classList.add('bc-nav-unread');nav.appendChild(b);}}
   }
-  async function renderProfileInbox(){
-    const profile=document.getElementById('page-profile');if(!profile||!me())return;
-    let card=document.getElementById('bcProfileMessageInbox');
-    if(!card){
-      card=document.createElement('div');card.id='bcProfileMessageInbox';card.className='card bc-profile-message-panel';
-      card.innerHTML='<div class="row between" style="align-items:center"><div><h3 style="margin:0">Messages from people</h3><div class="small muted">Unread messages and their senders</div></div><button type="button" class="secondary" id="bcProfileInboxRefresh">↻ Refresh</button></div><div id="bcProfileInboxRows" style="margin-top:10px"></div>';
-      const anchor=profile.querySelector('#myPostStats')?.closest('.card');
-      if(anchor)profile.insertBefore(card,anchor);else profile.prepend(card);
-      card.querySelector('#bcProfileInboxRefresh').onclick=renderProfileInbox;
-    }
-    const host=card.querySelector('#bcProfileInboxRows');host.innerHTML='<div class="empty">Loading messages…</div>';
-    const data=await getUnread();if(!data){host.innerHTML='<div class="small muted">Messages abhi load nahi ho sake.</div>';return;}
-    const senders=[...data.bySender.entries()].filter(([id])=>(data.counts.get(id)||0)>0);
-    if(!senders.length){host.innerHTML='<div class="empty">Abhi koi direct message nahi aaya.</div>';return;}
-    host.innerHTML=senders.map(([id,m])=>{
-      const p=data.people[id]||{},name=p.full_name||p.display_name||p.username||'Bilal Connect user',n=data.counts.get(id)||0;
-      const avatar=p.avatar_url?'<img class="bc-inbox-avatar" src="'+esc(p.avatar_url)+'" alt="">':'<span class="bc-inbox-avatar bc-inbox-initial">'+esc(name.slice(0,1).toUpperCase())+'</span>';
-      const preview=msgText(m);
-      return '<button type="button" class="bc-profile-sender" data-sender="'+esc(id)+'">'+avatar+'<span class="bc-profile-sender-copy"><b>'+esc(name)+'</b><span>'+esc(preview.slice(0,100))+'</span><small>'+new Date(m.created_at).toLocaleString()+'</small></span>'+(n?'<span class="bc-profile-unread-count">'+(n>99?'99+':n)+'</span>':'')+'</button>';
-    }).join('');
-    host.querySelectorAll('[data-sender]').forEach(b=>b.addEventListener('click',async()=>{
-      const senderId=b.dataset.sender;
-      if(typeof window.openUserProfile==='function')window.openUserProfile(senderId);
-      // Mark read only after the sender profile has actually opened.
-      setTimeout(async()=>{
-        const modal=document.getElementById('modal');
-        if(!modal||modal.classList.contains('hidden')||document.getElementById('modalTitle')?.textContent!=='User Profile')return;
-        const {data:rows,error}=await db.from('chat_messages').select('id')
-          .eq('receiver_id',me().id).eq('sender_id',senderId).is('group_id',null).is('deleted_at',null).limit(500);
-        if(error){console.warn('[Profile read receipts]',error.message);return;}
-        const ids=(rows||[]).map(x=>x.id);
-        if(ids.length){
-          const receiptRows=ids.map(message_id=>({message_id,user_id:me().id,status:'read',read_at:new Date().toISOString()}));
-          const {error:up}=await db.from('message_receipts').upsert(receiptRows,{onConflict:'message_id,user_id'});
-          if(up)console.warn('[Profile read receipts]',up.message);
-        }
-        await refreshChatBadges();
-        await renderProfileInbox();
-        if('clearAppBadge' in navigator)navigator.clearAppBadge().catch(()=>{});
-      },250);
-    }));
-  }
+  async function renderProfileInbox(){ return; }
   const oldProfile=window.loadProfile;
   if(typeof oldProfile==='function')window.loadProfile=async function(){
     const r=await oldProfile.apply(this,arguments);
@@ -5959,6 +5916,9 @@ window.adminLoadUsers=async function(){
     try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioCtx=audioCtx||new AC();if(audioCtx.state==='suspended')await audioCtx.resume();audioUnlocked=audioCtx.state==='running';}catch(e){}
   }
   document.addEventListener('pointerdown',unlockAudio,{once:true,passive:true});
+  document.addEventListener('touchstart',unlockAudio,{once:true,passive:true});
+  document.addEventListener('keydown',unlockAudio,{once:true});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void unlockAudio();});
   function tone(freq=880,duration=0.22){
     if(!audioUnlocked||!audioCtx)return;
     try{const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(0.0001,audioCtx.currentTime);gain.gain.exponentialRampToValueAtTime(0.12,audioCtx.currentTime+0.02);gain.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+duration);osc.connect(gain);gain.connect(audioCtx.destination);osc.start();osc.stop(audioCtx.currentTime+duration+0.03);}catch(e){}
@@ -5968,7 +5928,7 @@ window.adminLoadUsers=async function(){
   function startCallTone(){stopCallTone();messageRingtone();callToneTimer=setInterval(()=>{tone(740,0.28);setTimeout(()=>tone(580,0.3),330);},1300);}
   const oldHandleCall=window.handleCallSignal;
   if(typeof oldHandleCall==='function')window.handleCallSignal=async function(msg){
-    if(msg?.type==='offer'){startCallTone();if('setAppBadge' in navigator)navigator.setAppBadge().catch(()=>{});if(navigator.vibrate)navigator.vibrate([400,180,400,180,700]);}
+    if(msg?.type==='offer'){startCallTone();if(navigator.vibrate)navigator.vibrate([400,180,400,180,700]);}
     const r=await oldHandleCall.apply(this,arguments);
     if(msg?.type==='end'||msg?.type==='busy')stopCallTone();
     return r;
@@ -5987,7 +5947,7 @@ window.adminLoadUsers=async function(){
     messageChannel=db.channel('bc-message-alerts-'+user.id)
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',filter:'receiver_id=eq.'+user.id},payload=>{
         const m=payload.new;if(!m||m.sender_id===user.id)return;
-        if('setAppBadge' in navigator)navigator.setAppBadge().catch(()=>{});
+        
         if(document.visibilityState==='visible'){messageRingtone();void refreshChatBadges();if(document.getElementById('page-profile')?.classList.contains('active'))void renderProfileInbox();}
       }).subscribe();
   }
@@ -6042,7 +6002,7 @@ window.adminLoadUsers=async function(){
       ?await db.from('message_receipts').select('message_id,status,read_at').eq('user_id',user.id).in('message_id',ids)
       :{data:[],error:null};
     if(receiptError)throw receiptError;
-    const read=new Set((receipts||[]).filter(r=>String(r.status||'').toLowerCase()==='read'||!!r.read_at).map(r=>String(r.message_id)));
+    const read=new Set((receipts||[]).filter(r=>String(r.status||'').trim().toLowerCase()==='read'||!!r.read_at).map(r=>String(r.message_id)));
     const counts=new Map();
     for(const m of rows)if(m.sender_id&&m.sender_id!==user.id&&!read.has(String(m.id)))
       counts.set(String(m.sender_id),(counts.get(String(m.sender_id))||0)+1);
