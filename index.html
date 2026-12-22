@@ -5699,3 +5699,205 @@ window.adminLoadUsers=async function(){
   console.info('[Bilal Connect] Receipt/unread fix v2 loaded.');
 })();
 </script>
+
+
+<!-- bilal-connect-share-unread-ringtone-v3 -->
+<script id="bc-share-unread-ringtone-v3">
+(() => {
+  'use strict';
+  const db=window.db;
+  const esc=v=>window.escHtml?window.escHtml(String(v??'')):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const me=()=>window.me;
+  const msgText=m=>{try{const d=JSON.parse(m.encrypted_content||'{}');return d.text||m.encrypted_content||'Message';}catch(_){return m.encrypted_content||'Message';}};
+  const baseUrl=()=>window.location.origin+window.location.pathname;
+
+  // Native Android/iOS share sheet; browser clipboard is the safe fallback.
+  window.sharePost=async function(postId){
+    if(!db)return;
+    const {data:p,error}=await db.from('posts').select('id,caption,content,media_url,auth_user_id,privacy').eq('id',postId).maybeSingle();
+    if(error)return toast('Post share nahi ho saki: '+error.message);
+    if(!p)return toast('Post nahi mili.');
+    if(p.privacy&&String(p.privacy).toLowerCase()!=='public')return toast('Yeh private post hai; isay public apps par share nahi kiya ja sakta.');
+    const mediaRes=await db.from('post_media').select('media_url').eq('post_id',postId).limit(1);
+    const mediaUrl=mediaRes.data?.[0]?.media_url||p.media_url||'';
+    const url=baseUrl()+'?post='+encodeURIComponent(postId);
+    const text=String(p.caption||p.content||'Bilal Connect par ek post dekhein.').slice(0,1500);
+    const shareData={title:'Bilal Connect post',text:text+'\n\nBilal Connect par dekhein:',url:url};
+    try{
+      if(navigator.share){
+        await navigator.share(shareData);
+        return;
+      }
+    }catch(e){
+      if(e?.name==='AbortError')return;
+      console.warn('[Share sheet]',e?.message||e);
+    }
+    const fallback=[text,mediaUrl||url].filter(Boolean).join('\n');
+    try{
+      if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(fallback);toast('Post ka text/link copy ho gaya. WhatsApp ya kisi app mein paste kar dein.');}
+      else {window.prompt('Post share karne ke liye copy karein:',fallback);}
+    }catch(e){window.prompt('Post share karne ke liye copy karein:',fallback);}
+  };
+
+  function decorateFeed(){
+    const host=document.getElementById('feedList');if(!host)return;
+    host.querySelectorAll('article.card').forEach(article=>{
+      if(article.querySelector('.bc-post-share'))return;
+      const like=article.querySelector('[onclick*="likePost("]');
+      const comment=article.querySelector('[onclick*="openComments("]');
+      const source=like?.getAttribute('onclick')||comment?.getAttribute('onclick')||'';
+      const match=source.match(/(?:likePost|openComments)\(['"]?(\d+)['"]?\)/);
+      if(!match)return;
+      const id=match[1];
+      article.dataset.postId=id;
+      let actions=article.querySelector('.post-actions');
+      if(!actions){actions=document.createElement('div');actions.className='post-actions';article.appendChild(actions);}
+      const b=document.createElement('button');b.type='button';b.className='secondary bc-post-share';b.textContent='↗ Share';b.onclick=()=>window.sharePost(id);actions.appendChild(b);
+    });
+  }
+  const oldFeed=window.loadFeed;
+  if(typeof oldFeed==='function')window.loadFeed=async function(){
+    const r=await oldFeed.apply(this,arguments);
+    decorateFeed();
+    const id=new URLSearchParams(window.location.search).get('post');
+    if(id){const target=document.querySelector('#feedList article[data-post-id="'+CSS.escape(id)+'"]');if(target){target.scrollIntoView({behavior:'smooth',block:'center'});target.classList.add('bc-shared-post-focus');}}
+    return r;
+  };
+  if(!document.getElementById('bc-share-style')){
+    const st=document.createElement('style');st.id='bc-share-style';
+    st.textContent='.bc-post-share{min-width:84px}.bc-shared-post-focus{outline:2px solid #16a085;outline-offset:3px;border-radius:14px}';
+    document.head.appendChild(st);
+  }
+
+  // Build per-sender unread counts and show the sender on both Chats and Profile.
+  let unreadBusy=false;
+  async function getUnread(){
+    const user=me();if(!user||!db||unreadBusy)return null;unreadBusy=true;
+    try{
+      const {data:rows,error}=await db.from('chat_messages').select('id,sender_id,receiver_id,group_id,encrypted_content,message_type,created_at,deleted_at')
+        .eq('receiver_id',user.id).is('group_id',null).is('deleted_at',null).order('created_at',{ascending:false}).limit(500);
+      if(error)throw error;
+      const messages=rows||[],ids=messages.map(x=>x.id);
+      const rr=ids.length?await db.from('message_receipts').select('message_id,status').eq('user_id',user.id).in('message_id',ids):{data:[],error:null};
+      if(rr.error)throw rr.error;
+      const read=new Set((rr.data||[]).filter(x=>String(x.status||'').toLowerCase()==='read').map(x=>String(x.message_id)));
+      const bySender=new Map(),counts=new Map();
+      for(const m of messages){
+        if(!bySender.has(m.sender_id))bySender.set(m.sender_id,m);
+        if(!read.has(String(m.id)))counts.set(m.sender_id,(counts.get(m.sender_id)||0)+1);
+      }
+      const senderIds=[...bySender.keys()].filter(Boolean);
+      const pr=senderIds.length?await db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',senderIds):{data:[],error:null};
+      if(pr.error)throw pr.error;
+      const people=Object.fromEntries((pr.data||[]).map(p=>[p.id,p]));
+      return {messages,bySender,counts,people,total:[...counts.values()].reduce((a,b)=>a+b,0)};
+    }catch(e){console.warn('[Unread inbox]',e?.message||e);return null;}
+    finally{unreadBusy=false;}
+  }
+  function badge(n){const b=document.createElement('span');b.className='bc-unread-count';b.textContent=n>99?'99+':String(n);return b;}
+  async function refreshChatBadges(){
+    const data=await getUnread();if(!data)return;
+    document.querySelectorAll('#chatList .chat-row').forEach(row=>{
+      row.querySelectorAll('.bc-chat-unread').forEach(x=>x.remove());
+      const m=(row.getAttribute('onclick')||'').match(/openDirectChat\(['"]([^'"]+)/);
+      if(!m)return;
+      const n=data.counts.get(m[1])||0;if(!n)return;
+      const avatar=row.querySelector('.avatar');
+      if(avatar){avatar.style.position='relative';const b=badge(n);b.classList.add('bc-chat-unread');avatar.appendChild(b);}
+      else {const name=row.querySelector('.chat-row-name');if(name){const b=badge(n);b.classList.add('bc-chat-unread');name.appendChild(b);}}
+    });
+    const nav=document.querySelector('.navbtn[data-page="chats"]');
+    if(nav){nav.querySelectorAll('.bc-nav-unread').forEach(x=>x.remove());if(data.total){const b=badge(data.total);b.classList.add('bc-nav-unread');nav.appendChild(b);}}
+  }
+  async function renderProfileInbox(){
+    const profile=document.getElementById('page-profile');if(!profile||!me())return;
+    let card=document.getElementById('bcProfileMessageInbox');
+    if(!card){
+      card=document.createElement('div');card.id='bcProfileMessageInbox';card.className='card bc-profile-message-panel';
+      card.innerHTML='<div class="row between" style="align-items:center"><div><h3 style="margin:0">Messages from people</h3><div class="small muted">Unread messages and their senders</div></div><button type="button" class="secondary" id="bcProfileInboxRefresh">↻ Refresh</button></div><div id="bcProfileInboxRows" style="margin-top:10px"></div>';
+      const anchor=profile.querySelector('#myPostStats')?.closest('.card');
+      if(anchor)profile.insertBefore(card,anchor);else profile.prepend(card);
+      card.querySelector('#bcProfileInboxRefresh').onclick=renderProfileInbox;
+    }
+    const host=card.querySelector('#bcProfileInboxRows');host.innerHTML='<div class="empty">Loading messages…</div>';
+    const data=await getUnread();if(!data){host.innerHTML='<div class="small muted">Messages abhi load nahi ho sake.</div>';return;}
+    const senders=[...data.bySender.entries()];
+    if(!senders.length){host.innerHTML='<div class="empty">Abhi koi direct message nahi aaya.</div>';return;}
+    host.innerHTML=senders.map(([id,m])=>{
+      const p=data.people[id]||{},name=p.full_name||p.display_name||p.username||'Bilal Connect user',n=data.counts.get(id)||0;
+      const avatar=p.avatar_url?'<img class="bc-inbox-avatar" src="'+esc(p.avatar_url)+'" alt="">':'<span class="bc-inbox-avatar bc-inbox-initial">'+esc(name.slice(0,1).toUpperCase())+'</span>';
+      const preview=msgText(m);
+      return '<button type="button" class="bc-profile-sender" data-sender="'+esc(id)+'">'+avatar+'<span class="bc-profile-sender-copy"><b>'+esc(name)+'</b><span>'+esc(preview.slice(0,100))+'</span><small>'+new Date(m.created_at).toLocaleString()+'</small></span>'+(n?'<span class="bc-profile-unread-count">'+(n>99?'99+':n)+'</span>':'')+'</button>';
+    }).join('');
+    host.querySelectorAll('[data-sender]').forEach(b=>b.addEventListener('click',()=>{window.openDirectChat?.(b.dataset.sender);window.go?.('chats');}));
+  }
+  const oldProfile=window.loadProfile;
+  if(typeof oldProfile==='function')window.loadProfile=async function(){
+    const r=await oldProfile.apply(this,arguments);
+    await renderProfileInbox();return r;
+  };
+  const oldChats=window.loadChatList;
+  if(typeof oldChats==='function')window.loadChatList=async function(){
+    const r=await oldChats.apply(this,arguments);
+    await refreshChatBadges();return r;
+  };
+  const oldShow=window.showApp;
+  if(typeof oldShow==='function')window.showApp=function(){
+    const r=oldShow.apply(this,arguments);
+    setTimeout(()=>{void renderProfileInbox();void refreshChatBadges();},1000);
+    return r;
+  };
+  if(!document.getElementById('bc-unread-style')){
+    const st=document.createElement('style');st.id='bc-unread-style';
+    st.textContent='.bc-unread-count,.bc-profile-unread-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:20px;background:#16a34a;color:white;font-size:11px;font-weight:800;line-height:1}.bc-chat-unread{position:absolute;right:-5px;top:-5px;border:2px solid var(--panel,#fff)}.bc-nav-unread{margin-left:5px}.bc-profile-sender{width:100%;display:flex;align-items:center;gap:10px;padding:11px 2px;border:0;border-top:1px solid var(--line,#dce4e7);background:transparent;color:inherit;text-align:left}.bc-inbox-avatar{width:44px;height:44px;min-width:44px;border-radius:50%;object-fit:cover;background:#dff4ee}.bc-inbox-initial{display:grid;place-items:center;font-weight:800;color:#087568}.bc-profile-sender-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}.bc-profile-sender-copy span{font-size:13px;color:var(--muted,#667);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bc-profile-sender-copy small{font-size:11px;color:var(--muted,#667)}';
+    document.head.appendChild(st);
+  }
+
+  // Foreground message/call ringtone: starts after the user's first interaction
+  // so Android WebView audio policy permits playback.
+  let audioCtx=null,audioUnlocked=false,callToneTimer=null;
+  async function unlockAudio(){
+    try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioCtx=audioCtx||new AC();if(audioCtx.state==='suspended')await audioCtx.resume();audioUnlocked=audioCtx.state==='running';}catch(e){}
+  }
+  document.addEventListener('pointerdown',unlockAudio,{once:true,passive:true});
+  function tone(freq=880,duration=0.22){
+    if(!audioUnlocked||!audioCtx)return;
+    try{const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(0.0001,audioCtx.currentTime);gain.gain.exponentialRampToValueAtTime(0.12,audioCtx.currentTime+0.02);gain.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+duration);osc.connect(gain);gain.connect(audioCtx.destination);osc.start();osc.stop(audioCtx.currentTime+duration+0.03);}catch(e){}
+  }
+  function messageRingtone(){tone(880,0.16);setTimeout(()=>tone(660,0.2),210);}
+  function stopCallTone(){if(callToneTimer){clearInterval(callToneTimer);callToneTimer=null;}}
+  function startCallTone(){stopCallTone();messageRingtone();callToneTimer=setInterval(()=>{tone(740,0.28);setTimeout(()=>tone(580,0.3),330);},1300);}
+  const oldHandleCall=window.handleCallSignal;
+  if(typeof oldHandleCall==='function')window.handleCallSignal=async function(msg){
+    if(msg?.type==='offer'){startCallTone();if(navigator.vibrate)navigator.vibrate([400,180,400,180,700]);}
+    const r=await oldHandleCall.apply(this,arguments);
+    if(msg?.type==='end'||msg?.type==='busy')stopCallTone();
+    return r;
+  };
+  const oldAnswer=window.answerIncomingCall;
+  if(typeof oldAnswer==='function')window.answerIncomingCall=async function(){stopCallTone();return oldAnswer.apply(this,arguments);};
+  const oldEnd=window.endCall;
+  if(typeof oldEnd==='function')window.endCall=async function(){stopCallTone();return oldEnd.apply(this,arguments);};
+
+  let messageChannel=null,messageOwner=null;
+  function startMessageAlerts(){
+    const user=me();if(!user||!db)return;
+    if(messageChannel&&messageOwner===user.id)return;
+    if(messageChannel)db.removeChannel(messageChannel);
+    messageOwner=user.id;
+    messageChannel=db.channel('bc-message-alerts-'+user.id)
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',filter:'receiver_id=eq.'+user.id},payload=>{
+        const m=payload.new;if(!m||m.sender_id===user.id)return;
+        if(document.visibilityState==='visible'){messageRingtone();void refreshChatBadges();if(document.getElementById('page-profile')?.classList.contains('active'))void renderProfileInbox();}
+      }).subscribe();
+  }
+  const oldShowAgain=window.showApp;
+  if(typeof oldShowAgain==='function')window.showApp=function(){
+    const r=oldShowAgain.apply(this,arguments);startMessageAlerts();return r;
+  };
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){startMessageAlerts();void refreshChatBadges();void renderProfileInbox();}});
+  window.addEventListener('online',()=>{void refreshChatBadges();void renderProfileInbox();});
+  setTimeout(()=>{if(me())startMessageAlerts();},1400);
+  console.info('[Bilal Connect] Share, profile unread inbox and foreground ringtone v3 loaded.');
+})();
+</script>
