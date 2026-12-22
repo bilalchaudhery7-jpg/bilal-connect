@@ -4652,3 +4652,145 @@ window.adminLoadUsers=async function(){
   };
 })();
 </script>
+
+
+<script>
+/* Social features repair: UUID-based likes/follows, reliable totals, and owner-only lists. */
+(function(){
+  const db=window.db;
+  const escText=(v)=>typeof window.esc==='function'?window.esc(String(v??'')):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  window.createPost=async function(){
+    if(!me)return toast('Please sign in first');
+    const caption=$('postText').value.trim(),url=$('postMedia').value.trim(),privacy=$('postPrivacy').value;
+    if(!caption&&!url)return toast('Write a post or select media first');
+    let legacy=null;
+    const legacyResult=await db.rpc('get_my_legacy_user_id');
+    if(!legacyResult.error)legacy=legacyResult.data||null;
+    const type=url?(url.match(/\.(mp4|webm|ogg|mov)(\?|$)/i)?'video':'image'):'text';
+    const {error}=await db.from('posts').insert({
+      user_id:legacy,auth_user_id:me.id,caption,content:caption,
+      media_url:url||null,media_type:type,privacy,is_active:true
+    });
+    if(error)return toast('Post publish failed: '+error.message);
+    $('postText').value='';$('postMedia').value='';
+    if($('postMediaFile'))$('postMediaFile').value='';
+    toast('Post published');
+    await Promise.all([window.loadFeed(),window.loadMyPostStats(),window.loadMyPosts()]);
+  };
+
+  window.likePost=async function(postId){
+    const {error}=await db.rpc('toggle_post_like_v2',{p_post_id:postId});
+    if(error)return toast('Like failed: '+error.message);
+    await Promise.all([window.loadFeed(),window.loadMyPostStats(),window.loadMyPosts()]);
+  };
+
+  window.toggleProfileFollow=async function(profileId,follow){
+    if(!profileId||profileId===me?.id)return;
+    const {error}=await db.rpc('set_profile_follow',{p_profile_id:profileId,p_follow:!!follow});
+    if(error)return toast('Follow failed: '+error.message);
+    toast(follow?'Following':'Unfollowed');
+    await Promise.all([window.loadFeed(),window.loadMyPostStats()]);
+    if(typeof window.viewUserProfile==='function')await window.viewUserProfile(profileId);
+  };
+  window.toggleFeedFollow=window.toggleProfileFollow;
+
+  window.loadMyPostStats=async function(){
+    if(!me)return;
+    const {data,error}=await db.rpc('get_profile_social_summary_v2',{p_profile_id:me.id});
+    if(error){$('myPostStats').textContent='Stats error: '+error.message;return;}
+    const x=data?.[0]||{};
+    $('myPostStats').innerHTML=
+      '<button class="secondary" onclick="go(\'profile\')">📝 '+Number(x.post_count||0)+' Posts</button>'+
+      '<button class="secondary" onclick="showMyFollowers()">👥 '+Number(x.follower_count||0)+' Followers</button>'+
+      '<span>➡️ '+Number(x.following_count||0)+' Following</span>'+
+      '<span>❤️ '+Number(x.total_likes||0)+' Total Likes</span>';
+  };
+
+  window.loadMyPosts=async function(){
+    if(!me)return;
+    const {data,error}=await db.from('posts').select('*').eq('auth_user_id',me.id).order('created_at',{ascending:false}).limit(100);
+    if(error){$('myPostsList').textContent='Posts error: '+error.message;return;}
+    const rows=data||[];
+    const stats=rows.length?await db.rpc('get_post_like_stats',{p_post_ids:rows.map(p=>p.id)}):{data:[],error:null};
+    if(stats.error){$('myPostsList').textContent=stats.error.message;return;}
+    const byId={};(stats.data||[]).forEach(v=>byId[v.post_id]=v);
+    $('myPostsList').innerHTML=rows.map(p=>
+      '<article class="card"><p>'+escText(p.caption||p.content||'')+'</p>'+
+      (p.media_url?mediaMarkup(p.media_url):'')+
+      '<div class="post-counts"><button class="secondary" onclick="showPostLikers('+p.id+')">❤️ '+Number(byId[p.id]?.like_count||0)+' Likes · View people</button></div></article>'
+    ).join('')||'<div class="empty">You have not posted yet.</div>';
+  };
+
+  const originalLoadProfile=window.loadProfile;
+  if(typeof originalLoadProfile==='function'){
+    window.loadProfile=async function(){
+      await originalLoadProfile();
+      await Promise.all([window.loadMyPostStats(),window.loadMyPosts()]);
+    };
+  }
+
+  window.showPostLikers=async function(postId){
+    const {data,error}=await db.rpc('get_post_likers',{p_post_id:postId});
+    if(error)return toast(error.message);
+    $('modalTitle').textContent='People who liked your post';
+    $('modalBody').innerHTML=(data||[]).map(u=>
+      '<div class="item row"><div class="avatar">'+escText((u.full_name||u.username||'U').slice(0,1))+'</div><div><b>'+escText(u.full_name||u.username||'Member')+'</b><div class="small muted">@'+escText(u.username||'user')+'</div></div></div>'
+    ).join('')||'<p class="muted">No likes yet.</p>';
+    $('modal').classList.remove('hidden');
+  };
+
+  window.showMyFollowers=async function(){
+    const {data,error}=await db.rpc('get_profile_followers',{p_profile_id:me.id});
+    if(error)return toast(error.message);
+    $('modalTitle').textContent='Your followers';
+    $('modalBody').innerHTML=(data||[]).map(u=>
+      '<div class="item row"><div class="avatar">'+escText((u.full_name||u.username||'U').slice(0,1))+'</div><div><b>'+escText(u.full_name||u.username||'Member')+'</b><div class="small muted">@'+escText(u.username||'user')+'</div></div></div>'
+    ).join('')||'<p class="muted">You do not have followers yet.</p>';
+    $('modal').classList.remove('hidden');
+  };
+
+  window.loadFeed=async function(){
+    if(!me)return;
+    const {data:posts,error}=await db.from('posts').select('*').order('created_at',{ascending:false}).limit(50);
+    if(error){$('feedList').innerHTML='<div class="card error">'+escText(error.message)+'</div>';return;}
+    const rows=posts||[];
+    if(!rows.length){$('feedList').innerHTML='<div class="card empty">No posts yet.</div>';return;}
+    const authorIds=[...new Set(rows.map(p=>p.auth_user_id).filter(Boolean))];
+    const postIds=rows.map(p=>p.id);
+    const [profilesResult,likesResult]=await Promise.all([
+      authorIds.length?db.from('profiles').select('id,full_name,username,avatar_url').in('id',authorIds):Promise.resolve({data:[],error:null}),
+      db.rpc('get_post_like_stats',{p_post_ids:postIds})
+    ]);
+    const profiles={};(profilesResult.data||[]).forEach(p=>profiles[p.id]=p);
+    const likes={};(likesResult.data||[]).forEach(x=>likes[x.post_id]=x);
+    const summaries={};
+    await Promise.all(authorIds.map(async id=>{
+      const result=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
+      summaries[id]=result.error?{}:(result.data?.[0]||{});
+    }));
+    $('feedList').innerHTML=rows.map(p=>{
+      const profile=profiles[p.auth_user_id]||{};
+      const summary=summaries[p.auth_user_id]||{};
+      const stat=likes[p.id]||{};
+      const own=p.auth_user_id===me.id;
+      return '<article class="card"><div class="row">'+
+        '<div class="avatar">'+escText((profile.full_name||profile.username||'U').slice(0,1))+'</div>'+
+        '<div class="grow"><strong>'+escText(profile.full_name||profile.username||'Member')+'</strong>'+
+        '<div class="small muted">'+new Date(p.created_at).toLocaleString()+' · '+escText(p.privacy||'public')+'</div>'+
+        '<div class="post-counts">📝 '+Number(summary.post_count||0)+' Posts · ❤️ '+Number(summary.total_likes||0)+' Likes · 👥 '+Number(summary.follower_count||0)+' Followers</div></div>'+
+        (!own&&p.auth_user_id?'<button class="secondary" onclick="viewUserProfile(\''+p.auth_user_id+'\')">Profile</button>'+
+        '<button class="secondary" onclick="toggleProfileFollow(\''+p.auth_user_id+'\','+(!summary.is_following)+')">'+(summary.is_following?'Following':'＋ Follow')+'</button>':'')+
+        '<button class="secondary" onclick="reportItem(\'post\',\''+p.id+'\')">⚑ Report</button></div>'+
+        '<p>'+escText(p.caption||p.content||'')+'</p>'+(p.media_url?mediaMarkup(p.media_url):'')+
+        '<div class="post-counts">'+(own?'<button class="secondary" onclick="showPostLikers('+p.id+')">❤️ '+Number(stat.like_count||0)+' Likes · View people</button>':'<span>❤️ '+Number(stat.like_count||0)+' likes</span>')+'</div>'+
+        '<div class="post-actions"><button class="secondary" onclick="likePost('+p.id+')">'+(stat.liked_by_me?'♥ Liked':'♡ Like')+'</button>'+
+        '<button class="secondary" onclick="openComments(\''+p.id+'\')">▢ Comment</button>'+
+        (own||isAdmin()?'<button class="secondary" onclick="editPost(\''+p.id+'\')">✎ Edit</button><button class="danger" onclick="deletePost(\''+p.id+'\')">⌫ Delete</button>':'')+
+        '</div></article>';
+    }).join('');
+    if(profilesResult.error)console.warn('Profile lookup failed:',profilesResult.error.message);
+    if(likesResult.error)console.warn('Post likes lookup failed:',likesResult.error.message);
+  };
+})();
+</script>
+
