@@ -1733,6 +1733,7 @@ body.dark-mode .chat-compose{background:#111b21}
     const list=posts||[];
     if(!list.length){box.innerHTML='<div class="card empty">Abhi koi post nahi. Apni pehli original post share karein.</div>';return;}
     const ids=list.map(p=>p.id);
+    const authorIds=[...new Set(list.map(p=>p.auth_user_id).filter(Boolean))];
     const [likesRes,commentsRes,mediaRes]=await Promise.all([
       window.db.from('post_reactions').select('post_id,user_id').in('post_id',ids),
       window.db.from('post_comments').select('id,post_id,user_id,content,created_at,profiles:user_id(full_name,username,avatar_url)').in('post_id',ids).order('created_at',{ascending:true}),
@@ -1744,16 +1745,35 @@ body.dark-mode .chat-compose{background:#111b21}
     const likeCounts={},commentCounts={},liked={};
     likes.forEach(x=>{likeCounts[x.post_id]=(likeCounts[x.post_id]||0)+1;if(x.user_id===me.id)liked[x.post_id]=true;});
     comments.forEach(x=>commentCounts[x.post_id]=(commentCounts[x.post_id]||0)+1);
+    const summaries={};
+    await Promise.all(authorIds.map(async id=>{
+      const {data,error}=await window.db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
+      if(error){console.error('Author stats load failed:',id,error);summaries[id]={};}
+      else summaries[id]=data?.[0]||{};
+    }));
     box.innerHTML=list.map(p=>{
       const author=p.profiles||p.users||{};
       const name=author.full_name||author.display_name||author.username||'Bilal Connect member';
       const avatar=author.avatar_url||author.profile_picture;
-      const canEdit=p.auth_user_id===me.id||isAdmin();
+      const summary=summaries[p.auth_user_id]||{};
+      const ownPost=p.auth_user_id===me.id;
+      const canEdit=ownPost||isAdmin();
+      const followButton=!ownPost&&p.auth_user_id
+        ? `<button class="secondary" onclick="toggleFeedFollow('${p.auth_user_id}',${!summary.is_following})">${summary.is_following?'Unfollow':'＋ Follow'}</button>`
+        : '';
       const recent=comments.filter(c=>c.post_id===p.id).slice(-2);
       const preview=recent.map(c=>`<div class="item"><b>${esc(c.profiles?.full_name||c.profiles?.username||'Member')}</b> ${esc(c.content||'')}</div>`).join('');
       return `<article class="card">
         <div class="row"><div class="avatar">${avatar?`<img class="avatar" src="${esc(avatar)}" alt="Profile">`:esc(name.slice(0,1).toUpperCase())}</div>
-        <div class="grow"><strong>${window.escHtml(name)}</strong><div class="small muted">${p.created_at?new Date(p.created_at).toLocaleString():''} · ${esc(p.privacy||'public')}</div></div>
+        <div class="grow"><strong>${window.escHtml(name)}</strong><div class="small muted">${p.created_at?new Date(p.created_at).toLocaleString():''} · ${esc(p.privacy||'public')}</div>
+          <div class="post-counts" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:7px">
+            <span>📝 ${Number(summary.post_count||0)} posts</span>
+            <span>❤️ ${Number(summary.total_likes||0)} total likes</span>
+            <span>👥 ${Number(summary.follower_count||0)} followers</span>
+          </div>
+        </div>
+        ${!ownPost&&p.auth_user_id?`<button class="secondary" onclick="viewUserProfile('${p.auth_user_id}')">Profile</button>`:''}
+        ${followButton}
         <button class="secondary" onclick="reportItem('post','${p.id}')">⚑ Report</button></div>
         ${p.caption||p.content?`<p>${esc(p.caption||p.content)}</p>`:''}
         ${(mediaByPost[p.id]?.length?mediaByPost[p.id].map(m=>mediaMarkup(m.media_url)).join(''):p.media_url?mediaMarkup(p.media_url):'')}
