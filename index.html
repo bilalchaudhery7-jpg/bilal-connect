@@ -5880,7 +5880,7 @@ window.adminLoadUsers=async function(){
       // Mark read only after the sender profile has actually opened.
       setTimeout(async()=>{
         const modal=document.getElementById('modal');
-        if(!modal||modal.classList.contains('hidden'))return;
+        if(!modal||modal.classList.contains('hidden')||document.getElementById('modalTitle')?.textContent!=='User Profile')return;
         const {data:rows,error}=await db.from('chat_messages').select('id')
           .eq('receiver_id',me().id).eq('sender_id',senderId).is('group_id',null).is('deleted_at',null).limit(500);
         if(error){console.warn('[Profile read receipts]',error.message);return;}
@@ -5934,7 +5934,7 @@ window.adminLoadUsers=async function(){
   function startCallTone(){stopCallTone();messageRingtone();callToneTimer=setInterval(()=>{tone(740,0.28);setTimeout(()=>tone(580,0.3),330);},1300);}
   const oldHandleCall=window.handleCallSignal;
   if(typeof oldHandleCall==='function')window.handleCallSignal=async function(msg){
-    if(msg?.type==='offer'){startCallTone();if(navigator.vibrate)navigator.vibrate([400,180,400,180,700]);}
+    if(msg?.type==='offer'){startCallTone();if('setAppBadge' in navigator)navigator.setAppBadge().catch(()=>{});if(navigator.vibrate)navigator.vibrate([400,180,400,180,700]);}
     const r=await oldHandleCall.apply(this,arguments);
     if(msg?.type==='end'||msg?.type==='busy')stopCallTone();
     return r;
