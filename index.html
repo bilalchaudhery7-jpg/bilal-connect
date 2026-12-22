@@ -288,19 +288,25 @@ async function readNotification(id){const {error}=await window.db.from("notifica
 async function reportItem(target_type,target_id){const reason=prompt("Report reason?");if(!reason)return;const {error}=await window.db.from("user_reports").insert({reporter_id:me.id,target_type,target_id,reason,description:reason,status:"open"});toast(error?.message||"Report submitted")}
 async function adminLoadReports(){
  if(!isAdmin())return toast("Admin access required");
- const {data,error}=await window.db.from("user_reports").select("*").order("created_at",{ascending:false}).limit(200);
- if(error){$("adminResults").innerHTML='<p class="error">'+window.escHtml(error.message)+'</p>';return}
- const rows=data||[];
- const cards=rows.map(r=>{
-  const status=String(r.status||"open");
-  const target=String(r.target_id||"").replace(/\\\\/g,"\\\\\\\\").replace(/'/g,"\\\\'");
-  const reportId=Number(r.id)||0;
-  const hideButton=String(r.target_type).toLowerCase()==="post"
-   ? `<button class="danger" onclick="adminHideReportedPost('${target}',${reportId})">Hide reported post</button>`
-   : "";
-  return `<article class="card"><div class="row between"><strong>${esc(r.target_type)} · #${esc(r.target_id)}</strong><span class="pill">${esc(status)}</span></div><p><b>Reason:</b> ${esc(r.reason)}</p><p class="small">${esc(r.description||"No additional details")}</p><div class="small muted">Report ID: ${esc(r.id)} · Reporter: ${esc(r.reporter_id)} · ${r.created_at?new Date(r.created_at).toLocaleString():"Date unavailable"}</div><div class="row" style="flex-wrap:wrap;margin-top:10px"><button class="secondary" onclick="adminSetReportStatus(${reportId},'reviewing')">Review</button><button onclick="adminSetReportStatus(${reportId},'resolved')">Resolve</button><button class="secondary" onclick="adminSetReportStatus(${reportId},'rejected')">Reject</button>${hideButton}</div></article>`;
- }).join("");
- $("adminResults").innerHTML='<h3>Reported content ('+rows.length+')</h3>'+(cards||'<div class="empty">No reports have been submitted.</div>');
+ const result=await window.db.from("user_reports").select("*").order("created_at",{ascending:false}).limit(200);
+ if(result.error){$("adminResults").innerHTML='<p class="error">'+window.escHtml(result.error.message)+'</p>';return}
+ const rows=result.data||[];
+ let output='<h3>Reported content ('+rows.length+')</h3>';
+ for(const item of rows){
+  const status=String(item.status||"open");
+  const reportId=Number(item.id)||0;
+  const target=encodeURIComponent(String(item.target_id||""));
+  output+='<article class="card"><div class="row between"><strong>'+esc(item.target_type)+' · #'+esc(item.target_id)+'</strong><span class="pill">'+esc(status)+'</span></div>';
+  output+='<p><b>Reason:</b> '+esc(item.reason)+'</p><p class="small">'+esc(item.description||"No additional details")+'</p>';
+  output+='<div class="small muted">Report ID: '+esc(item.id)+' · Reporter: '+esc(item.reporter_id)+' · '+(item.created_at?new Date(item.created_at).toLocaleString():"Date unavailable")+'</div>';
+  output+='<div class="row" style="flex-wrap:wrap;margin-top:10px">';
+  output+='<button class="secondary" onclick="adminSetReportStatus('+reportId+',\'reviewing\')">Review</button>';
+  output+='<button onclick="adminSetReportStatus('+reportId+',\'resolved\')">Resolve</button>';
+  output+='<button class="secondary" onclick="adminSetReportStatus('+reportId+',\'rejected\')">Reject</button>';
+  if(String(item.target_type).toLowerCase()==="post")output+='<button class="danger" onclick="adminHideReportedPost(decodeURIComponent(\''+target+'\'),'+reportId+')">Hide reported post</button>';
+  output+='</div></article>';
+ }
+ $("adminResults").innerHTML=output;
 }
 async function adminSetReportStatus(id,status){
  if(!isAdmin())return toast("Admin access required");
