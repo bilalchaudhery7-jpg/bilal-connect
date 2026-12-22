@@ -5188,7 +5188,7 @@ window.adminLoadUsers=async function(){
       '<div class="post-counts">📝 '+Number(summary.post_count||0)+' Posts · ❤️ '+Number(summary.total_likes||0)+' Total Likes · 👥 '+Number(summary.follower_count||0)+' Followers</div>'+
       '<p>'+esc(p.caption||p.content||'')+'</p>'+mediaHtml(p)+
       '<div class="post-counts">❤️ '+Number(stat.like_count||0)+' Likes · 💬 '+Number(comments[p.id]||0)+' Comments</div>'+
-      '<div class="post-actions"><button class="secondary" onclick="likePost('+p.id+')">'+(stat.liked_by_me?'♥ Liked':'♡ Like')+'</button><button class="secondary" onclick="openComments('+p.id+')">▢ Comment</button>'+(own?'<button class="secondary" onclick="showPostLikers('+p.id+')">View people who liked</button>':'')+'</div></article>';
+      '<div class="post-actions"><button class="secondary" onclick="likePost('+p.id+')">'+(stat.liked_by_me?'♥ Liked':'♡ Like')+'</button><button class="secondary" onclick="openComments('+p.id+')">▢ Comment</button>'+(own?'<button class="secondary" onclick="showPostLikers('+p.id+')">View people who liked</button>':'')+((own||(typeof window.isAdmin==='function'&&window.isAdmin()))?'<button class="secondary" onclick="editPost(\\''+p.id+'\\')">✎ Edit</button>':'')+'</div></article>';
     }).join('');
   };
   // Status: show the poster's actual profile picture as well.
