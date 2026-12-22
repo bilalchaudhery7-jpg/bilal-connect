@@ -31,4 +31,50 @@ const originalChatLoader=window.loadChatList;
 if(originalChatLoader)window.loadChatList=async function(){await originalChatLoader.apply(this,arguments);if(!me)return;const {data,error}=await db.from('chat_preferences').select('chat_type,chat_id').eq('user_id',me.id).eq('is_locked',true);if(error){console.warn('Locked chat filter:',error.message);return}for(const p of data||[]){const selector=p.chat_type==='direct'?'openDirectChat':'openGroupChat';document.querySelectorAll('#chatList .chat-row').forEach(row=>{const action=row.getAttribute('onclick')||'';if(action.includes(selector)&&action.includes(String(p.chat_id)))row.remove()})}};
 const watch=new MutationObserver(()=>{const h=$('chatConversationPane')?.querySelector('.chat-conversation-header');if(h&&!$('bcLockBtn')){const b=document.createElement('button');b.id='bcLockBtn';b.className='secondary';b.textContent='🔒';b.title='Lock this chat';b.onclick=bcLockActiveChat;h.append(b);const a=document.createElement('button');a.id='bcArchiveBtn';a.className='secondary';a.textContent='🗃️';a.title='Archive this chat';a.onclick=bcArchiveActiveChat;h.append(a)}});watch.observe(document.body,{childList:true,subtree:true});
 document.addEventListener('DOMContentLoaded',addUI);addUI();window.addEventListener('pagehide',()=>unlocked.clear());
+
+window.bcRequestDevicePermissions=async()=>{
+  try{
+    if(navigator.mediaDevices?.getUserMedia){
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:true});
+      stream.getTracks().forEach(t=>t.stop());
+      toast('Camera aur microphone permissions allowed.');
+      return true;
+    }
+    toast('Android Settings → Apps → Bilal Connect → Permissions mein Camera aur Microphone allow karein.');
+    return false;
+  }catch(e){
+    console.warn('[Bilal Connect] Device permission request:',e);
+    toast(e.name==='NotAllowedError'?'Camera/Microphone permission deny hai. Android App Settings mein allow karein.':(e.message||'Permission request failed.'));
+    return false;
+  }
+};
+window.bcRequestNotificationPermission=async()=>{
+  try{
+    if(window.BilalConnectOneSignal?.Notifications){
+      const granted=await window.BilalConnectOneSignal.Notifications.requestPermission(false);
+      toast(granted?'Notifications permission allowed.':'Notifications permission not granted.');
+      return !!granted;
+    }
+    if('Notification'in window){
+      const permission=await Notification.requestPermission();
+      toast('Notification permission: '+permission);
+      return permission==='granted';
+    }
+    toast('Android Settings → Apps → Bilal Connect → Notifications allow karein.');
+    return false;
+  }catch(e){toast('Notification permission error: '+(e.message||e));return false;}
+};
+const bcPreviousSaveSettings=window.bcSaveSettings;
+window.bcSaveSettings=async()=>{
+  await bcPreviousSaveSettings();
+  const enabled=$('bcNotify')?.checked!==false;
+  try{
+    const O=window.BilalConnectOneSignal;
+    if(O?.User?.pushSubscription){
+      if(enabled)await O.User.pushSubscription.optIn();
+      else await O.User.pushSubscription.optOut();
+    }
+  }catch(e){console.warn('[Bilal Connect] Push preference sync:',e);toast('Settings save ho gayi, lekin push subscription sync nahi ho saki.');}
+};
+
 })();
