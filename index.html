@@ -2945,13 +2945,26 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
 </script>
 <script id="bilal-pwa-offline">
 (function(){
- const bar=document.createElement("div");bar.id="bcOfflineBar";bar.textContent="You are offline — cached app shell is available; login, posts, messages, uploads and calls need internet.";
+ const bar=document.createElement("div");bar.id="bcOfflineBar";bar.textContent="You are offline — previously loaded chats, posts, statuses and media may be available from this device. New messages, uploads, calls and syncing need internet.";
  bar.style.cssText="display:none;position:sticky;top:66px;z-index:9;background:#7a4b00;color:#fff;padding:8px 12px;text-align:center;font-size:13px";
  document.body.insertBefore(bar,document.body.firstChild);
  function state(){bar.style.display=navigator.onLine?"none":"block";}
  addEventListener("online",state);addEventListener("offline",state);state();
+ async function requestPersistentStorage(){
+  try{
+   if(navigator.storage?.persist){
+    const already=await navigator.storage.persisted();
+    if(!already)await navigator.storage.persist();
+   }
+  }catch(e){console.info("[Bilal Connect] Persistent storage request unavailable:",e?.message||e);}
+ }
  if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
-  addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(e=>console.warn("Offline support registration failed",e)));
+  addEventListener("load",()=>{
+   requestPersistentStorage();
+   navigator.serviceWorker.register("./sw.js")
+    .then(()=>console.info("[Bilal Connect] Offline data and media caching enabled."))
+    .catch(e=>console.warn("Offline support registration failed",e));
+  });
  }
 })();
 </script>
