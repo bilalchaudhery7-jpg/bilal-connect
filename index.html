@@ -265,7 +265,7 @@ async function saveProfile(){const payload={full_name:$("profileName").value.tri
 async function savePrivacy(){const payload={user_id:me.id,status_visibility:$("privacyStatus").value,profile_visibility:$("privacyProfile").value,online_visibility:"contacts",last_seen_visibility:"contacts",read_receipts:true,typing_indicator:true,updated_at:new Date().toISOString()};const {error}=await window.db.from("user_privacy_settings").upsert(payload,{onConflict:"user_id"});if(error)return toast(error.message);toast("Privacy settings saved")}
 async function createPost(){const caption=$("postText").value.trim(),url=$("postMedia").value.trim(),privacy=$("postPrivacy").value;if(!caption&&!url)return toast("Post text ya media file select karein");const {data:legacy,error:le}=await window.db.rpc("get_my_legacy_user_id");if(le||!legacy)return toast(le?.message||"Account link missing");const {error}=await window.db.from("posts").insert({user_id:legacy,auth_user_id:me.id,caption,content:caption,media_url:url||null,media_type:url?(url.match(/\.(mp4|webm|ogg)(\?|$)/i)?"video":"image"):"text",privacy});if(error)return toast(error.message);$("postText").value="";$("postMedia").value="";toast("Post published");await Promise.all([loadFeed(),loadMyPostStats(),loadMyPosts()])}
 async function loadFeed(){const {data,error}=await window.db.from("posts").select("*").order("created_at",{ascending:false}).limit(50);if(error){$("feedList").innerHTML=`<div class="card error">${window.escHtml(error.message)}</div>`;return}const rows=data||[],ids=[...new Set(rows.map(p=>p.auth_user_id).filter(Boolean))],profiles={};if(ids.length){const pr=await window.db.from("profiles").select("id,full_name,username,avatar_url").in("id",ids);(pr.data||[]).forEach(x=>profiles[x.id]=x)}const summaries={};if(ids.length){const sr=await Promise.all(ids.map(async id=>{const z=await window.db.rpc("get_profile_social_summary_v2",{p_profile_id:id});return [id,z.data?.[0]||{}]}));sr.forEach(([id,x])=>summaries[id]=x)}const stats=rows.length?await window.db.rpc("get_post_like_stats",{p_post_ids:rows.map(p=>p.id)}):{data:[]};const sm={};(stats.data||[]).forEach(x=>sm[x.post_id]=x);$("feedList").innerHTML=rows.map(p=>{const pr=profiles[p.auth_user_id]||{},st=sm[p.id]||{},su=summaries[p.auth_user_id]||{};return `<article class="card"><div class="row"><div class="avatar">${esc((pr.full_name||pr.username||"U").slice(0,1))}</div><div class="grow"><strong>${esc(pr.full_name||pr.username||"Member")}</strong><div class="small muted">${new Date(p.created_at).toLocaleString()} · ${esc(p.privacy||"public")}</div><div class="post-counts">📝 ${Number(su.post_count||0)} posts · ❤️ ${Number(su.total_likes||0)} total likes · 👥 ${Number(su.follower_count||0)} followers</div></div>${p.auth_user_id&&p.auth_user_id!==me.id?`<button class="secondary" onclick="viewUserProfile('${p.auth_user_id}')">Profile</button><button class="secondary" onclick="toggleFeedFollow('${p.auth_user_id}',${!su.is_following})">${su.is_following?"Unfollow":"Follow"}</button>`:""}<button class="secondary" onclick="reportItem('post','${p.id}')">Report</button></div><p>${esc(p.caption||p.content||"")}</p>${p.media_url?mediaMarkup(p.media_url):""}<div class="post-counts"><span>❤️ ${Number(st.like_count||0)} likes</span></div><div class="post-actions"><button class="secondary" onclick="likePost('${p.id}')">${st.liked_by_me?"❤️ Liked":"♡ Like"}</button><button class="secondary" onclick="openComments('${p.id}')">Comments</button>${p.auth_user_id===me.id?`<button class="danger" onclick="deletePost('${p.id}')">Delete</button>`:""}</div></article>`}).join("")||'<div class="card empty">No posts yet.</div>'}
-function mediaMarkup(url){const u=esc(url);return /\.(mp4|webm|ogg)(\?.*)?$/i.test(url)?`<video class="media" controls src="${u}"></video>`:`<img class="media" src="${u}" alt="Media" onerror="this.style.display='none'">`}
+function mediaMarkup(url){const u=esc(url);return /\.(mp4|webm|ogg)(\?.*)?$/i.test(url)?`<video class="media bc-video-preview" controls playsinline preload="metadata" crossorigin="anonymous" src="${u}"></video>`:`<img class="media" src="${u}" alt="Media" onerror="this.style.display='none'">`}
 async function likePost(post_id){
   if(!me?.id)return toast("Pehle login karein.");
   if(!post_id)return toast("Post nahi mili.");
@@ -4098,7 +4098,7 @@ adminLoadUsers=async function(){
           : '<div class="avatar">'+esc(name.slice(0,1).toUpperCase())+'</div>';
         const media=status.media_url
           ? (String(status.media_type||'').toLowerCase()==='video'
-              ? '<video class="media" controls playsinline preload="metadata" src="'+esc(status.media_url)+'"></video>'
+              ? '<video class="media bc-video-preview" controls playsinline preload="metadata" crossorigin="anonymous" src="'+esc(status.media_url)+'"></video>'
               : '<img class="media" loading="lazy" src="'+esc(status.media_url)+'" alt="Status media">')
           : '';
         const controls=canManage
@@ -4381,7 +4381,7 @@ window.loginWithGoogle = async function () {
       host.innerHTML=rows.map(x=>{
         const k=String(x.id),own=x.user_id===me.id,p=pm.get(x.user_id)||{},name=p.full_name||p.display_name||p.username||'Bilal Connect user';
         const avatar=p.avatar_url?'<img class="avatar" src="'+esc(p.avatar_url)+'" alt="Profile">':'<div class="avatar">'+esc(name.slice(0,1).toUpperCase())+'</div>';
-        const media=x.media_url?(String(x.media_type||'').toLowerCase()==='video'?'<video class="media" controls playsinline preload="metadata" src="'+esc(x.media_url)+'"></video>':'<img class="media" loading="lazy" src="'+esc(x.media_url)+'" alt="Status media">'):'';
+        const media=x.media_url?(String(x.media_type||'').toLowerCase()==='video'?'<video class="media bc-video-preview" controls playsinline preload="metadata" crossorigin="anonymous" src="'+esc(x.media_url)+'"></video>':'<img class="media" loading="lazy" src="'+esc(x.media_url)+'" alt="Status media">'):'';
         const manage=own||(typeof isAdmin==='function'&&isAdmin());
         return '<article class="item" onclick="recordStatusView('+Number(x.id)+')"><div class="row between"><div class="row" style="gap:9px">'+avatar+'<div><b>'+esc(name)+(own?' (You)':'')+'</b><div class="small muted">'+new Date(x.created_at).toLocaleString()+' · '+esc(x.privacy||'contacts')+'</div></div></div>'+
           (manage?'<div class="row" style="flex-wrap:wrap"><button class="secondary" onclick="event.stopPropagation();editStatus('+Number(x.id)+')">Edit</button><button class="secondary" onclick="event.stopPropagation();viewStatusViewers('+Number(x.id)+')">Viewers ('+(vc[k]||0)+')</button><button class="danger" onclick="event.stopPropagation();deleteStatus('+Number(x.id)+')">Delete</button></div>':'')+
@@ -4896,7 +4896,7 @@ window.adminLoadUsers=async function(){
         const url=esc(m.media_url||'');
         const video=/video|mp4|webm|ogg|mov/i.test(m.media_type||'') || /\.(mp4|webm|ogg|mov)(\?|$)/i.test(m.media_url||'');
         return video
-          ? '<video class="media" controls playsinline preload="metadata" src="'+url+'"></video>'
+          ? '<video class="media bc-video-preview" controls playsinline preload="metadata" crossorigin="anonymous" src="'+url+'"></video>'
           : '<img class="media" loading="lazy" src="'+url+'" alt="Post media" onerror="this.style.display=none">';
       }).join('')+'</div>';
     };
@@ -5022,7 +5022,7 @@ window.adminLoadUsers=async function(){
       return list.length?'<div class="post-media-gallery">'+list.map(m=>{
         const url=esc(m.media_url||'');
         const video=/video|mp4|webm|ogg|mov/i.test(m.media_type||'')||/\.(mp4|webm|ogg|mov)(\?|$)/i.test(m.media_url||'');
-        return video?'<video class="media" controls playsinline preload="metadata" src="'+url+'"></video>':'<img class="media" loading="lazy" src="'+url+'" alt="Post media" onerror="this.style.display=\'none\'">';
+        return video?'<video class="media bc-video-preview" controls playsinline preload="metadata" crossorigin="anonymous" src="'+url+'"></video>':'<img class="media" loading="lazy" src="'+url+'" alt="Post media" onerror="this.style.display=\'none\'">';
       }).join('')+'</div>':'';
     };
     box.innerHTML=rows.map(p=>{
@@ -5176,7 +5176,7 @@ window.adminLoadUsers=async function(){
       return arr.map(m=>{
         const url=esc(m.media_url||'');
         const video=/video|mp4|webm|ogg|mov/i.test(m.media_type||'')||/\.(mp4|webm|ogg|mov)(\?|$)/i.test(m.media_url||'');
-        return video?'<video class="media" controls playsinline preload="metadata" src="'+url+'"></video>':'<img class="media" loading="lazy" src="'+url+'" alt="Post media" onerror="this.style.display=\'none\'">';
+        return video?'<video class="media bc-video-preview" controls playsinline preload="metadata" crossorigin="anonymous" src="'+url+'"></video>':'<img class="media" loading="lazy" src="'+url+'" alt="Post media" onerror="this.style.display=\'none\'">';
       }).join('');
     };
     box.innerHTML=rows.map(p=>{
@@ -6360,5 +6360,41 @@ window.adminLoadUsers=async function(){
     finally{loading=false;if(queued){queued=false;void window.loadChatList();}}
   };
   console.info('[Bilal Connect] Owner/admin post edit and optimized chat list v1 loaded.');
+})();
+</script>
+
+<script id="bc-original-video-thumbnail-v1">
+(() => {
+  'use strict';
+  const makePoster = video => {
+    if (!video || video.dataset.bcPosterReady === '1' || video.dataset.bcPosterBusy === '1') return;
+    video.dataset.bcPosterBusy = '1';
+    const capture = () => {
+      try {
+        if (!video.videoWidth || !video.videoHeight) throw new Error('Video frame not ready');
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.min(video.videoWidth, 960);
+        canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        video.poster = canvas.toDataURL('image/jpeg', 0.86);
+        video.dataset.bcPosterReady = '1';
+      } catch (err) {
+        console.warn('[Bilal Connect] Original video poster unavailable (CORS/frame):', err?.message || err);
+      } finally {
+        delete video.dataset.bcPosterBusy;
+      }
+    };
+    if (video.readyState >= 2) capture();
+    else video.addEventListener('loadeddata', capture, { once: true });
+  };
+  const scan = root => {
+    if (root?.matches?.('video.bc-video-preview')) makePoster(root);
+    root?.querySelectorAll?.('video.bc-video-preview').forEach(makePoster);
+  };
+  scan(document);
+  new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(scan)))
+    .observe(document.documentElement, { childList: true, subtree: true });
+  console.info('[Bilal Connect] Original video thumbnail capture enabled for posts and statuses.');
 })();
 </script>
