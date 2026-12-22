@@ -3909,11 +3909,20 @@ adminLoadUsers=async function(){
   }
   window.bcEnableAlerts=async function(){
     const ok=await unlockAudio();
-    const permission=('Notification' in window)?Notification.permission:'unsupported';
-    const ready=permission==='granted';
+    let permission=('Notification' in window)?Notification.permission:'unsupported';
+    let ready=permission==='granted';
+    // Android Capacitor WebView may not expose the browser Notification API.
+    // In the native APK, read the real OneSignal/Android permission instead.
+    const nativePush=window.BilalConnectOneSignal;
+    if(window.Capacitor?.isNativePlatform?.() && nativePush?.Notifications){
+      try{
+        ready=!!(await nativePush.Notifications.hasPermission());
+        permission=ready?'granted':'not_granted';
+      }catch(e){console.warn('[OneSignal] Could not read native permission',e);permission='native_check_failed';}
+    }
     const b=document.getElementById('bcEnableAlerts');
     if(b){b.textContent=ready?'🔔 Alerts: ON':'🔔 Permission requested at sign-up';b.setAttribute('aria-pressed',ready?'true':'false');}
-    const msg=ready?'Notifications are enabled on this device.':permission==='denied'?'Notifications are blocked in Android/site settings. Change them there if needed.':permission==='default'?'Notification permission is requested only during account sign-up.':'Notifications are not supported by this browser.';
+    const msg=ready?'Notifications are enabled on this device.':permission==='denied'?'Notifications are blocked in Android/site settings. Change them there if needed.':permission==='unsupported'&&window.Capacitor?.isNativePlatform?.()?'Native push is initializing. Please reopen the app in a moment.':permission==='unsupported'?'Notifications are not supported by this browser.':'Notifications are not currently allowed on this device. Check Android Settings if you previously blocked them.';
     toast(msg+(ok?' Loud in-app ringtone enabled while the app is open.':' Open the app and interact with it to enable in-app sound.'));
   };
   function showBrowserNotice(title,body,icon,onClick){
