@@ -51,7 +51,10 @@ jobs:
               def handle_starttag(self, tag, attrs):
                   if tag.lower() == "script":
                       self.in_script = True
-                      self.external = any(k.lower() == "src" for k, _ in attrs)
+                      attr_map = {k.lower(): (v or "").lower() for k, v in attrs}
+                      script_type = attr_map.get("type", "").split(";")[0].strip()
+                      # Import maps contain JSON, not executable JavaScript.
+                      self.external = ("src" in attr_map) or script_type == "importmap" or script_type in ("application/json", "application/ld+json")
                       self.parts = []
 
               def handle_data(self, data):
