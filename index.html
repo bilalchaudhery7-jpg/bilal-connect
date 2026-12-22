@@ -5699,6 +5699,10 @@ window.adminLoadUsers=async function(){
   // Native Android/iOS share sheet; browser clipboard is the safe fallback.
   window.sharePost=async function(postId){
     if(!db)return toast('Post share nahi ho saki: database unavailable.');
+    // Keep fallback data outside try so the catch handler can always access it.
+    let media=[];
+    let shareText='Bilal Connect post';
+    const postUrl=baseUrl()+'?post='+encodeURIComponent(postId);
     try{
       const {data:p,error}=await db.from('posts')
         .select('id,caption,content,media_url,auth_user_id,privacy').eq('id',postId).maybeSingle();
@@ -5710,11 +5714,10 @@ window.adminLoadUsers=async function(){
       const mediaRes=await db.from('post_media').select('media_url,media_type')
         .eq('post_id',postId).order('created_at',{ascending:true});
       if(mediaRes.error)throw mediaRes.error;
-      let media=(mediaRes.data||[]).filter(x=>x.media_url);
+      media=(mediaRes.data||[]).filter(x=>x.media_url);
       if(!media.length&&p.media_url)media=[{media_url:p.media_url,media_type:/\\.(mp4|webm|ogg)(\\?|$)/i.test(p.media_url)?'video':'image'}];
       const caption=String(p.caption||p.content||'').trim();
-      const shareText=caption||'Bilal Connect post';
-      const postUrl=baseUrl()+'?post='+encodeURIComponent(postId);
+      shareText=caption||'Bilal Connect post';
       // Load the official Capacitor plugins against one shared Capacitor Core instance.
       const loadNativeSharePlugins=async()=>{
         const [fsMod,shareMod]=await Promise.all([
