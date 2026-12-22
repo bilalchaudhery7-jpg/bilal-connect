@@ -6287,3 +6287,78 @@ window.adminLoadUsers=async function(){
   console.info('[Bilal Connect] Read-on-open v6 enabled.');
 })();
 </script>
+
+<script id="bc-owner-admin-post-edit-and-fast-chat-list-v1">
+(() => {
+  'use strict';
+  const db=window.db;
+  const esc=v=>window.escHtml?window.escHtml(String(v??'')):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const admin=()=>typeof window.isAdmin==='function'&&window.isAdmin();
+  window.editPost=async function(id){
+    if(!window.me?.id)return window.toast('Pehle login karein.');
+    let query=db.from('posts').select('id,auth_user_id,user_id,caption,content').eq('id',id);
+    if(!admin())query=query.eq('auth_user_id',window.me.id);
+    const {data:post,error}=await query.maybeSingle();
+    if(error)return window.toast('Post read error: '+error.message);
+    if(!post||(!admin()&&post.auth_user_id!==window.me.id))return window.toast('Post nahi mila ya aapko edit permission nahi.');
+    const value=prompt('Post text edit karein:',post.caption||post.content||'');
+    if(value===null)return;
+    const text=value.trim();
+    let update=db.from('posts').update({caption:text,content:text,updated_at:new Date().toISOString()}).eq('id',id);
+    if(!admin())update=update.eq('auth_user_id',window.me.id);
+    const {error:updateError}=await update;
+    if(updateError)return window.toast('Post edit error: '+updateError.message);
+    window.toast('Post updated');await window.loadFeed();
+  };
+  let loading=false,queued=false;
+  window.loadChatList=async function(){
+    if(!window.me?.id)return;
+    const host=document.getElementById('chatList');if(!host)return;
+    if(loading){queued=true;return;}
+    loading=true;host.innerHTML='<div class="empty">Chats load ho rahi hain...</div>';
+    try{
+      const uid=window.me.id;
+      const work=(async()=>{
+        const [messages,members,prefs,contacts]=await Promise.all([
+          db.from('chat_messages').select('id,sender_id,receiver_id,group_id,encrypted_content,message_type,created_at,deleted_at').or('sender_id.eq.'+uid+',receiver_id.eq.'+uid).order('created_at',{ascending:false}).limit(200),
+          db.from('group_auth_members').select('group_id').eq('user_id',uid),
+          db.from('chat_preferences').select('chat_type,chat_id,is_pinned,is_archived,is_muted').eq('user_id',uid),
+          db.from('contacts').select('contact_profile_id,contact_name').eq('user_id',uid)
+        ]);
+        if(messages.error)throw messages.error;if(members.error)throw members.error;
+        const direct=new Map(),groupLatest=new Map();
+        for(const m of messages.data||[]){
+          if(m.group_id){const k=String(m.group_id);if(!groupLatest.has(k))groupLatest.set(k,m);}
+          else{const peer=m.sender_id===uid?m.receiver_id:m.sender_id;if(peer&&peer!==uid&&!direct.has(peer))direct.set(peer,m);}
+        }
+        const groupIds=[...new Set([...(members.data||[]).map(x=>String(x.group_id)),...groupLatest.keys()])];
+        const contactRows=(contacts.data||[]).filter(c=>c.contact_profile_id);
+        const userIds=[...new Set([...direct.keys(),...contactRows.map(c=>c.contact_profile_id)])];
+        const [profiles,groups]=await Promise.all([
+          userIds.length?db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',userIds):Promise.resolve({data:[],error:null}),
+          groupIds.length?db.from('groups').select('id,name,avatar_url').in('id',groupIds):Promise.resolve({data:[],error:null})
+        ]);
+        if(profiles.error)throw profiles.error;if(groups.error)throw groups.error;
+        const preferences=prefs.error?[]:(prefs.data||[]);
+        const pref=(kind,id)=>preferences.find(x=>x.chat_type===kind&&String(x.chat_id)===String(id));
+        const users=profiles.data||[],entries=[];
+        for(const u of users){const m=direct.get(u.id),p=pref('direct',u.id);if(p?.is_archived)continue;if(m||contactRows.some(c=>c.contact_profile_id===u.id))entries.push({kind:'direct',id:u.id,name:u.full_name||u.display_name||u.username||'Member',user:u,message:m,pinned:!!p?.is_pinned,muted:!!p?.is_muted});}
+        for(const id of groupIds){const p=pref('group',id);if(p?.is_archived)continue;const g=(groups.data||[]).find(x=>String(x.id)===id)||{id,name:'Group'};entries.push({kind:'group',id,name:g.name||'Group',message:groupLatest.get(id),pinned:!!p?.is_pinned,muted:!!p?.is_muted});}
+        entries.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||new Date(b.message?.created_at||0)-new Date(a.message?.created_at||0));
+        window.bilalChatUsersCache=users;
+        const preview=m=>!m?'No messages yet':m.deleted_at?'Message deleted':(m.sender_id===uid?'You: ':'')+(typeof window.chatSafePreview==='function'?window.chatSafePreview(m):String(m.encrypted_content||'Message'));
+        host.innerHTML=entries.map(e=>{
+          const sub=preview(e.message),search=(e.name+' '+sub).toLowerCase();
+          const avatar=e.user?(typeof window.memberAvatar==='function'?window.memberAvatar(e.user):'<div class="avatar">'+esc((e.name||'U').slice(0,1))+'</div>'):'<div class="avatar">👥</div>';
+          const action=e.kind==='direct'?'openDirectChat':'openGroupChat';
+          return '<div class="chat-row'+(window.activeChat&&window.activeChat.type===e.kind&&String(window.activeChat.id)===String(e.id)?' selected':'')+'" data-search-text="'+esc(search)+'" onclick="'+action+'(\''+esc(e.id)+'\')">'+avatar+'<span class="chat-row-info"><span class="chat-row-top"><span class="chat-row-name">'+esc(e.name)+(e.pinned?' 📌':'')+(e.muted?' 🔕':'')+'</span><span class="chat-row-time">'+(e.message&&typeof window.chatTimeLabel==='function'?window.chatTimeLabel(e.message.created_at):'')+'</span></span><span class="chat-row-preview">'+esc(sub)+'</span></span></div>';
+        }).join('')||'<div class="empty">Abhi koi chat nahi. Upar Gmail se user search karke chat shuru karein.</div>';
+        if(typeof window.filterChatRows==='function')window.filterChatRows(document.getElementById('chatListSearch')?.value||'');
+      })();
+      await Promise.race([work,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Chat list timeout. Internet ya Supabase response check karein; Retry dabayein.')),12000))]);
+    }catch(e){console.error('[Bilal Connect] Fast chat list:',e);host.innerHTML='<div class="empty error">'+esc(e?.message||'Chats load nahi ho sakin.')+'<div style="margin-top:10px"><button class="secondary" type="button" onclick="loadChatList()">Retry</button></div></div>';}
+    finally{loading=false;if(queued){queued=false;void window.loadChatList();}}
+  };
+  console.info('[Bilal Connect] Owner/admin post edit and optimized chat list v1 loaded.');
+})();
+</script>
