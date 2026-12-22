@@ -4794,3 +4794,171 @@ window.adminLoadUsers=async function(){
 })();
 </script>
 
+
+
+<script id="bilal-connect-post-media-and-status-privacy-hotfix">
+(() => {
+  const db = window.db;
+  const esc = v => typeof window.escHtml === 'function'
+    ? window.escHtml(String(v ?? ''))
+    : String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const adminNow = () => (typeof window.isAdmin === 'function' && window.isAdmin())
+    || (typeof window.admin === 'function' && window.admin());
+
+  // Preserve the original multi-file upload flow: uploadPostFiles stores an array
+  // of public media URLs, and create_social_post writes the post + post_media rows.
+  window.createPost = async function () {
+    if (!window.me) return toast('Pehle login karein.');
+    const caption = $('postText')?.value.trim() || '';
+    const raw = $('postMedia')?.value.trim() || '';
+    const privacy = $('postPrivacy')?.value || 'public';
+    if (!caption && !raw) return toast('Post ke liye text ya photo/video select karein.');
+    let media = [];
+    try { media = raw ? JSON.parse(raw) : []; }
+    catch { media = [{url:raw,type:/\.(mp4|webm|ogg|mov)(\?|$)/i.test(raw)?'video':'image'}]; }
+    if ($('postMediaFile')?.files?.length && !media.length)
+      return toast('Media upload complete hone ka intezar karein.');
+    const first = media[0] || null;
+    const {data:postId,error} = await db.rpc('create_social_post', {
+      p_caption:caption, p_media_url:first?.url || null,
+      p_media_type:media.length>1?'gallery':(first?.type || 'text'),
+      p_privacy:privacy, p_media:media
+    });
+    if (error) return toast('Post publish nahi hui: '+error.message);
+    if (!postId) return toast('Database ne post ID return nahi ki.');
+    $('postText').value=''; $('postMedia').value='';
+    if ($('postMediaFile')) $('postMediaFile').value='';
+    toast('Post successfully publish ho gayi.');
+    await Promise.all([window.loadFeed(),window.loadMyPostStats(),window.loadMyPosts()]);
+  };
+
+  // Load the post_media relation as well as legacy media_url. This makes uploaded
+  // images/videos and multi-file galleries visible in the community feed.
+  window.loadFeed = async function () {
+    if (!window.me) return;
+    const box = $('feedList');
+    const {data:posts,error} = await db.from('posts').select('*')
+      .order('created_at',{ascending:false}).limit(60);
+    if (error) { box.innerHTML='<div class="card error">'+esc(error.message)+'</div>'; return; }
+    const rows = posts || [];
+    if (!rows.length) { box.innerHTML='<div class="card empty">Abhi koi post nahi. Apni pehli post share karein.</div>'; return; }
+    const ids = rows.map(p=>p.id);
+    const authorIds = [...new Set(rows.map(p=>p.auth_user_id).filter(Boolean))];
+    const [profilesRes,mediaRes,likesRes,commentsRes] = await Promise.all([
+      authorIds.length ? db.from('profiles').select('id,full_name,username,avatar_url').in('id',authorIds) : Promise.resolve({data:[],error:null}),
+      db.from('post_media').select('post_id,media_url,media_type').in('post_id',ids).order('created_at',{ascending:true}),
+      db.from('post_reactions').select('post_id,user_id').in('post_id',ids),
+      db.from('post_comments').select('post_id').in('post_id',ids)
+    ]);
+    const profiles = Object.fromEntries((profilesRes.data||[]).map(p=>[p.id,p]));
+    const mediaByPost = {};
+    (mediaRes.data||[]).forEach(m=>(mediaByPost[m.post_id] ||= []).push(m));
+    const likeCounts={},liked={},commentCounts={};
+    (likesRes.data||[]).forEach(x=>{likeCounts[x.post_id]=(likeCounts[x.post_id]||0)+1;if(x.user_id===window.me.id)liked[x.post_id]=true;});
+    (commentsRes.data||[]).forEach(x=>commentCounts[x.post_id]=(commentCounts[x.post_id]||0)+1);
+    const summaries={};
+    await Promise.all(authorIds.map(async id=>{
+      const r=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
+      summaries[id]=r.error?{}:(r.data?.[0]||{});
+    }));
+    const renderMedia = (p) => {
+      const items = mediaByPost[p.id] || [];
+      if (!items.length && p.media_url) items.push({media_url:p.media_url,media_type:p.media_type||'image'});
+      if (!items.length) return '';
+      return '<div class="post-media-gallery">'+items.map(m=>{
+        const url=esc(m.media_url||'');
+        const video=/video|mp4|webm|ogg|mov/i.test(m.media_type||'') || /\.(mp4|webm|ogg|mov)(\?|$)/i.test(m.media_url||'');
+        return video
+          ? '<video class="media" controls playsinline preload="metadata" src="'+url+'"></video>'
+          : '<img class="media" loading="lazy" src="'+url+'" alt="Post media" onerror="this.style.display=none">';
+      }).join('')+'</div>';
+    };
+    box.innerHTML = rows.map(p=>{
+      const profile=profiles[p.auth_user_id]||{};
+      const summary=summaries[p.auth_user_id]||{};
+      const own=p.auth_user_id===window.me.id;
+      const name=profile.full_name||profile.username||'Bilal Connect member';
+      return '<article class="card"><div class="row" style="align-items:flex-start;gap:10px">'+
+        '<div class="avatar">'+esc((name||'M').slice(0,1))+'</div><div class="grow"><strong>'+esc(name)+'</strong>'+
+        '<div class="small muted">'+new Date(p.created_at).toLocaleString()+' · '+esc(p.privacy||'public')+'</div>'+
+        (p.auth_user_id?'<div class="post-counts">📝 '+Number(summary.post_count||0)+' Posts · ❤️ '+Number(summary.total_likes||0)+' Likes · 👥 '+Number(summary.follower_count||0)+' Followers</div>':'')+
+        '</div>'+(p.auth_user_id&&!own?'<button class="secondary" onclick="viewUserProfile(\''+p.auth_user_id+'\')">Profile</button><button class="secondary" onclick="toggleFeedFollow(\''+p.auth_user_id+'\','+(!summary.is_following)+')">'+(summary.is_following?'Following':'＋ Follow')+'</button>':'')+
+        '<button class="secondary" onclick="reportItem(\'post\',\''+p.id+'\')">⚑ Report</button></div>'+
+        '<p>'+esc(p.caption||p.content||'')+'</p>'+renderMedia(p)+
+        '<div class="post-counts">❤️ '+Number(likeCounts[p.id]||0)+' likes · Comments '+Number(commentCounts[p.id]||0)+'</div>'+
+        '<div class="post-actions"><button class="secondary" onclick="likePost('+p.id+')">'+(liked[p.id]?'♥ Liked':'♡ Like')+'</button>'+
+        '<button class="secondary" onclick="openComments(\''+p.id+'\')">▢ Comment</button>'+
+        (own||adminNow()?'<button class="secondary" onclick="editPost(\''+p.id+'\')">✎ Edit</button><button class="danger" onclick="deletePost(\''+p.id+'\')">⌫ Delete</button>':'')+
+        (own?'<button class="secondary" onclick="showPostLikers('+p.id+')">View people who liked</button>':'')+
+        '</div></article>';
+    }).join('');
+  };
+
+  // Respect the privacy selected in the Status form and the selected audience.
+  // Do not silently replace it with the saved profile default.
+  window.createStatus = async function () {
+    try {
+      if (!window.me) throw new Error('Please login again.');
+      const caption=$('statusText')?.value.trim()||'';
+      const url=$('statusMedia')?.value.trim()||'';
+      const type=$('statusType')?.value||(url?(/\.(mp4|webm|ogg|mov)(\?|$)/i.test(url)?'video':'image'):'text');
+      if (!caption&&!url) throw new Error('Status ke liye text ya media select karein.');
+      const privacy=$('statusPrivacy')?.value||'public';
+      const audience=window.bcSelectedStatusAudience?.()||[];
+      if (['only_share_with','contacts_except'].includes(privacy)&&!audience.length)
+        throw new Error('Selected privacy ke liye kam az kam aik contact select karein.');
+      const {data:statusId,error}=await db.rpc('create_status_secure',{
+        p_caption:caption,p_media_url:url||null,p_media_type:type,
+        p_privacy:privacy,p_audience_ids:audience
+      });
+      if (error) throw error;
+      if (!statusId) throw new Error('Database ne status ID return nahi ki.');
+      $('statusText').value='';$('statusMedia').value='';
+      if ($('statusMediaFile')) $('statusMediaFile').value='';
+      $('statusAudienceUsers')?.querySelectorAll('input:checked').forEach(x=>x.checked=false);
+      $('statusAudienceChoices')?.querySelectorAll('input:checked').forEach(x=>x.checked=false);
+      toast('Status successfully publish ho gaya.');
+      await window.loadStatuses();
+    } catch(e) { toast('Status publish nahi hua: '+(e.message||e)); }
+  };
+
+  // Status engagement counts are rendered only for the status owner/admin.
+  // The database RPC also returns no engagement rows to ordinary viewers.
+  window.loadStatuses = async function () {
+    if (!window.me) return;
+    const host=$('statusList');
+    const {data,error}=await db.from('statuses')
+      .select('*,profiles:user_id(full_name,display_name,username,avatar_url)')
+      .order('created_at',{ascending:false}).limit(100);
+    if (error) { host.innerHTML='<div class="empty error">'+esc(error.message)+'</div>'; return; }
+    const statuses=data||[];
+    if (!statuses.length) { host.innerHTML='<div class="empty">No active statuses. Apna pehla status share karein.</div>'; return; }
+    const ids=statuses.map(s=>Number(s.id));
+    const [engRes,manRes]=await Promise.all([
+      db.rpc('get_status_engagement',{p_status_ids:ids}),
+      db.from('status_managers').select('status_id,manager_id').in('status_id',ids)
+    ]);
+    const stats=Object.fromEntries((engRes.data||[]).map(x=>[String(x.status_id),x]));
+    const managers={};(manRes.data||[]).forEach(x=>(managers[String(x.status_id)] ||= []).push(x.manager_id));
+    const admin=adminNow();
+    host.innerHTML=statuses.map(s=>{
+      const key=String(s.id),own=s.user_id===window.me.id;
+      const canSeeEngagement=own||admin;
+      const st=stats[key]||{};
+      const profile=s.profiles||{};
+      const name=profile.full_name||profile.display_name||profile.username||'Member';
+      const canManage=canSeeEngagement||(managers[key]||[]).includes(window.me.id);
+      return '<article class="item"><div class="row between"><div><b>'+esc(name)+(own?' · Your status':'')+'</b>'+
+        '<div class="small muted">'+new Date(s.created_at).toLocaleString()+' · '+esc(s.privacy||'public')+'</div></div>'+
+        (canManage?'<div class="row" style="flex-wrap:wrap"><button class="secondary" onclick="viewStatusViewers('+Number(s.id)+')">Viewers ('+Number(st.views_count||0)+')</button>'+
+        '<button class="secondary" onclick="editStatus('+Number(s.id)+')">Edit</button><button class="danger" onclick="deleteStatus('+Number(s.id)+')">Delete</button></div>':'')+
+        '</div>'+(s.caption?'<p>'+esc(s.caption)+'</p>':'')+(s.media_url?mediaMarkup(s.media_url):'')+
+        '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">'+
+        '<button class="secondary" onclick="toggleStatusLike(\''+key+'\')">'+(st.liked_by_me?'♥ Liked':'♡ Like')+(canSeeEngagement?' · '+Number(st.likes_count||0):'')+'</button>'+
+        (canSeeEngagement?'<span class="small muted">👁 '+Number(st.views_count||0)+' views · Comments '+Number(st.comments_count||0)+'</span>':'')+
+        '<button class="secondary" onclick="commentOnStatus(\''+key+'\')">Comment</button></div></article>';
+    }).join('');
+    if (engRes.error) console.warn('Status engagement hidden/failed:',engRes.error.message);
+  };
+})();
+</script>
