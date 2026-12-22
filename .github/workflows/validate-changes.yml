@@ -1,0 +1,72 @@
+name: Validate Bilal Connect (no APK build)
+
+on:
+  push:
+    branches:
+      - fix/full-post-share-and-user-groups
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate HTML and embedded JavaScript
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.active=False; self.skip=False; self.buf=[]; self.items=[]
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script":
+                      a={k.lower():(v or "").lower() for k,v in attrs}
+                      t=a.get("type","").split(";")[0].strip()
+                      self.active=True; self.skip=("src" in a or t in ("importmap","application/json","application/ld+json")); self.buf=[]
+              def handle_data(self,data):
+                  if self.active and not self.skip:self.buf.append(data)
+              def handle_endtag(self,tag):
+                  if tag.lower()=="script" and self.active:
+                      code="".join(self.buf)
+                      if code.strip():self.items.append(code)
+                      self.active=False;self.skip=False;self.buf=[]
+          p=Scripts();p.feed(Path("index.html").read_text(encoding="utf-8"))
+          if not p.items:raise SystemExit("No inline JavaScript blocks found")
+          out=Path("/tmp/bc-js");out.mkdir(exist_ok=True)
+          for i,code in enumerate(p.items,1):(out/f"{i:03}.js").write_text(code,encoding="utf-8")
+          print(f"Extracted {len(p.items)} executable inline scripts")
+          PY
+          for f in /tmp/bc-js/*.js; do node --check "$f"; done
+          node --check sw.js
+      - name: Validate required native plugins and feature wiring
+        run: |
+          node - <<'NODE'
+          const fs=require('fs');
+          const pkg=JSON.parse(fs.readFileSync('package.json','utf8'));
+          for(const p of ['@capacitor/core','@capacitor/filesystem','@capacitor/share']) {
+            if(!pkg.dependencies?.[p]&&!pkg.devDependencies?.[p]) throw new Error('Missing dependency: '+p);
+          }
+          const html=fs.readFileSync('index.html','utf8');
+          const checks=[
+            ['native registry checked before CDN import',html.indexOf('const nativePlugins=window.Capacitor?.Plugins||{};') < html.indexOf('import(\'@capacitor/filesystem\')',html.indexOf('const loadNativeSharePlugins'))],
+            ['full media files attached to native share',/Share\.share\(\{title:'Bilal Connect post',text:shareText,files:uris/.test(html)],
+            ['no media URL fallback',/Never fall back to copying or sharing media URLs/.test(html)],
+            ['group creation requires authenticated user',/if\(!me\?\.id\)return toast\('Pehle Gmail account se login karein\.'\)/.test(html)],
+            ['group creator membership is verified',/owner membership verify nahi hui/.test(html)],
+            ['group settings/edit control is available',/Members \/ Settings/.test(html)],
+            ['group edit uses permission-checked RPC',/p_action:'edit_group'/.test(html)]
+          ];
+          for(const [name,ok] of checks){console.log((ok?'PASS ':'FAIL ')+name);if(!ok)process.exitCode=1;}
+          NODE
