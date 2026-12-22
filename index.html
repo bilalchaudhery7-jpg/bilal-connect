@@ -5901,3 +5901,24 @@ window.adminLoadUsers=async function(){
   console.info('[Bilal Connect] Share, profile unread inbox and foreground ringtone v3 loaded.');
 })();
 </script>
+
+
+<script id="bc-incoming-call-push-v1">
+(() => {
+  const original=window.startCall;
+  if(typeof original!=='function')return;
+  window.startCall=async function(video){
+    try{
+      const chat=window.activeChat;
+      if(chat?.type==='direct'&&window.me?.id&&typeof window.bcSendPush==='function'){
+        void window.bcSendPush(chat.id,'incoming_call',(video?'Incoming video call':'Incoming voice call'),{
+          call_type:video?'video':'voice',
+          caller_id:window.me.id,
+          action:'open_call'
+        });
+      }
+    }catch(e){console.warn('[Incoming call push]',e?.message||e);}
+    return original.apply(this,arguments);
+  };
+})();
+</script>
