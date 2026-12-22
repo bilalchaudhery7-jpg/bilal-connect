@@ -211,7 +211,17 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
 /* CONFIG: replace only with your Supabase Publishable/anon key. Never use service_role here. */
 const SUPABASE_URL="https://prsephsbnjfyruyotvxx.supabase.co";
 const SUPABASE_ANON_KEY="sb_publishable_lUOaVadb7XeHsiqE-no0aA_OUz8q5FE";
-const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+// Keep the Supabase session on this device after signup/login.
+// Users stay signed in across app restarts until they explicitly log out
+// or the session is revoked/cleared by the operating system.
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{
+  auth:{
+    persistSession:true,
+    autoRefreshToken:true,
+    detectSessionInUrl:true,
+    flowType:'pkce'
+  }
+});
 window.db = db;
 let me=null,myProfile=null,activeChat=null,chatChannel=null;
 const $=id=>document.getElementById(id);
