@@ -5709,7 +5709,7 @@ window.adminLoadUsers=async function(){
   const esc=v=>window.escHtml?window.escHtml(String(v??'')):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const me=()=>window.me;
   const msgText=m=>{try{const d=JSON.parse(m.encrypted_content||'{}');return d.text||m.encrypted_content||'Message';}catch(_){return m.encrypted_content||'Message';}};
-  const baseUrl=()=>window.location.origin+window.location.pathname;
+  const baseUrl=()=>'https://bilalchaudhery7-jpg.github.io/bilal-connect/';
 
   // Native Android/iOS share sheet; browser clipboard is the safe fallback.
   window.sharePost=async function(postId){
@@ -5772,7 +5772,7 @@ window.adminLoadUsers=async function(){
   // Build per-sender unread counts and show the sender on both Chats and Profile.
   let unreadBusy=false;
   async function getUnread(){
-    const user=me();if(!user||!db||unreadBusy)return null;unreadBusy=true;
+    const user=me();if(!user||!db)return null;while(unreadBusy)await new Promise(resolve=>setTimeout(resolve,80));unreadBusy=true;
     try{
       const {data:rows,error}=await db.from('chat_messages').select('id,sender_id,receiver_id,group_id,encrypted_content,message_type,created_at,deleted_at')
         .eq('receiver_id',user.id).is('group_id',null).is('deleted_at',null).order('created_at',{ascending:false}).limit(500);
