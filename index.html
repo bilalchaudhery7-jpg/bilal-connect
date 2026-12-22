@@ -4962,3 +4962,47 @@ window.adminLoadUsers=async function(){
   };
 })();
 </script>
+
+<!-- post media/status privacy hotfix refinement -->
+<script>
+(() => {
+  // Likes use the UUID-backed v2 table/RPC, not the legacy post_reactions table.
+  const db=window.db;
+  const previous=window.loadFeed;
+  window.loadFeed=async function(){
+    if(!window.me)return;
+    const box=$('feedList');
+    const {data:posts,error}=await db.from('posts').select('*').order('created_at',{ascending:false}).limit(60);
+    if(error){box.innerHTML='<div class="card error">'+(window.escHtml?window.escHtml(error.message):error.message)+'</div>';return;}
+    const rows=posts||[];
+    if(!rows.length){box.innerHTML='<div class="card empty">Abhi koi post nahi. Apni pehli post share karein.</div>';return;}
+    const ids=rows.map(p=>p.id),authorIds=[...new Set(rows.map(p=>p.auth_user_id).filter(Boolean))];
+    const [profilesRes,mediaRes,likesRes,commentsRes]=await Promise.all([
+      authorIds.length?db.from('profiles').select('id,full_name,username,avatar_url').in('id',authorIds):Promise.resolve({data:[],error:null}),
+      db.from('post_media').select('post_id,media_url,media_type').in('post_id',ids).order('created_at',{ascending:true}),
+      db.rpc('get_post_like_stats',{p_post_ids:ids}),
+      db.from('post_comments').select('post_id').in('post_id',ids)
+    ]);
+    const esc=v=>window.escHtml?window.escHtml(String(v??'')):String(v??'');
+    const profiles=Object.fromEntries((profilesRes.data||[]).map(p=>[p.id,p]));
+    const media={};(mediaRes.data||[]).forEach(m=>(media[m.post_id]||=[]).push(m));
+    const likes=Object.fromEntries((likesRes.data||[]).map(x=>[x.post_id,x]));
+    const comments={};(commentsRes.data||[]).forEach(x=>comments[x.post_id]=(comments[x.post_id]||0)+1);
+    const summaries={};await Promise.all(authorIds.map(async id=>{const r=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});summaries[id]=r.error?{}:(r.data?.[0]||{});}));
+    const mediaHtml=p=>{
+      let list=media[p.id]||[];
+      if(!list.length&&p.media_url)list=[{media_url:p.media_url,media_type:p.media_type||'image'}];
+      return list.length?'<div class="post-media-gallery">'+list.map(m=>{
+        const url=esc(m.media_url||'');
+        const video=/video|mp4|webm|ogg|mov/i.test(m.media_type||'')||/\.(mp4|webm|ogg|mov)(\?|$)/i.test(m.media_url||'');
+        return video?'<video class="media" controls playsinline preload="metadata" src="'+url+'"></video>':'<img class="media" loading="lazy" src="'+url+'" alt="Post media" onerror="this.style.display=\'none\'">';
+      }).join('')+'</div>':'';
+    };
+    box.innerHTML=rows.map(p=>{
+      const pr=profiles[p.auth_user_id]||{},su=summaries[p.auth_user_id]||{},st=likes[p.id]||{},own=p.auth_user_id===window.me.id;
+      const name=pr.full_name||pr.username||'Bilal Connect member';
+      return '<article class="card"><div class="row" style="align-items:flex-start;gap:10px"><div class="avatar">'+esc(name.slice(0,1))+'</div><div class="grow"><strong>'+esc(name)+'</strong><div class="small muted">'+new Date(p.created_at).toLocaleString()+' · '+esc(p.privacy||'public')+'</div><div class="post-counts">📝 '+Number(su.post_count||0)+' Posts · ❤️ '+Number(su.total_likes||0)+' Likes · 👥 '+Number(su.follower_count||0)+' Followers</div></div>'+(p.auth_user_id&&!own?'<button class="secondary" onclick="viewUserProfile(\''+p.auth_user_id+'\')">Profile</button><button class="secondary" onclick="toggleFeedFollow(\''+p.auth_user_id+'\','+(!su.is_following)+')">'+(su.is_following?'Following':'＋ Follow')+'</button>':'')+'<button class="secondary" onclick="reportItem(\'post\',\''+p.id+'\')">⚑ Report</button></div><p>'+esc(p.caption||p.content||'')+'</p>'+mediaHtml(p)+'<div class="post-counts">❤️ '+Number(st.like_count||0)+' likes · Comments '+Number(comments[p.id]||0)+'</div><div class="post-actions"><button class="secondary" onclick="likePost('+p.id+')">'+(st.liked_by_me?'♥ Liked':'♡ Like')+'</button><button class="secondary" onclick="openComments(\''+p.id+'\')">▢ Comment</button>'+(own||((typeof isAdmin==='function')&&isAdmin())?'<button class="secondary" onclick="editPost(\''+p.id+'\')">✎ Edit</button><button class="danger" onclick="deletePost(\''+p.id+'\')">⌫ Delete</button>':'')+(own?'<button class="secondary" onclick="showPostLikers('+p.id+')">View people who liked</button>':'')+'</div></article>';
+    }).join('');
+  };
+})();
+</script>
