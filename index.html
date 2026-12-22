@@ -2072,7 +2072,7 @@ body.dark-mode .chat-compose{background:#111b21}
     section.classList.add('active');
     document.querySelectorAll('.navbtn[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
     if(page!=='chats')document.querySelector('.whatsapp-chat-shell')?.classList.remove('mobile-chat-open');
-    const loaders={home:loadFeed,chats:loadChatList,contacts:loadContacts,groups:loadGroups,statuses:loadStatuses,store:loadStore,orders:loadMyOrders,reviews:loadReviews,profile:loadProfile,notifications:loadNotifications,admin:()=>{if(isAdmin())adminLoadOverview();else toast('Admin access required');}};
+    const loaders={home:loadFeed,chats:loadChatList,contacts:loadContacts,groups:loadGroups,statuses:loadStatuses,profile:loadProfile,notifications:loadNotifications,admin:()=>{if(isAdmin())adminLoadOverview();else toast('Admin access required');}};
     if(loaders[page])loaders[page]();
   };
 
@@ -5188,7 +5188,7 @@ window.adminLoadUsers=async function(){
       '<div class="post-counts">📝 '+Number(summary.post_count||0)+' Posts · ❤️ '+Number(summary.total_likes||0)+' Total Likes · 👥 '+Number(summary.follower_count||0)+' Followers</div>'+
       '<p>'+esc(p.caption||p.content||'')+'</p>'+mediaHtml(p)+
       '<div class="post-counts">❤️ '+Number(stat.like_count||0)+' Likes · 💬 '+Number(comments[p.id]||0)+' Comments</div>'+
-      '<div class="post-actions"><button class="secondary" onclick="likePost('+p.id+')">'+(stat.liked_by_me?'♥ Liked':'♡ Like')+'</button><button class="secondary" onclick="openComments('+p.id+')">▢ Comment</button>'+(own?'<button class="secondary" onclick="showPostLikers('+p.id+')">View people who liked</button>':'')+((own||(typeof window.isAdmin==='function'&&window.isAdmin()))?'<button class="secondary" onclick="editPost(\''+p.id+'\')">✎ Edit</button>':'')+'</div></article>';
+      '<div class="post-actions"><button class="secondary" onclick="likePost('+p.id+')">'+(stat.liked_by_me?'♥ Liked':'♡ Like')+'</button><button class="secondary" onclick="openComments('+p.id+')">▢ Comment</button><button type="button" class="secondary bc-post-share" onclick="sharePost('+p.id+')">↗ Share</button>'+(own?'<button class="secondary" onclick="showPostLikers('+p.id+')">View people who liked</button>':'')+((own||(typeof window.isAdmin==='function'&&window.isAdmin()))?'<button class="secondary" onclick="editPost(\''+p.id+'\')">✎ Edit</button>':'')+'</div></article>';
     }).join('');
   };
   // Status: show the poster's actual profile picture as well.
