@@ -4488,3 +4488,49 @@ window.checkBilalConnectUpdate = async function(){
 };
 
 </script>
+
+
+<script id="bilal-auth-and-admin-user-management-fix">
+(() => {
+ const gmailOnly=v=>/^[a-z0-9._%+-]+@gmail\.com$/i.test(String(v||'').trim());
+ window.loginWithPassword=async function(){
+  const email=String($('authPhone')?.value||'').trim().toLowerCase(),password=$('authPassword')?.value||'';
+  if(!gmailOnly(email))return setMsg('authMsg','Sirf valid Gmail address enter karein.',true);
+  if(!password)return setMsg('authMsg','Password enter karein.',true);
+  const {data,error}=await window.db.auth.signInWithPassword({email,password});
+  if(error)return setMsg('authMsg',error.message,true);
+  if(!data.user?.email_confirmed_at){await window.db.auth.signOut();return setMsg('authMsg','Pehle Gmail inbox mein verification link confirm karein.',true);}
+  me=data.user;await ensureProfile();await loadProfile();showApp();if(typeof setupCallListener==='function')setupCallListener();
+ };
+ window.signupWithPassword=async function(){
+  const email=String($('authPhone')?.value||'').trim().toLowerCase(),password=$('authPassword')?.value||'';
+  if(!gmailOnly(email))return setMsg('authMsg','Account banane ke liye valid Gmail address enter karein.',true);
+  if(password.length<8)return setMsg('authMsg','Password kam az kam 8 characters ka rakhein.',true);
+  try{
+   const {data,error}=await window.db.auth.signUp({email,password,options:{data:{full_name:email.split('@')[0]},emailRedirectTo:window.location.origin+window.location.pathname}});
+   if(error)return setMsg('authMsg',error.message,true);
+   if(data.session&&data.user?.email_confirmed_at){me=data.user;await ensureProfile();await loadProfile();showApp();if(typeof setupCallListener==='function')setupCallListener();setMsg('authMsg','Account successfully create ho gaya.',false);}
+   else setMsg('authMsg','Account request submit ho gayi. Gmail inbox mein verification link open karein, phir login karein.',false);
+  }catch(e){setMsg('authMsg',e.message||String(e),true);}
+ };
+ window.adminLoadUsers=async function(){
+  if(!isAdmin())return toast('Admin access required.');
+  const {data,error}=await window.db.rpc('admin_user_directory');
+  if(error){$('adminResults').innerHTML='<p class="error">'+escHtml(error.message)+'</p>';return;}
+  const users=(data||[]).filter(u=>gmailOnly(u.email));
+  $('adminResults').innerHTML=users.map(u=>{
+   const id=String(u.profile_id||''),blocked=!!u.is_blocked;
+   return '<div class="item row between"><div><b>'+escHtml(u.display_name||'User')+'</b><div class="small muted">'+escHtml(u.email||'')+' · '+escHtml(u.role||'customer')+' · '+(blocked?'BLOCKED':'ACTIVE')+'</div></div><div class="row"><button class="secondary" onclick="viewChatProfile(\''+id+'\')">View</button>'+(id!==me.id?'<button class="secondary" onclick="adminManageUser(\''+id+'\',\''+(blocked?'unblock':'block')+'\')">'+(blocked?'Unblock':'Block')+'</button><button class="danger" onclick="adminManageUser(\''+id+'\',\'delete\')">Delete</button>':'')+'</div></div>';
+  }).join('')||'<div class="empty">No Gmail users found.</div>';
+ };
+ window.adminManageUser=async function(userId,action){
+  if(!isAdmin())return toast('Admin access required.');
+  if(!confirm('Confirm '+action+' for this account?'))return;
+  const {data,error}=await window.db.functions.invoke('admin-manage-user',{body:{action,user_id:userId}});
+  if(error)return toast('Admin action failed: '+error.message);
+  if(data?.error)return toast(data.error);
+  toast(action==='delete'?'User deleted.':action==='block'?'User blocked.':'User unblocked.');
+  await window.adminLoadUsers();
+ };
+})();
+</script>
