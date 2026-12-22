@@ -1253,13 +1253,43 @@ async function bcCallFlushIce(){
   const queued=callIceQueue.splice(0);
   for(const candidate of queued){try{await callPeer.addIceCandidate(new RTCIceCandidate(candidate));}catch(error){console.warn("Skipping invalid/expired ICE candidate",error);}}
 }
+// Serialize listener creation: overlapping call setup requests must never
+// attach postgres_changes handlers to a channel that has already subscribed.
+let bcCallListenerSetupPromise = null;
 async function setupCallListener(){
-  if(!me)return;
-  if(callListener){try{await window.db.removeChannel(callListener);}catch(e){} callListener=null;}
-  callListener=window.db.channel("bilal-call-inbox-"+me.id)
-    .on("postgres_changes",{event:"INSERT",schema:"public",table:"call_signals",filter:"to_user=eq."+me.id},
-      async(payload)=>{const row=payload.new||{};if(row.from_user&&row.signal)await handleCallSignal({...row.signal,from:row.from_user,fromName:row.from_name||row.signal.fromName});})
-    .subscribe((status)=>{if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")console.error("Call inbox realtime error:",status);});
+  if(!me || !window.db)return;
+  if(callListener && callListener.state === "joined")return;
+  if(bcCallListenerSetupPromise)return bcCallListenerSetupPromise;
+  bcCallListenerSetupPromise=(async()=>{
+    const previous=callListener;
+    callListener=null;
+    if(previous){try{await window.db.removeChannel(previous);}catch(error){console.warn("Old call listener cleanup:",error);}}
+    const channel=window.db.channel("bilal-call-inbox-"+me.id);
+    // All event handlers are registered before subscribe() is ever called.
+    channel.on("postgres_changes",{event:"INSERT",schema:"public",table:"call_signals",filter:"to_user=eq."+me.id},
+      async(payload)=>{
+        const row=payload.new||{};
+        if(row.from_user&&row.signal){
+          await handleCallSignal({...row.signal,from:row.from_user,fromName:row.from_name||row.signal.fromName});
+        }
+      });
+    callListener=channel;
+    const subscribed=await new Promise(resolve=>{
+      let settled=false;
+      const finish=value=>{if(!settled){settled=true;resolve(value);}};
+      channel.subscribe(status=>{
+        if(status==="SUBSCRIBED")finish(true);
+        else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")finish(false);
+      });
+    });
+    if(!subscribed){
+      if(callListener===channel)callListener=null;
+      try{await window.db.removeChannel(channel);}catch(error){console.warn("Failed call listener cleanup:",error);}
+      console.error("Call inbox realtime subscription failed.");
+    }
+  })();
+  try{await bcCallListenerSetupPromise;}
+  finally{bcCallListenerSetupPromise=null;}
 }
 async function sendCallSignal(to,payload){
   const {error}=await window.db.from("call_signals").insert({
