@@ -159,7 +159,8 @@ jobs:
               "android.permission.INTERNET",
               "android.permission.RECORD_AUDIO",
               "android.permission.CAMERA",
-              "android.permission.MODIFY_AUDIO_SETTINGS"
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.POST_NOTIFICATIONS"
           ]
           existing = {node.get(android + "name") for node in root.findall("uses-permission")}
           for permission in required:
@@ -272,6 +273,7 @@ jobs:
           "$AAPT" dump permissions "$APK" | tee /tmp/bilal-apk-permissions.txt
           grep -q 'android.permission.RECORD_AUDIO' /tmp/bilal-apk-permissions.txt
           grep -q 'android.permission.CAMERA' /tmp/bilal-apk-permissions.txt
+          grep -q 'android.permission.POST_NOTIFICATIONS' /tmp/bilal-apk-permissions.txt
           echo "APK contains camera and microphone permissions."
 
       - name: Upload APK
