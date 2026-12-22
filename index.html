@@ -325,6 +325,8 @@ async function adminLoadLogs(){const {data,error}=await window.db.from("connect_
 function closeModal(){$("modal").classList.add("hidden")}
 async function init(){if(SUPABASE_ANON_KEY.includes("PASTE_")){console.warn("Add Supabase Publishable key before using the app.");return}const {data,error}=await window.db.auth.getSession();if(error)console.error(error);if(data.session){me=data.session.user;await ensureProfile();showApp()}window.db.auth.onAuthStateChange(async(_event,session)=>{if(session&&!me){me=session.user;await ensureProfile();showApp()}else if(!session&&me){me=null;myProfile=null;$("appView").classList.add("hidden");$("authView").classList.remove("hidden");$("logoutBtn").classList.add("hidden")}})}
 init();
+
+}
 </script>
 
 <script>
