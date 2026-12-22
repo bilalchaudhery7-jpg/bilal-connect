@@ -4534,3 +4534,15 @@ window.checkBilalConnectUpdate = async function(){
  };
 })();
 </script>
+
+<script id="bilal-admin-user-directory-v2">
+window.adminLoadUsers=async function(){
+ if(!isAdmin())return toast('Admin access required.');
+ const {data,error}=await window.db.rpc('admin_user_directory_v2');
+ if(error){$('adminResults').innerHTML='<p class="error">'+escHtml(error.message)+'</p>';return;}
+ $('adminResults').innerHTML=(data||[]).map(u=>{
+  const id=String(u.profile_id||''),blocked=!!u.is_blocked;
+  return '<div class="item row between"><div><b>'+escHtml(u.display_name||'User')+'</b><div class="small muted">'+escHtml(u.email||'')+' · '+escHtml(u.role||'customer')+' · '+(blocked?'BLOCKED':'ACTIVE')+'</div></div><div class="row"><button class="secondary" onclick="viewChatProfile(\''+id+'\')">View</button>'+(id!==me.id?'<button class="secondary" onclick="adminManageUser(\''+id+'\',\''+(blocked?'unblock':'block')+'\')">'+(blocked?'Unblock':'Block')+'</button><button class="danger" onclick="adminManageUser(\''+id+'\',\'delete\')">Delete</button>':'')+'</div></div>';
+ }).join('')||'<div class="empty">No verified Gmail users found.</div>';
+};
+</script>
