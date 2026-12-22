@@ -5702,73 +5702,13 @@ window.adminLoadUsers=async function(){
 
 
 <!-- bilal-connect-share-unread-ringtone-v3 -->
-<script id="bc-share-unread-ringtone-v3">
+<script id="bc-chat-unread-ringtone-v3">
 (() => {
   'use strict';
   const db=window.db;
   const esc=v=>window.escHtml?window.escHtml(String(v??'')):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const me=()=>window.me;
   const msgText=m=>{try{const d=JSON.parse(m.encrypted_content||'{}');return d.text||m.encrypted_content||'Message';}catch(_){return m.encrypted_content||'Message';}};
-  const baseUrl=()=>'https://bilalchaudhery7-jpg.github.io/bilal-connect/';
-
-  // Native Android/iOS share sheet; browser clipboard is the safe fallback.
-  window.sharePost=async function(postId){
-    if(!db)return;
-    const {data:p,error}=await db.from('posts').select('id,caption,content,media_url,auth_user_id,privacy').eq('id',postId).maybeSingle();
-    if(error)return toast('Post share nahi ho saki: '+error.message);
-    if(!p)return toast('Post nahi mili.');
-    if(p.privacy&&String(p.privacy).toLowerCase()!=='public')return toast('Yeh private post hai; isay public apps par share nahi kiya ja sakta.');
-    const mediaRes=await db.from('post_media').select('media_url').eq('post_id',postId).limit(1);
-    const mediaUrl=mediaRes.data?.[0]?.media_url||p.media_url||'';
-    const url=baseUrl()+'?post='+encodeURIComponent(postId);
-    const text=String(p.caption||p.content||'Bilal Connect par ek post dekhein.').slice(0,1500);
-    const shareData={title:'Bilal Connect post',text:text+'\n\nBilal Connect par dekhein:',url:url};
-    try{
-      if(navigator.share){
-        await navigator.share(shareData);
-        return;
-      }
-    }catch(e){
-      if(e?.name==='AbortError')return;
-      console.warn('[Share sheet]',e?.message||e);
-    }
-    const fallback=[text,mediaUrl||url].filter(Boolean).join('\n');
-    try{
-      if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(fallback);toast('Post ka text/link copy ho gaya. WhatsApp ya kisi app mein paste kar dein.');}
-      else {window.prompt('Post share karne ke liye copy karein:',fallback);}
-    }catch(e){window.prompt('Post share karne ke liye copy karein:',fallback);}
-  };
-
-  function decorateFeed(){
-    const host=document.getElementById('feedList');if(!host)return;
-    host.querySelectorAll('article.card').forEach(article=>{
-      if(article.querySelector('.bc-post-share'))return;
-      const like=article.querySelector('[onclick*="likePost("]');
-      const comment=article.querySelector('[onclick*="openComments("]');
-      const source=like?.getAttribute('onclick')||comment?.getAttribute('onclick')||'';
-      const match=source.match(/(?:likePost|openComments)\(['"]?(\d+)['"]?\)/);
-      if(!match)return;
-      const id=match[1];
-      article.dataset.postId=id;
-      let actions=article.querySelector('.post-actions');
-      if(!actions){actions=document.createElement('div');actions.className='post-actions';article.appendChild(actions);}
-      const b=document.createElement('button');b.type='button';b.className='secondary bc-post-share';b.textContent='↗ Share';b.onclick=()=>window.sharePost(id);actions.appendChild(b);
-    });
-  }
-  const oldFeed=window.loadFeed;
-  if(typeof oldFeed==='function')window.loadFeed=async function(){
-    const r=await oldFeed.apply(this,arguments);
-    decorateFeed();
-    const id=new URLSearchParams(window.location.search).get('post');
-    if(id){const target=document.querySelector('#feedList article[data-post-id="'+CSS.escape(id)+'"]');if(target){target.scrollIntoView({behavior:'smooth',block:'center'});target.classList.add('bc-shared-post-focus');}}
-    return r;
-  };
-  if(!document.getElementById('bc-share-style')){
-    const st=document.createElement('style');st.id='bc-share-style';
-    st.textContent='.bc-post-share{min-width:84px}.bc-shared-post-focus{outline:2px solid #16a085;outline-offset:3px;border-radius:14px}';
-    document.head.appendChild(st);
-  }
-
   // Build per-sender unread counts and show the sender on both Chats and Profile.
   let unreadBusy=false;
   async function getUnread(){
@@ -5898,7 +5838,7 @@ window.adminLoadUsers=async function(){
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){startMessageAlerts();void refreshChatBadges();void renderProfileInbox();}});
   window.addEventListener('online',()=>{void refreshChatBadges();void renderProfileInbox();});
   setTimeout(()=>{if(me())startMessageAlerts();},1400);
-  console.info('[Bilal Connect] Share, profile unread inbox and foreground ringtone v3 loaded.');
+  console.info('[Bilal Connect] Chat unread inbox and foreground ringtone v3 loaded.');
 })();
 </script>
 
