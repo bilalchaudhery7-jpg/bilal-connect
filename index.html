@@ -2583,6 +2583,9 @@ body.dark-mode .chat-compose{background:#111b21}
   // "let me" is not automatically exposed as window.me.
   try{Object.defineProperty(window,'me',{configurable:true,get:()=>me,set:value=>{me=value;}});}catch(e){}
   try{Object.defineProperty(window,'myProfile',{configurable:true,get:()=>myProfile,set:value=>{myProfile=value;}});}catch(e){}
+  // Expose the lexical activeChat state to the read-receipt and realtime layers.
+  // Without this bridge, window.activeChat is undefined and opening a chat never marks it read.
+  try{Object.defineProperty(window,'activeChat',{configurable:true,get:()=>activeChat,set:value=>{activeChat=value;}});}catch(e){}
   window.accountEmail=()=>String(me?.email||'').trim().toLowerCase();
 
   window.ensureProfile=async function(){
