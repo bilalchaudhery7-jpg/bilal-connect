@@ -6139,4 +6139,67 @@ window.adminLoadUsers=async function(){
 </script>
 
 
-
+<script id="bc-offline-screen-snapshots-v1">
+(() => {
+  'use strict';
+  const targets = [
+    ['loadChatList', 'chatList', 'chats'],
+    ['loadFeed', 'feedList', 'posts'],
+    ['loadStatuses', 'statusList', 'statuses']
+  ];
+  const accountKey = name => window.me?.id
+    ? 'bc_offline_view_v1_' + String(window.me.id) + '_' + name : null;
+  for (const [functionName, elementId, cacheName] of targets) {
+    const original = window[functionName];
+    if (typeof original !== 'function' || original.__bcOfflineWrapped) continue;
+    const wrapped = async function (...args) {
+      const host = document.getElementById(elementId);
+      const key = accountKey(cacheName);
+      if (!host || !key) return original.apply(this, args);
+      let cached = null;
+      try { cached = localStorage.getItem(key); } catch (_) {}
+      if (!navigator.onLine) {
+        if (cached) {
+          host.innerHTML = cached;
+          host.dataset.offlineSnapshot = 'true';
+        } else {
+          host.innerHTML = '<div class="empty">Offline: is section ka saved data abhi is device par available nahi. Internet par ek baar load karein.</div>';
+        }
+        return;
+      }
+      host.dataset.offlineSnapshot = 'false';
+      try {
+        const result = await original.apply(this, args);
+        const visibleText = host.textContent || '';
+        const loading = /Loading chats|Statuses load ho rahe hain|Loading…|Loading\.\.\./i.test(visibleText);
+        const hasError = !!host.querySelector('.error');
+        if (!loading && !hasError && host.innerHTML.trim()) {
+          try { localStorage.setItem(key, host.innerHTML); }
+          catch (e) { console.warn('[Bilal Connect] Offline view cache save failed:', e); }
+        }
+        return result;
+      } catch (error) {
+        console.warn('[Bilal Connect] Restoring saved ' + cacheName + ' after load failure:', error);
+        if (cached) {
+          host.innerHTML = cached;
+          host.dataset.offlineSnapshot = 'true';
+        } else {
+          host.innerHTML = '<div class="empty error">Data load nahi ho saka. Internet connection check karein.</div>';
+        }
+      }
+    };
+    wrapped.__bcOfflineWrapped = true;
+    window[functionName] = wrapped;
+  }
+  window.addEventListener('online', () => {
+    for (const [functionName] of targets) {
+      if (typeof window[functionName] === 'function') {
+        try { void window[functionName](); } catch (e) {
+          console.warn('[Bilal Connect] Online refresh failed:', e);
+        }
+      }
+    }
+  });
+  console.info('[Bilal Connect] Account-private offline screen snapshots enabled.');
+})();
+</script>
