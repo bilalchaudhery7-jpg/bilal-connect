@@ -5434,3 +5434,69 @@ window.adminLoadUsers=async function(){
   start();
 })();
 </script>
+
+<script id="bc-contact-save-and-message-status-fix-v1">
+(() => {
+  const $=id=>document.getElementById(id), esc=v=>window.escHtml?window.escHtml(String(v??'')):String(v??'');
+  // Save registered users by profile UUID; repeated saves update the existing contact.
+  window.addContact=async function(){
+    if(!window.me||!window.db)return toast('Please sign in first');
+    const email=String($('contactPhone')?.value||'').trim().toLowerCase();
+    const label=String($('contactName')?.value||'').trim();
+    if(!email)return toast('Registered Gmail address enter karein');
+    const {data:user,error}=await findUserByEmail(email);
+    if(error)return toast('User search failed: '+error.message);
+    if(!user)return toast('Is Gmail se registered user nahi mila');
+    if(user.id===me.id)return toast('Apne aap ko contact mein add nahi kar sakte');
+    const {error:saveError}=await db.from('contacts').upsert({
+      user_id:me.id,contact_profile_id:user.id,contact_phone:user.email||email,
+      contact_name:label||user.full_name||user.username||email
+    },{onConflict:'user_id,contact_profile_id'});
+    if(saveError)return toast('Contact save nahi hua: '+saveError.message);
+    if($('contactPhone'))$('contactPhone').value='';
+    if($('contactName'))$('contactName').value='';
+    await window.loadContacts();toast('Contact saved successfully');
+  };
+  window.loadContacts=async function(){
+    if(!me)return;
+    const host=$('contactsList');if(!host)return;
+    const {data:rows,error}=await db.from('contacts').select('*').eq('user_id',me.id).order('created_at',{ascending:false});
+    if(error){host.innerHTML='<div class="small error">'+esc(error.message)+'</div>';return;}
+    const ids=(rows||[]).map(c=>c.contact_profile_id).filter(Boolean);
+    const pr=ids.length?await db.from('profiles').select('id,full_name,display_name,username,avatar_url,phone_number').in('id',ids):{data:[],error:null};
+    const users=Object.fromEntries((pr.data||[]).map(p=>[p.id,p]));
+    host.innerHTML=(rows||[]).map(c=>{
+      const p=users[c.contact_profile_id]||{},name=c.contact_name||p.full_name||p.display_name||p.username||c.contact_phone||'Contact';
+      return '<div class="item row between"><div><strong>'+esc(name)+'</strong><div class="small muted">'+esc(p.phone_number||c.contact_phone||'Bilal Connect user')+'</div></div><div class="row"><button class="secondary" onclick="openDirectChat(\''+esc(c.contact_profile_id||'')+'\');go(\'chats\')">Chat</button><button class="danger" onclick="removeContact(\''+esc(c.id)+'\')">×</button></div></div>';
+    }).join('')||'<div class="empty">No contacts saved.</div>';
+  };
+  const oldRender=window.bcRenderMessage;
+  if(typeof oldRender==='function')window.bcRenderMessage=function(m){
+    const html=oldRender(m);
+    if(m.sender_id!==me?.id)return html;
+    const status=String(m.bc_receipt_status||'sent').toLowerCase();
+    const mark=status==='read'?'✓✓':status==='delivered'?'✓✓':'✓';
+    const color=status==='read'?'#28a9ed':'#8b969b';
+    return html.replace('</div></div>', '</div><span class="bc-message-ticks" title="'+status+'" style="color:'+color+';font-weight:800;font-size:14px;margin-left:5px">'+mark+'</span></div>');
+  };
+  const oldLoad=window.loadMessages;
+  if(typeof oldLoad==='function')window.loadMessages=async function(){
+    const result=await oldLoad.apply(this,arguments);
+    if(!activeChat||!me||!navigator.onLine)return result;
+    const bubbles=[...document.querySelectorAll('#chatMessages [data-message-id]')];
+    const ids=bubbles.map(el=>el.getAttribute('data-message-id')).filter(Boolean);
+    if(!ids.length)return result;
+    const {data:receipts,error}=await db.from('message_receipts').select('message_id,status').eq('user_id',activeChat.type==='direct'?activeChat.id:me.id).in('message_id',ids);
+    if(error){console.warn('Message delivery receipts:',error.message);return result;}
+    const map=new Map((receipts||[]).map(r=>[String(r.message_id),String(r.status||'sent').toLowerCase()]));
+    // Existing read receipts are authoritative; absence means sent (one tick).
+    bubbles.forEach(el=>{
+      const id=el.getAttribute('data-message-id');
+      const tick=el.querySelector('.bc-message-ticks');
+      if(tick){const status=map.get(String(id))||'sent';tick.textContent=status==='read'?'✓✓':status==='delivered'?'✓✓':'✓';tick.style.color=status==='read'?'#28a9ed':status==='delivered'?'#8b969b':'#8b969b';}
+    });
+    return result;
+  };
+  if(!document.getElementById('bc-message-tick-style')){const st=document.createElement('style');st.id='bc-message-tick-style';st.textContent='.bc-message-ticks{display:inline-block;letter-spacing:-3px;margin-left:6px}';document.head.appendChild(st);}
+})();
+</script>
