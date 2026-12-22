@@ -687,10 +687,10 @@ async function loadFeed(){
         <div class="grow">
           <strong>${esc(profile.full_name||profile.username||'Member')}</strong>
           <div class="small muted">${new Date(p.created_at).toLocaleString()} · ${esc(p.privacy||'public')}</div>
-          <div class="post-counts" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:7px">
-            <span>📝 ${Number(summary.post_count||0)} Total Posts</span>
-            <span>❤️ ${Number(summary.total_likes||0)} Total Likes</span>
-            <span>👥 ${Number(summary.follower_count||0)} Followers</span>
+          <div class="author-social-summary" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:9px;padding:9px 10px;border:1px solid var(--border);border-radius:12px;background:var(--soft)">
+            <strong>📝 ${Number(summary.post_count||0)} Posts</strong>
+            <strong>❤️ ${Number(summary.total_likes||0)} Total Likes</strong>
+            <strong>👥 ${Number(summary.follower_count||0)} Followers</strong>
           </div>
         </div>
         ${!ownPost&&p.auth_user_id?`<button class="secondary" onclick="viewUserProfile('${p.auth_user_id}')">Profile</button>`:''}
