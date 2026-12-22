@@ -5110,3 +5110,91 @@ window.adminLoadUsers=async function(){
   };
 })();
 </script>
+
+<script id="bilal-connect-avatar-and-total-likes-fix">
+(() => {
+  const db=window.db;
+  const esc=v=>window.escHtml?window.escHtml(String(v??'')):String(v??'');
+  const avatar=(url,name)=>url
+    ? '<img class="avatar bc-profile-photo" src="'+esc(url)+'" alt="'+esc(name||'Profile photo')+'" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;avatar&quot;>'+esc((name||'U').slice(0,1))+'</div>\'">'
+    : '<div class="avatar">'+esc((name||'U').slice(0,1))+'</div>';
+  // Feed: real profile photo and the total likes received on all of the author's posts.
+  window.loadFeed=async function(){
+    if(!window.me)return;
+    const box=$('feedList');
+    const {data:posts,error}=await db.from('posts').select('*').order('created_at',{ascending:false}).limit(60);
+    if(error){box.innerHTML='<div class="card error">'+esc(error.message)+'</div>';return;}
+    const rows=posts||[];
+    if(!rows.length){box.innerHTML='<div class="card empty">Abhi koi post nahi. Apni pehli post share karein.</div>';return;}
+    const ids=rows.map(p=>p.id),authorIds=[...new Set(rows.map(p=>p.auth_user_id).filter(Boolean))];
+    const [pr,mr,lr,cr]=await Promise.all([
+      authorIds.length?db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',authorIds):Promise.resolve({data:[],error:null}),
+      db.from('post_media').select('post_id,media_url,media_type').in('post_id',ids).order('created_at',{ascending:true}),
+      db.rpc('get_post_like_stats',{p_post_ids:ids}),
+      db.from('post_comments').select('post_id').in('post_id',ids)
+    ]);
+    if(lr.error)console.warn('Post likes:',lr.error.message);
+    const profiles=Object.fromEntries((pr.data||[]).map(p=>[p.id,p]));
+    const media={};(mr.data||[]).forEach(m=>(media[m.post_id]||=[]).push(m));
+    const likes=Object.fromEntries((lr.data||[]).map(x=>[x.post_id,x]));
+    const comments={};(cr.data||[]).forEach(x=>comments[x.post_id]=(comments[x.post_id]||0)+1);
+    const summaries={};await Promise.all(authorIds.map(async id=>{
+      const r=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
+      if(r.error)console.warn('Profile social summary:',r.error.message);
+      summaries[id]=r.data?.[0]||{};
+    }));
+    const mediaHtml=p=>{
+      let arr=media[p.id]||[];
+      if(!arr.length&&p.media_url)arr=[{media_url:p.media_url,media_type:p.media_type||'image'}];
+      return arr.map(m=>{
+        const url=esc(m.media_url||'');
+        const video=/video|mp4|webm|ogg|mov/i.test(m.media_type||'')||/\.(mp4|webm|ogg|mov)(\?|$)/i.test(m.media_url||'');
+        return video?'<video class="media" controls playsinline preload="metadata" src="'+url+'"></video>':'<img class="media" loading="lazy" src="'+url+'" alt="Post media" onerror="this.style.display=\'none\'">';
+      }).join('');
+    };
+    box.innerHTML=rows.map(p=>{
+      const profile=profiles[p.auth_user_id]||{},summary=summaries[p.auth_user_id]||{},stat=likes[p.id]||{};
+      const name=profile.full_name||profile.display_name||profile.username||'Member',own=p.auth_user_id===window.me.id;
+      return '<article class="card"><div class="row" style="align-items:center;gap:10px">'+avatar(profile.avatar_url,name)+'<div class="grow"><strong>'+esc(name)+'</strong><div class="small muted">'+new Date(p.created_at).toLocaleString()+' · Public</div></div>'+
+      (!own&&p.auth_user_id?'<button class="secondary" onclick="viewUserProfile(\''+p.auth_user_id+'\')">Profile</button><button class="secondary" onclick="toggleFeedFollow(\''+p.auth_user_id+'\','+(!summary.is_following)+')">'+(summary.is_following?'Following':'＋ Follow')+'</button>':'')+
+      '<button class="secondary" onclick="reportItem(\'post\',\''+p.id+'\')">⚑ Report</button></div>'+
+      '<div class="post-counts">📝 '+Number(summary.post_count||0)+' Posts · ❤️ '+Number(summary.total_likes||0)+' Total Likes · 👥 '+Number(summary.follower_count||0)+' Followers</div>'+
+      '<p>'+esc(p.caption||p.content||'')+'</p>'+mediaHtml(p)+
+      '<div class="post-counts">❤️ '+Number(stat.like_count||0)+' Likes · 💬 '+Number(comments[p.id]||0)+' Comments</div>'+
+      '<div class="post-actions"><button class="secondary" onclick="likePost('+p.id+')">'+(stat.liked_by_me?'♥ Liked':'♡ Like')+'</button><button class="secondary" onclick="openComments('+p.id+')">▢ Comment</button>'+(own?'<button class="secondary" onclick="showPostLikers('+p.id+')">View people who liked</button>':'')+'</div></article>';
+    }).join('');
+  };
+  // Status: show the poster's actual profile picture as well.
+  const previousStatusLoader=window.loadStatuses;
+  window.loadStatuses=async function(){
+    if(!window.me)return;
+    const host=$('statusList');
+    const {data:statuses,error}=await db.from('statuses').select('*,profiles:user_id(full_name,display_name,username,avatar_url)').order('created_at',{ascending:false}).limit(100);
+    if(error){host.innerHTML='<div class="empty error">'+esc(error.message)+'</div>';return;}
+    if(!statuses?.length){host.innerHTML='<div class="empty">No active statuses. Apna pehla status share karein.</div>';return;}
+    const ids=statuses.map(s=>Number(s.id));
+    const [statsRes,managerRes]=await Promise.all([
+      db.rpc('get_status_engagement',{p_status_ids:ids}),
+      db.from('status_managers').select('status_id,manager_id').in('status_id',ids)
+    ]);
+    const stats=Object.fromEntries((statsRes.data||[]).map(x=>[String(x.status_id),x]));
+    const managers={};(managerRes.data||[]).forEach(x=>(managers[String(x.status_id)]||=[]).push(x.manager_id));
+    host.innerHTML=statuses.map(s=>{
+      const id=Number(s.id),key=String(id),own=s.user_id===window.me.id,admin=(typeof window.isAdmin==='function')&&window.isAdmin(),canSee=own||admin;
+      const canManage=canSee||(managers[key]||[]).includes(window.me.id);
+      const st=stats[key]||{},profile=s.profiles||{},name=profile.full_name||profile.display_name||profile.username||'Member';
+      return '<article class="item"><div class="row between" style="align-items:center;gap:10px"><div class="row" style="align-items:center;gap:10px">'+avatar(profile.avatar_url,name)+'<div><b>'+esc(name)+(own?' · Your status':'')+'</b><div class="small muted">'+new Date(s.created_at).toLocaleString()+' · '+esc(s.privacy||'contacts')+'</div></div></div>'+
+      (canManage?'<div class="row" style="flex-wrap:wrap"><button class="secondary" onclick="viewStatusViewers('+id+')">Viewers ('+Number(st.views_count||0)+')</button><button class="secondary" onclick="viewStatusComments('+id+')">Comments ('+Number(st.comments_count||0)+')</button><button class="secondary" onclick="editStatus('+id+')">Edit</button><button class="danger" onclick="deleteStatus('+id+')">Delete</button></div>':'')+
+      '</div>'+(s.caption?'<p>'+esc(s.caption)+'</p>':'')+(s.media_url?mediaMarkup(s.media_url):'')+
+      '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="secondary" onclick="toggleStatusLike(\''+key+'\')">'+(st.liked_by_me?'♥ Liked':'♡ Like')+(canSee?' · '+Number(st.likes_count||0):'')+'</button>'+
+      (canSee?'<span class="small muted">👁 '+Number(st.views_count||0)+' views · '+Number(st.comments_count||0)+' comments</span>':'')+
+      '<button class="secondary" onclick="commentOnStatus(\''+key+'\')">Comment</button></div></article>';
+    }).join('');
+  };
+  if(!document.getElementById('bc-profile-photo-style')){
+    const style=document.createElement('style');style.id='bc-profile-photo-style';
+    style.textContent='.bc-profile-photo{width:48px;height:48px;min-width:48px;border-radius:50%;object-fit:cover;display:block;border:1px solid var(--border)}';
+    document.head.appendChild(style);
+  }
+})();
+</script>
