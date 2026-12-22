@@ -228,7 +228,10 @@ const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{
     persistSession:true,
     autoRefreshToken:true,
     detectSessionInUrl:true,
-    flowType:'pkce'
+    flowType:'pkce',
+    // Explicitly use Android WebView's durable origin storage.
+    // Keep Supabase's existing default storage key so current sessions remain readable.
+    storage:window.localStorage
   }
 });
 window.db = db;
@@ -6492,5 +6495,49 @@ window.adminLoadUsers=async function(){
     document.head.appendChild(style);
   }
   console.info('[Bilal Connect] WhatsApp chat layout and readable message previews v2 loaded.');
+})();
+</script>
+
+<script id="bc-session-persistence-restore-v1">
+(() => {
+  'use strict';
+  let restoring = null;
+  const restoreSavedSession = () => {
+    if (restoring) return restoring;
+    restoring = (async () => {
+      try {
+        if (!window.db?.auth) return;
+        const { data, error } = await window.db.auth.getSession();
+        if (error) throw error;
+        const user = data?.session?.user;
+        if (user && !me) {
+          me = user;
+          await ensureProfile();
+          if (myProfile) {
+            showApp();
+            if (typeof setupCallListener === 'function') await setupCallListener();
+          }
+        }
+      } catch (error) {
+        console.error('[Bilal Connect] Saved login restore failed:', error);
+      } finally {
+        restoring = null;
+      }
+    })();
+    return restoring;
+  };
+  // Re-check persisted login after Android WebView recreates/resumes the page.
+  window.addEventListener('pageshow', restoreSavedSession);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') restoreSavedSession();
+  });
+  // Ask supported browsers/WebViews not to evict the origin's local storage.
+  try {
+    if (navigator.storage?.persist) navigator.storage.persist().then(granted => {
+      console.info('[Bilal Connect] Persistent origin storage:', granted ? 'granted' : 'not granted');
+    }).catch(() => {});
+  } catch (_) {}
+  if (document.readyState === 'complete') restoreSavedSession();
+  else window.addEventListener('load', restoreSavedSession, { once: true });
 })();
 </script>
