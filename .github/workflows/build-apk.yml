@@ -208,6 +208,22 @@ jobs:
       - name: Sync Android
         run: npx cap sync android
 
+      - name: Verify native sharing plugins are installed and registered
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          for (const name of ['@capacitor/filesystem', '@capacitor/share']) {
+            const p = require(name + '/package.json');
+            if (!p.version.startsWith('7.')) throw new Error(name + ' must use Capacitor 7');
+            console.log(name + ' installed:', p.version);
+          }
+          NODE
+          test -d node_modules/@capacitor/filesystem/android
+          test -d node_modules/@capacitor/share/android
+          grep -R -q 'capacitor-filesystem' android
+          grep -R -q 'capacitor-share' android
+          echo "Filesystem and Share Android plugins are present after cap sync."
+
       - name: Verify Android Permissions
         run: |
           grep -E 'RECORD_AUDIO|CAMERA|MODIFY_AUDIO_SETTINGS|INTERNET' android/app/src/main/AndroidManifest.xml
