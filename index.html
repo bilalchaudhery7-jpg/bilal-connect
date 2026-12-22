@@ -6001,3 +6001,201 @@ window.adminLoadUsers=async function(){
   };
 })();
 </script>
+
+
+<script id="bc-unread-sync-and-ticks-v4">
+(() => {
+  'use strict';
+  const db=window.db;
+  let syncing=false, timer=null;
+
+  async function getUnreadState(){
+    const user=window.me;
+    if(!user||!window.db||!navigator.onLine)return null;
+    const {data:messages,error}=await window.db.from('chat_messages')
+      .select('id,sender_id,receiver_id,group_id,deleted_at,created_at')
+      .eq('receiver_id',user.id).is('group_id',null).is('deleted_at',null)
+      .order('created_at',{ascending:false}).limit(500);
+    if(error)throw error;
+    const rows=messages||[],ids=rows.map(m=>m.id);
+    const {data:receipts,error:receiptError}=ids.length
+      ?await window.db.from('message_receipts').select('message_id,status').eq('user_id',user.id).in('message_id',ids)
+      :{data:[],error:null};
+    if(receiptError)throw receiptError;
+    const read=new Set((receipts||[]).filter(r=>String(r.status||'').toLowerCase()==='read').map(r=>String(r.message_id)));
+    const counts=new Map();
+    for(const m of rows)if(!read.has(String(m.id)))counts.set(String(m.sender_id),(counts.get(String(m.sender_id))||0)+1);
+    return {counts,total:[...counts.values()].reduce((a,b)=>a+b,0)};
+  }
+
+  function makeBadge(count,className){
+    const el=document.createElement('span');
+    el.className=className;
+    el.textContent=count>99?'99+':String(count);
+    el.setAttribute('aria-label',count+' unread messages');
+    return el;
+  }
+
+  function updateNavBadge(page,count,className){
+    const nav=document.querySelector('.navbtn[data-page="'+page+'"]');
+    if(!nav)return;
+    nav.querySelectorAll('.'+className).forEach(el=>el.remove());
+    if(count>0){
+      nav.style.position='relative';
+      nav.appendChild(makeBadge(count,className));
+    }
+  }
+
+  function updateChatRows(counts){
+    document.querySelectorAll('#chatList .chat-row').forEach(row=>{
+      row.querySelectorAll('.bc-avatar-unread,.bc-unread-badge,.bc-chat-unread').forEach(el=>el.remove());
+      const match=(row.getAttribute('onclick')||'').match(/openDirectChat\(['"]([^'"]+)/);
+      if(!match)return;
+      const count=counts.get(String(match[1]))||0;
+      if(!count)return;
+      const avatar=row.querySelector('.avatar');
+      if(avatar){avatar.style.position='relative';avatar.appendChild(makeBadge(count,'bc-avatar-unread'));}
+      else{
+        const name=row.querySelector('.chat-row-name');
+        if(name)name.appendChild(makeBadge(count,'bc-unread-badge'));
+      }
+    });
+  }
+
+  function updateProfileInbox(counts){
+    const host=document.getElementById('bcProfileInboxRows');
+    if(!host)return;
+    host.querySelectorAll('[data-sender]').forEach(row=>{
+      const count=counts.get(String(row.dataset.sender))||0;
+      row.querySelectorAll('.bc-profile-unread-count').forEach(el=>el.remove());
+      if(count>0)row.appendChild(makeBadge(count,'bc-profile-unread-count'));
+      else row.remove();
+    });
+    if(!host.querySelector('[data-sender]')){
+      host.innerHTML='<div class="empty">Abhi koi unread message nahi hai.</div>';
+    }
+  }
+
+  async function syncAllUnread(){
+    if(syncing)return;
+    syncing=true;
+    try{
+      const state=await getUnreadState();
+      if(!state)return;
+      updateChatRows(state.counts);
+      updateNavBadge('chats',state.total,'bc-nav-unread-v4');
+      updateNavBadge('profile',state.total,'bc-profile-nav-unread-v4');
+      updateProfileInbox(state.counts);
+      if('setAppBadge' in navigator){
+        if(state.total>0)await navigator.setAppBadge(state.total).catch(()=>{});
+        else if('clearAppBadge' in navigator)await navigator.clearAppBadge().catch(()=>{});
+      }
+    }catch(e){console.warn('[Bilal Connect unread sync v4]',e?.message||e);}
+    finally{syncing=false;}
+  }
+
+  async function markVisibleChatRead(){
+    const user=window.me,chat=window.activeChat;
+    if(!user||!chat||chat.type!=='direct'||!window.db||!navigator.onLine)return;
+    try{
+      const {data:rows,error}=await window.db.from('chat_messages').select('id,sender_id')
+        .eq('receiver_id',user.id).eq('sender_id',chat.id).is('group_id',null).is('deleted_at',null)
+        .order('created_at',{ascending:false}).limit(500);
+      if(error)throw error;
+      const ids=(rows||[]).map(m=>m.id);
+      if(ids.length){
+        const now=new Date().toISOString();
+        const payload=ids.map(message_id=>({message_id,user_id:user.id,status:'read',read_at:now}));
+        const {error:up}=await window.db.from('message_receipts').upsert(payload,{onConflict:'message_id,user_id'});
+        if(up)throw up;
+      }
+    }catch(e){console.warn('[Bilal Connect mark chat read]',e?.message||e);}
+  }
+
+  async function refreshTicks(){
+    const user=window.me,chat=window.activeChat;
+    if(!user||!chat||chat.type!=='direct'||!window.db||!navigator.onLine)return;
+    const bubbles=[...document.querySelectorAll('#chatMessages .bubble.mine[data-message-id]')];
+    if(!bubbles.length)return;
+    const ids=bubbles.map(el=>el.dataset.messageId).filter(Boolean);
+    if(!ids.length)return;
+    try{
+      const {data,error}=await window.db.from('message_receipts').select('message_id,status')
+        .eq('user_id',chat.id).in('message_id',ids);
+      if(error)throw error;
+      const states=new Map((data||[]).map(r=>[String(r.message_id),String(r.status||'sent').toLowerCase()]));
+      bubbles.forEach(bubble=>{
+        // Keep exactly one tick element per outgoing message.
+        const existing=[...bubble.querySelectorAll('.bc-message-ticks')];
+        const tick=existing.shift()||document.createElement('span');
+        existing.forEach(x=>x.remove());
+        tick.className='bc-message-ticks';
+        const status=states.get(String(bubble.dataset.messageId))||'sent';
+        tick.textContent=status==='read'?'✓✓':status==='delivered'?'✓✓':'✓';
+        tick.style.cssText='display:inline-block;margin-left:6px;font-size:13px;font-weight:800;letter-spacing:-2px;vertical-align:middle;color:'+(status==='read'?'#168fe5':'#899398');
+        tick.title=status==='read'?'Read':status==='delivered'?'Delivered':'Sent';
+        tick.setAttribute('aria-label',tick.title);
+        const meta=bubble.querySelector('.small.muted');
+        if(meta)meta.appendChild(tick);else bubble.appendChild(tick);
+      });
+    }catch(e){console.warn('[Bilal Connect message ticks v4]',e?.message||e);}
+  }
+
+  const previousLoad=window.loadMessages;
+  if(typeof previousLoad==='function')window.loadMessages=async function(){
+    const result=await previousLoad.apply(this,arguments);
+    await markVisibleChatRead();
+    await refreshTicks();
+    await syncAllUnread();
+    return result;
+  };
+
+  const previousChatList=window.loadChatList;
+  if(typeof previousChatList==='function')window.loadChatList=async function(){
+    const result=await previousChatList.apply(this,arguments);
+    await syncAllUnread();
+    return result;
+  };
+
+  const previousProfile=window.loadProfile;
+  if(typeof previousProfile==='function')window.loadProfile=async function(){
+    const result=await previousProfile.apply(this,arguments);
+    await syncAllUnread();
+    return result;
+  };
+
+  let channel=null,owner=null;
+  function startRealtime(){
+    const user=window.me;
+    if(!user||!window.db)return;
+    if(channel&&owner===user.id)return;
+    if(channel)window.db.removeChannel(channel);
+    owner=user.id;
+    channel=window.db.channel('bc-unread-sync-v4-'+user.id)
+      .on('postgres_changes',{event:'*',schema:'public',table:'message_receipts',filter:'user_id=eq.'+user.id},()=>{void syncAllUnread();void refreshTicks();})
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',filter:'receiver_id=eq.'+user.id},()=>{void syncAllUnread();})
+      .subscribe();
+  }
+  const oldShow=window.showApp;
+  if(typeof oldShow==='function')window.showApp=function(){
+    const result=oldShow.apply(this,arguments);
+    startRealtime();
+    setTimeout(()=>{void syncAllUnread();void refreshTicks();},700);
+    return result;
+  };
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible'){startRealtime();void syncAllUnread();void refreshTicks();}
+  });
+  window.addEventListener('online',()=>{void syncAllUnread();void refreshTicks();});
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{startRealtime();void syncAllUnread();},900));
+  else setTimeout(()=>{startRealtime();void syncAllUnread();},900);
+
+  if(!document.getElementById('bc-unread-sync-v4-style')){
+    const style=document.createElement('style');style.id='bc-unread-sync-v4-style';
+    style.textContent='.bc-nav-unread-v4,.bc-profile-nav-unread-v4{position:absolute;right:3px;top:2px;min-width:18px;height:18px;padding:0 4px;border-radius:12px;background:#e11d48;color:#fff;border:2px solid var(--panel,#fff);font-size:10px;font-weight:800;display:grid;place-items:center;line-height:1;z-index:10}.bc-avatar-unread{position:absolute;right:-5px;top:-5px;z-index:3;min-width:19px;height:19px;padding:0 4px;border-radius:12px;background:#e11d48;color:#fff;border:2px solid var(--panel,#fff);font-size:10px;font-weight:800;display:grid;place-items:center;line-height:1}.bc-profile-unread-count{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:20px;background:#e11d48;color:#fff;font-size:11px;font-weight:800}.bc-unread-badge{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:20px;background:#e11d48;color:#fff;font-size:11px;font-weight:800}';
+    document.head.appendChild(style);
+  }
+  window.bcSyncAllUnread=syncAllUnread;
+  console.info('[Bilal Connect] Unread indicators and message ticks v4 loaded.');
+})();
+</script>
