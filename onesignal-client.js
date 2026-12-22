@@ -52,29 +52,24 @@
       }
 
       window.bcEnablePushNotifications = async () => {
+        const marker='bc_web_push_permission_prompt_v1';
         try {
-          // Browser permission is persistent per app/site on this device.
-          // Do not prompt again after the user has already granted it.
-          if ('Notification' in window && Notification.permission !== 'default') {
-            const grantedAlready = Notification.permission === 'granted';
-            if (grantedAlready) {
-              const result = await client?.auth?.getUser?.();
-              if (result?.data?.user) await syncIdentity(result.data.user);
-            }
+          if(localStorage.getItem(marker))return ('Notification' in window)&&Notification.permission==='granted';
+          if('Notification' in window&&Notification.permission!=='default'){
+            localStorage.setItem(marker,Notification.permission);
+            const grantedAlready=Notification.permission==='granted';
+            if(grantedAlready){const result=await client?.auth?.getUser?.();if(result?.data?.user)await syncIdentity(result.data.user);}
             return grantedAlready;
           }
-          const granted = await OneSignal.Notifications.requestPermission();
-          if (granted) {
-            const result = await client?.auth?.getUser?.();
-            if (result?.data?.user) await syncIdentity(result.data.user);
-            notify('Push notifications enabled on this device. You do not need to enable them every time.');
-            return true;
-          }
-          notify('Notifications allow nahi huin. Browser/site settings mein permission enable karein.');
-          return false;
-        } catch (error) {
-          console.error('[Bilal Connect Push] Permission request failed:', error);
-          notify('Notification setup error: ' + (error?.message || error));
+          localStorage.setItem(marker,'requested');
+          const granted=await OneSignal.Notifications.requestPermission();
+          localStorage.setItem(marker,granted?'granted':'declined');
+          if(granted){const result=await client?.auth?.getUser?.();if(result?.data?.user)await syncIdentity(result.data.user);notify('Notifications enabled on this device.');}
+          else notify('Notifications were not allowed. You can change this later in Android/site settings.');
+          return !!granted;
+        }catch(error){
+          console.error('[Bilal Connect Push] Permission request failed:',error);
+          notify('Notification setup error: '+(error?.message||error));
           return false;
         }
       };
