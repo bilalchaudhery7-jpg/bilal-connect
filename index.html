@@ -652,39 +652,63 @@ async function startChatByPhone(phoneArg){
 
 
 <script>
-/* Feed engagement enhancement: per-author totals + follow + post likes/comments. */
+/* Feed: author totals, post likes, follower count and follow action. */
 async function loadFeed(){
   if(!me)return;
-  const {data:posts,error}=await db.from('posts').select('*,profiles:user_id(full_name,username,avatar_url)').order('created_at',{ascending:false}).limit(50);
-  if(error){$('feedList').innerHTML=`<div class="card error">${window.escHtml(error.message)}</div>`;return;}
+  const {data:posts,error}=await db.from('posts').select('*').order('created_at',{ascending:false}).limit(50);
+  if(error){$('feedList').innerHTML=`<div class="card error">${esc(error.message)}</div>`;return;}
   const list=posts||[];
   if(!list.length){$('feedList').innerHTML='<div class="card empty">No posts yet.</div>';return;}
-  const ids=list.map(p=>p.id);
-  const authIds=[...new Set(list.map(p=>p.auth_user_id).filter(Boolean))];
-  const [likesRes,commentsRes,profilesRes]=await Promise.all([
-    db.from('likes').select('post_id,user_id').in('post_id',ids),
-    db.from('post_comments').select('id,post_id,user_id,comment_text,created_at,profiles:user_id(full_name)').in('post_id',ids).order('created_at',{ascending:true}),
-    authIds.length?db.from('profiles').select('id,full_name,username,avatar_url').in('id',authIds):Promise.resolve({data:[],error:null})
+  const authorIds=[...new Set(list.map(p=>p.auth_user_id).filter(Boolean))];
+  const postIds=list.map(p=>p.id);
+  const [profilesResult,likesResult]=await Promise.all([
+    authorIds.length?db.from('profiles').select('id,full_name,username,avatar_url').in('id',authorIds):Promise.resolve({data:[],error:null}),
+    db.rpc('get_post_like_stats',{p_post_ids:postIds})
   ]);
-  const likes=likesRes.error?[]:(likesRes.data||[]);
-  const comments=commentsRes.error?[]:(commentsRes.data||[]);
-  const profileById={};(profilesRes.data||[]).forEach(x=>profileById[x.id]=x);
+  const profiles={};(profilesResult.data||[]).forEach(p=>profiles[p.id]=p);
+  const likes={};(likesResult.data||[]).forEach(x=>likes[x.post_id]=x);
   const summaries={};
-  await Promise.all(authIds.map(async id=>{const r=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});summaries[id]=r.error?{}:(r.data?.[0]||{});}));
-  const likeCounts={},commentCounts={},likedByMe={};
-  likes.forEach(x=>{likeCounts[x.post_id]=(likeCounts[x.post_id]||0)+1;if(x.user_id===me.id)likedByMe[x.post_id]=true;});
-  comments.forEach(x=>commentCounts[x.post_id]=(commentCounts[x.post_id]||0)+1);
+  await Promise.all(authorIds.map(async id=>{
+    const result=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
+    if(result.error){console.warn('Profile totals error:',id,result.error.message);summaries[id]={};}
+    else summaries[id]=result.data?.[0]||{};
+  }));
   $('feedList').innerHTML=list.map(p=>{
-    const profile=profileById[p.auth_user_id]||p.profiles||{};
+    const profile=profiles[p.auth_user_id]||{};
     const summary=summaries[p.auth_user_id]||{};
-    const recent=comments.filter(c=>c.post_id===p.id).slice(-2);
-    const commentPreview=recent.length?`<div class="feed-comment-preview">${recent.map(c=>`<div class="item"><strong>${esc(c.profiles?.full_name||'Member')}</strong> ${esc(c.comment_text||'')}</div>`).join('')}</div>`:'';
-    const followButton=p.auth_user_id&&p.auth_user_id!==me.id?`<button class="secondary" onclick="toggleProfileFollow('${p.auth_user_id}',${!summary.is_following})">${summary.is_following?'Following':'＋ Follow'}</button>`:'';
-    return `<article class="card"><div class="row"><div class="avatar">${esc((profile.full_name||profile.username||'U').slice(0,1))}</div><div class="grow"><strong>${esc(profile.full_name||profile.username||'Member')}</strong><div class="small muted">${new Date(p.created_at).toLocaleString()} · ${esc(p.privacy||'public')}</div><div class="post-counts">📝 ${Number(summary.post_count||0)} total posts · ❤️ ${Number(summary.total_likes||0)} total likes · 👥 ${Number(summary.follower_count||0)} followers</div></div>${p.auth_user_id&&p.auth_user_id!==me.id?`<button class="secondary" onclick="viewUserProfile('${p.auth_user_id}')">Profile</button>`:''}${followButton}<button class="secondary" onclick="reportItem('post','${p.id}')">⚑ Report</button></div><p>${esc(p.caption||p.content||'')}</p>${p.media_url?mediaMarkup(p.media_url):''}<div class="post-counts"><span>♥ ${likeCounts[p.id]||0} likes on this post</span><span>▢ ${commentCounts[p.id]||0} comments</span></div><div class="post-actions"><button class="secondary" onclick="likePost('${p.id}')">${likedByMe[p.id]?'♥ Liked':'♡ Like'}</button><button class="secondary" onclick="openComments('${p.id}')">▢ Comment</button>${(p.user_id===me.id||isAdmin())?`<button class="secondary" onclick="editPost('${p.id}')">✎ Edit</button>`:''}${(p.user_id===me.id||isAdmin())?`<button class="danger" onclick="deletePost('${p.id}')">⌫ Delete</button>`:''}</div>${commentPreview}</article>`;
+    const postStats=likes[p.id]||{};
+    const ownPost=p.auth_user_id===me.id;
+    const follow= !ownPost && p.auth_user_id
+      ? `<button class="secondary" onclick="toggleProfileFollow('${p.auth_user_id}',${!summary.is_following})">${summary.is_following?'Following':'＋ Follow'}</button>`
+      : '';
+    return `<article class="card">
+      <div class="row">
+        <div class="avatar">${esc((profile.full_name||profile.username||'U').slice(0,1))}</div>
+        <div class="grow">
+          <strong>${esc(profile.full_name||profile.username||'Member')}</strong>
+          <div class="small muted">${new Date(p.created_at).toLocaleString()} · ${esc(p.privacy||'public')}</div>
+          <div class="post-counts" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:7px">
+            <span>📝 ${Number(summary.post_count||0)} Total Posts</span>
+            <span>❤️ ${Number(summary.total_likes||0)} Total Likes</span>
+            <span>👥 ${Number(summary.follower_count||0)} Followers</span>
+          </div>
+        </div>
+        ${!ownPost&&p.auth_user_id?`<button class="secondary" onclick="viewUserProfile('${p.auth_user_id}')">Profile</button>`:''}
+        ${follow}
+        <button class="secondary" onclick="reportItem('post','${p.id}')">⚑ Report</button>
+      </div>
+      <p>${esc(p.caption||p.content||'')}</p>
+      ${p.media_url?mediaMarkup(p.media_url):''}
+      <div class="post-counts"><span>♥ ${Number(postStats.like_count||0)} likes on this post</span></div>
+      <div class="post-actions">
+        <button class="secondary" onclick="likePost('${p.id}')">${postStats.liked_by_me?'♥ Liked':'♡ Like'}</button>
+        <button class="secondary" onclick="openComments('${p.id}')">▢ Comment</button>
+        ${ownPost||isAdmin()?`<button class="secondary" onclick="editPost('${p.id}')">✎ Edit</button><button class="danger" onclick="deletePost('${p.id}')">⌫ Delete</button>`:''}
+      </div>
+    </article>`;
   }).join('');
-  if(likesRes.error)console.warn('Like counts unavailable:',likesRes.error.message);
-  if(commentsRes.error)console.warn('Comment previews unavailable:',commentsRes.error.message);
-  if(profilesRes.error)console.warn('Author profiles unavailable:',profilesRes.error.message);
+  if(profilesResult.error)console.warn('Author profile lookup failed:',profilesResult.error.message);
+  if(likesResult.error)console.warn('Post like stats failed:',likesResult.error.message);
 }
 async function addComment(post_id){
   const field=$('commentText');
