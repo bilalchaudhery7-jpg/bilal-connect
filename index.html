@@ -4546,3 +4546,88 @@ window.adminLoadUsers=async function(){
  }).join('')||'<div class="empty">No verified Gmail users found.</div>';
 };
 </script>
+
+<!-- Final authentication and admin controls: supersedes legacy phone-auth overrides. -->
+<script id="bilal-connect-final-auth-repair">
+(() => {
+  const el=id=>document.getElementById(id);
+  const msg=(s,bad=false)=>{const n=el('authMsg');if(n){n.textContent=s;n.className='small '+(bad?'error':'success');}};
+  const validGmail=s=>/^[a-z0-9._%+-]+@gmail\.com$/i.test(String(s||'').trim());
+  window.loginWithPassword=async function(){
+    const email=String(el('authPhone')?.value||'').trim().toLowerCase();
+    const password=el('authPassword')?.value||'';
+    if(!validGmail(email))return msg('Sirf Gmail address se login karein.',true);
+    if(!password)return msg('Password enter karein.',true);
+    try{
+      const {data,error}=await window.db.auth.signInWithPassword({email,password});
+      if(error)throw error;
+      if(!data.user?.email_confirmed_at){await window.db.auth.signOut();return msg('Gmail inbox mein verification link confirm karein, phir login karein.',true);}
+      me=data.user;await ensureProfile();await loadProfile();
+      if(myProfile?.is_blocked){await window.db.auth.signOut();me=null;myProfile=null;return msg('Aapka account Admin ne block kiya hua hai.',true);}
+      showApp();if(typeof setupCallListener==='function')setupCallListener();
+      msg('Login successful.');
+    }catch(e){console.error('Login:',e);msg(e.message||'Login failed.',true);}
+  };
+  window.signupWithPassword=async function(){
+    const email=String(el('authPhone')?.value||'').trim().toLowerCase();
+    const password=el('authPassword')?.value||'';
+    if(!validGmail(email))return msg('Account ke liye valid @gmail.com address enter karein.',true);
+    if(password.length<8)return msg('Password kam az kam 8 characters ka hona chahiye.',true);
+    try{
+      msg('Account create ho raha hai…');
+      const {data,error}=await window.db.auth.signUp({
+        email,password,
+        options:{data:{full_name:email.split('@')[0]},emailRedirectTo:window.location.origin+window.location.pathname}
+      });
+      if(error)throw error;
+      if(data.session&&data.user?.email_confirmed_at){
+        me=data.user;await ensureProfile();await loadProfile();
+        if(myProfile?.is_blocked){await window.db.auth.signOut();me=null;myProfile=null;return msg('Account access Admin ne block kiya hai.',true);}
+        showApp();if(typeof setupCallListener==='function')setupCallListener();
+        msg('Account create ho gaya.');
+      }else{
+        msg('Account request submit ho gayi. Gmail inbox mein verification link khol kar account confirm karein.');
+      }
+    }catch(e){console.error('Signup:',e);msg(e.message||'Account create nahi hua.',true);}
+  };
+  window.loginWithGoogle=async function(){
+    try{
+      if(!window.db?.auth)throw new Error('Supabase initialize nahi hua.');
+      msg('Google sign-in shuru ho raha hai…');
+      const {error}=await window.db.auth.signInWithOAuth({
+        provider:'google',
+        options:{redirectTo:window.location.origin+window.location.pathname,queryParams:{prompt:'select_account'}}
+      });
+      if(error)throw error;
+    }catch(e){
+      console.error('Google OAuth:',e);
+      msg(e.message==='Unsupported provider: provider is not enabled'
+        ?'Google Login abhi Supabase Dashboard mein enable nahi. Auth → Providers → Google enable karke Client ID/Secret save karein.'
+        :(e.message||'Google login failed.'),true);
+    }
+  };
+  window.adminLoadUsers=async function(){
+    if(typeof isAdmin!=='function'||!isAdmin())return toast('Admin access required.');
+    const host=el('adminResults');if(!host)return;
+    host.innerHTML='<div class="empty">Users loading…</div>';
+    const {data,error}=await window.db.rpc('admin_user_directory_v2');
+    if(error){host.textContent='User list error: '+error.message;return;}
+    host.innerHTML=(data||[]).map(u=>{
+      const id=String(u.profile_id||'');
+      const blocked=!!u.is_blocked;
+      const name=window.escHtml?window.escHtml(u.display_name||'User'):String(u.display_name||'User');
+      const email=window.escHtml?window.escHtml(u.email||''):String(u.email||'');
+      return '<div class="item row between"><div><b>'+name+'</b><div class="small muted">'+email+' · '+(blocked?'BLOCKED':'ACTIVE')+'</div></div><div class="row">'+(id!==me?.id?'<button class="secondary" onclick="adminManageUser(\''+id+'\',\''+(blocked?'unblock':'block')+'\')">'+(blocked?'Unblock':'Block')+'</button><button class="danger" onclick="adminManageUser(\''+id+'\',\'delete\')">Delete</button>':'<span class="small muted">Admin account</span>')+'</div></div>';
+    }).join('')||'<div class="empty">No verified Gmail users found.</div>';
+  };
+  window.adminManageUser=async function(userId,action){
+    if(typeof isAdmin!=='function'||!isAdmin())return toast('Admin access required.');
+    if(!confirm(action==='delete'?'Permanently delete this user account?':(action==='block'?'Block this user?':'Unblock this user?')))return;
+    const {data,error}=await window.db.functions.invoke('admin-manage-user',{body:{action,user_id:userId}});
+    if(error)return toast('Admin action failed: '+error.message);
+    if(data?.error)return toast(data.error);
+    toast(action==='delete'?'User permanently deleted.':action==='block'?'User blocked.':'User unblocked.');
+    await window.adminLoadUsers();
+  };
+})();
+</script>
