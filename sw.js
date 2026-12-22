@@ -3,7 +3,7 @@
  * authenticated user's JWT subject so one account never reads another
  * account's cached private responses.
  */
-const SHELL_CACHE = "bilal-connect-shell-v7";
+const SHELL_CACHE = "bilal-connect-shell-v8";
 const DATA_CACHE_PREFIX = "bilal-connect-data-v1-";
 const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest"];
 const SUPABASE_HOST = "prsephsbnjfyruyotvxx.supabase.co";
@@ -20,7 +20,7 @@ function jwtPayload(token) {
 
 function cachePartition(request, url) {
   const auth = request.headers.get("authorization") || "";
-  const bearer = auth.match(/^Bearer\\s+(.+)$/i)?.[1] || url.searchParams.get("token") || "";
+  const bearer = auth.match(/^Bearer\s+(.+)$/i)?.[1] || url.searchParams.get("token") || "";
   const payload = jwtPayload(bearer);
   const subject = payload?.sub;
   // Do not put user-specific data in a shared cache if identity is unknown.
