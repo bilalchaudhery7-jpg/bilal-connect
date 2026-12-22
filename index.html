@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bilal Connect</title>
+<script type="importmap">
+{
+  "imports": {
+    "@capacitor/core": "https://esm.sh/@capacitor/core@7.0.0"
+  }
+}
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="this.onerror=null;this.src='https://unpkg.com/@supabase/supabase-js@2';"></script>
 <style>
 :root{--bg:#f3f6f8;--panel:#fff;--ink:#17212b;--muted:#718096;--line:#e5ebef;--green:#087f5b;--soft:#e6f5ef;--danger:#b93838;--shadow:0 8px 28px #173b2a12}
@@ -5737,20 +5744,34 @@ window.adminLoadUsers=async function(){
       if(!media.length&&p.media_url)media=[{media_url:p.media_url,media_type:/\\.(mp4|webm|ogg)(\\?|$)/i.test(p.media_url)?'video':'image'}];
       const caption=String(p.caption||p.content||'').trim();
       const shareText=caption||'Bilal Connect post';
+      // Load the official Capacitor plugins against one shared Capacitor Core instance.
+      const loadNativeSharePlugins=async()=>{
+        const [fsMod,shareMod]=await Promise.all([
+          import('https://esm.sh/@capacitor/filesystem@7.0.0?external=@capacitor/core'),
+          import('https://esm.sh/@capacitor/share@7.0.0?external=@capacitor/core')
+        ]);
+        const Filesystem=fsMod.Filesystem||fsMod.default?.Filesystem;
+        const Directory=fsMod.Directory||fsMod.default?.Directory;
+        const Share=shareMod.Share||shareMod.default?.Share;
+        if(!Filesystem?.writeFile||!Filesystem?.getUri||!Directory?.Cache||!Share?.share)
+          throw new Error('Capacitor Filesystem/Share plugin registration missing. Please install the latest Bilal Connect APK.');
+        return {Filesystem,Directory,Share};
+      };
+
       if(!media.length){
-        const NativeShare=window.Capacitor?.Plugins?.Share;
-        if(NativeShare?.share){await NativeShare.share({title:'Bilal Connect post',text:shareText,dialogTitle:'Share post'});return;}
+        if(window.Capacitor?.isNativePlatform?.()){
+          const {Share}=await loadNativeSharePlugins();
+          await Share.share({title:'Bilal Connect post',text:shareText,dialogTitle:'Share post'});
+          return;
+        }
         if(navigator.share){await navigator.share({title:'Bilal Connect post',text:shareText});return;}
         if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(shareText);toast('Post ka text copy ho gaya.');return;}
         window.prompt('Post text copy karein:',shareText);return;
       }
 
-      // Native Android: download every media item to app cache, then attach the actual files.
+      // Native Android: save media in app cache and attach real file URIs to Android Sharesheet.
       if(window.Capacitor?.isNativePlatform?.()){
-        const [fsMod,shareMod]=await Promise.all([
-          import('https://esm.sh/@capacitor/filesystem@7.0.0?bundle'),
-          import('https://esm.sh/@capacitor/share@7.0.0?bundle')
-        ]);
+        const {Filesystem,Directory,Share}=await loadNativeSharePlugins();
         const Filesystem=fsMod.Filesystem||fsMod.default?.Filesystem;
         const Directory=fsMod.Directory||fsMod.default?.Directory;
         const Share=shareMod.Share||shareMod.default?.Share;
