@@ -5726,9 +5726,9 @@ window.adminLoadUsers=async function(){
         // Prefer Capacitor's native registry when available; otherwise use the
         // package proxy bound to the app's shared @capacitor/core import map.
         const nativePlugins=window.Capacitor?.Plugins||{};
-        const Filesystem=nativePlugins.Filesystem||fsMod.Filesystem||fsMod.default?.Filesystem;
+        const Filesystem=fsMod.Filesystem||fsMod.default?.Filesystem||nativePlugins.Filesystem;
         const Directory=fsMod.Directory||fsMod.default?.Directory;
-        const Share=nativePlugins.Share||shareMod.Share||shareMod.default?.Share;
+        const Share=shareMod.Share||shareMod.default?.Share||nativePlugins.Share;
         if(!Filesystem?.writeFile||!Filesystem?.getUri||!Directory?.Cache||!Share?.share)
           throw new Error('Capacitor Filesystem/Share plugin registration missing. Please install the latest Bilal Connect APK.');
         return {Filesystem,Directory,Share};
