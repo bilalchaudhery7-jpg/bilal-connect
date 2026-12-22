@@ -97,9 +97,9 @@ jobs:
           }
           const checks = [
             ['Native plugin registry checked before CDN import', html.indexOf('const nativePlugins=window.Capacitor?.Plugins||{};') < html.indexOf("import('@capacitor/filesystem')", html.indexOf('const loadNativeSharePlugins'))],
-            ['Native Share receives media file URIs', /Share\\.share\\(\\{title:'Bilal Connect post',text:shareText,files:uris/.test(html)],
+            ['Native Share receives media file URIs', html.includes("Share.share({title:'Bilal Connect post',text:shareText,files:uris")],
             ['Share never falls back to media URL text', /Never fall back to copying or sharing media URLs/.test(html)],
-            ['Any authenticated user can start group creation', /if\\(!me\\?\\.id\\)return toast\\('Pehle Gmail account se login karein\\.'\\)/.test(html)],
+            ['Any authenticated user can start group creation', html.includes("if(!me?.id)return toast('Pehle Gmail account se login karein.')")],
             ['Creator membership is verified after creation', /owner membership verify nahi hui/.test(html)],
             ['Group settings entry is rendered', /Members \\/ Settings/.test(html)],
             ['Group edits go through owner-checked RPC', html.includes("p_action:'edit_group'")]
