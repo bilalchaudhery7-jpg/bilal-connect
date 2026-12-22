@@ -5568,42 +5568,9 @@ window.adminLoadUsers=async function(){
   }
 
   async function refreshUnreadBadges() {
-    const me = window.me, db = window.db;
-    if (!me || !db || refreshBusy) return;
-    refreshBusy = true;
-    try {
-      const {data: messages, error} = await db.from('chat_messages')
-        .select('id,sender_id,receiver_id,group_id,deleted_at')
-        .eq('receiver_id', me.id).is('group_id', null).is('deleted_at', null)
-        .order('created_at', {ascending:false}).limit(500);
-      if (error) throw error;
-      const rows = messages || [];
-      const ids = rows.map(m => m.id);
-      const {data: receipts, error: receiptError} = ids.length
-        ? await db.from('message_receipts').select('message_id,status').eq('user_id', me.id).in('message_id', ids)
-        : {data:[], error:null};
-      if (receiptError) throw receiptError;
-      const read = new Set((receipts || []).filter(r => String(r.status).toLowerCase() === 'read').map(r => String(r.message_id)));
-      const counts = new Map();
-      rows.forEach(m => { if (!read.has(String(m.id))) counts.set(String(m.sender_id), (counts.get(String(m.sender_id)) || 0) + 1); });
-      document.querySelectorAll('#chatList .chat-row').forEach(row => {
-        row.querySelectorAll('.bc-unread-badge,.bc-avatar-unread').forEach(n => n.remove());
-        const match = (row.getAttribute('onclick') || '').match(/openDirectChat\(['"]([^'"]+)/);
-        if (!match) return;
-        const count = counts.get(String(match[1])) || 0;
-        if (!count) return;
-        const badge = document.createElement('span');
-        badge.className = 'bc-avatar-unread';
-        badge.textContent = count > 99 ? '99+' : String(count);
-        const avatar = row.querySelector('.avatar');
-        if (avatar) { avatar.style.position = 'relative'; avatar.appendChild(badge); }
-        else {
-          const name = row.querySelector('.chat-row-name');
-          if (name) { const b=document.createElement('span'); b.className='bc-unread-badge'; b.textContent=count>99?'99+':String(count); name.append(' ',b); }
-        }
-      });
-    } catch (e) { console.warn('[Unread badges]', e?.message || e); }
-    finally { refreshBusy = false; }
+    // The v5 unread synchronizer is the sole owner of chat badges.
+    // Prevent this legacy layer from adding a second green badge.
+    return;
   }
 
   // On recipient reconnect/foreground, mark previously received messages delivered.
@@ -5873,18 +5840,8 @@ window.adminLoadUsers=async function(){
   }
   function badge(n){const b=document.createElement('span');b.className='bc-unread-count';b.textContent=n>99?'99+':String(n);return b;}
   async function refreshChatBadges(){
-    const data=await getUnread();if(!data)return;
-    document.querySelectorAll('#chatList .chat-row').forEach(row=>{
-      row.querySelectorAll('.bc-chat-unread').forEach(x=>x.remove());
-      const m=(row.getAttribute('onclick')||'').match(/openDirectChat\(['"]([^'"]+)/);
-      if(!m)return;
-      const n=data.counts.get(m[1])||0;if(!n)return;
-      const avatar=row.querySelector('.avatar');
-      if(avatar){avatar.style.position='relative';const b=badge(n);b.classList.add('bc-chat-unread');avatar.appendChild(b);}
-      else {const name=row.querySelector('.chat-row-name');if(name){const b=badge(n);b.classList.add('bc-chat-unread');name.appendChild(b);}}
-    });
-    const nav=document.querySelector('.navbtn[data-page="chats"]');
-    if(nav){nav.querySelectorAll('.bc-nav-unread').forEach(x=>x.remove());if(data.total){const b=badge(data.total);b.classList.add('bc-nav-unread');nav.appendChild(b);}}
+    // Legacy green badge renderer disabled; v5 owns row and Chats-tab counts.
+    return;
   }
   async function renderProfileInbox(){ return; }
   const oldProfile=window.loadProfile;
@@ -5987,7 +5944,7 @@ window.adminLoadUsers=async function(){
 <script id="bc-unread-sync-and-ticks-v5">
 (() => {
   'use strict';
-  let syncing=false,channel=null,owner=null;
+  let syncing=false,syncAgain=false,channel=null,owner=null;
 
   async function getUnreadState(){
     const user=window.me,db=window.db;
@@ -6039,7 +5996,7 @@ window.adminLoadUsers=async function(){
   }
 
   async function syncUnread(){
-    if(syncing)return;
+    if(syncing){syncAgain=true;return;}
     syncing=true;
     try{
       const state=await getUnreadState();
@@ -6047,7 +6004,12 @@ window.adminLoadUsers=async function(){
       updateChatRows(state.counts);
       updateChatsNav(state.total);
     }catch(e){console.warn('[Unread chat sync v5]',e?.message||e);}
-    finally{syncing=false;}
+    finally{
+      syncing=false;
+      // A receipt can change while a refresh is in flight. Always run one
+      // final pass so a newly-read chat clears both row and tab counts now.
+      if(syncAgain){syncAgain=false;void syncUnread();}
+    }
   }
 
   async function markVisibleChatRead(){
