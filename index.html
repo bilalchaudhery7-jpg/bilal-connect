@@ -5536,3 +5536,166 @@ window.adminLoadUsers=async function(){
   if(window.me)window.bcStartDeliveryReceiptListener();
 })();
 </script>
+
+
+<script id="bc-receipts-unread-fix-v2">
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  let receiptChannel = null, receiptOwner = null, refreshBusy = false;
+
+  // Unread messages belong in the Chats list, never as a Profile inbox/card.
+  function removeProfileUnreadUI() {
+    document.querySelectorAll('#page-profile .bc-profile-inbox, #page-profile #profileIncomingMessages')
+      .forEach(node => {
+        const card = node.classList.contains('bc-profile-inbox') ? node : node.closest('.bc-profile-inbox');
+        (card || node).remove();
+      });
+    document.querySelectorAll('.bc-profile-unread').forEach(node => node.remove());
+  }
+
+  async function refreshUnreadBadges() {
+    const me = window.me, db = window.db;
+    if (!me || !db || refreshBusy) return;
+    refreshBusy = true;
+    try {
+      const {data: messages, error} = await db.from('chat_messages')
+        .select('id,sender_id,receiver_id,group_id,deleted_at')
+        .eq('receiver_id', me.id).is('group_id', null).is('deleted_at', null)
+        .order('created_at', {ascending:false}).limit(500);
+      if (error) throw error;
+      const rows = messages || [];
+      const ids = rows.map(m => m.id);
+      const {data: receipts, error: receiptError} = ids.length
+        ? await db.from('message_receipts').select('message_id,status').eq('user_id', me.id).in('message_id', ids)
+        : {data:[], error:null};
+      if (receiptError) throw receiptError;
+      const read = new Set((receipts || []).filter(r => String(r.status).toLowerCase() === 'read').map(r => String(r.message_id)));
+      const counts = new Map();
+      rows.forEach(m => { if (!read.has(String(m.id))) counts.set(String(m.sender_id), (counts.get(String(m.sender_id)) || 0) + 1); });
+      document.querySelectorAll('#chatList .chat-row').forEach(row => {
+        row.querySelectorAll('.bc-unread-badge,.bc-avatar-unread').forEach(n => n.remove());
+        const match = (row.getAttribute('onclick') || '').match(/openDirectChat\(['"]([^'"]+)/);
+        if (!match) return;
+        const count = counts.get(String(match[1])) || 0;
+        if (!count) return;
+        const badge = document.createElement('span');
+        badge.className = 'bc-avatar-unread';
+        badge.textContent = count > 99 ? '99+' : String(count);
+        const avatar = row.querySelector('.avatar');
+        if (avatar) { avatar.style.position = 'relative'; avatar.appendChild(badge); }
+        else {
+          const name = row.querySelector('.chat-row-name');
+          if (name) { const b=document.createElement('span'); b.className='bc-unread-badge'; b.textContent=count>99?'99+':String(count); name.append(' ',b); }
+        }
+      });
+    } catch (e) { console.warn('[Unread badges]', e?.message || e); }
+    finally { refreshBusy = false; }
+  }
+
+  // On recipient reconnect/foreground, mark previously received messages delivered.
+  // Never downgrade a read receipt.
+  async function markIncomingDelivered() {
+    const me=window.me, db=window.db;
+    if (!me || !db || !navigator.onLine) return;
+    try {
+      const {data:messages,error}=await db.from('chat_messages')
+        .select('id,sender_id').eq('receiver_id',me.id).is('group_id',null).is('deleted_at',null)
+        .order('created_at',{ascending:false}).limit(300);
+      if(error) throw error;
+      const ids=(messages||[]).map(m=>m.id);
+      if(!ids.length) return;
+      const {data:receipts,error:re}=await db.from('message_receipts')
+        .select('message_id,status').eq('user_id',me.id).in('message_id',ids);
+      if(re) throw re;
+      const known=new Map((receipts||[]).map(r=>[String(r.message_id),String(r.status||'').toLowerCase()]));
+      const pending=(messages||[]).filter(m=>m.sender_id!==me.id && known.get(String(m.id))!=='read' && known.get(String(m.id))!=='delivered')
+        .map(m=>({message_id:m.id,user_id:me.id,status:'delivered',read_at:null}));
+      if(pending.length){
+        const {error:up}=await db.from('message_receipts').upsert(pending,{onConflict:'message_id,user_id'});
+        if(up) throw up;
+      }
+    } catch(e) { console.warn('[Delivery receipts]',e?.message||e); }
+  }
+
+  // Render exactly one status mark for sent, two grey for delivered, two blue for read.
+  async function refreshOutgoingTicks() {
+    const me=window.me, chat=window.activeChat, db=window.db;
+    if(!me || !chat || chat.type!=='direct' || !db) return;
+    const bubbles=[...document.querySelectorAll('#chatMessages [data-message-id]')];
+    const ids=bubbles.map(el=>el.getAttribute('data-message-id')).filter(Boolean);
+    if(!ids.length) return;
+    try {
+      const {data,error}=await db.from('message_receipts').select('message_id,status')
+        .eq('user_id',chat.id).in('message_id',ids);
+      if(error) throw error;
+      const statuses=new Map((data||[]).map(r=>[String(r.message_id),String(r.status||'sent').toLowerCase()]));
+      bubbles.forEach(el=>{
+        const id=String(el.getAttribute('data-message-id'));
+        const messageIsMine=el.querySelector('.bc-message-ticks') || el.classList.contains('mine') || el.querySelector('.bubble.mine');
+        const tick=el.querySelector('.bc-message-ticks');
+        if(!tick) return;
+        const status=statuses.get(id)||'sent';
+        tick.textContent=status==='read'?'✓✓':status==='delivered'?'✓✓':'✓';
+        tick.style.color=status==='read'?'#168fe5':'#899398';
+        tick.title=status==='read'?'Read':status==='delivered'?'Delivered':'Sent';
+      });
+    } catch(e) { console.warn('[Message ticks]',e?.message||e); }
+  }
+
+  function startReceiptRealtime() {
+    const me=window.me, db=window.db;
+    if(!me||!db) return;
+    if(receiptChannel && receiptOwner===me.id) return;
+    if(receiptChannel) db.removeChannel(receiptChannel);
+    receiptOwner=me.id;
+    receiptChannel=db.channel('bc-receipt-refresh-'+me.id)
+      .on('postgres_changes',{event:'*',schema:'public',table:'message_receipts'},payload=>{
+        if(window.activeChat?.type==='direct') void refreshOutgoingTicks();
+        void refreshUnreadBadges();
+      })
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',filter:'receiver_id=eq.'+me.id},()=>{
+        void markIncomingDelivered();
+        void refreshUnreadBadges();
+      }).subscribe();
+  }
+
+  if(!document.getElementById('bc-unread-tick-fix-style')) {
+    const st=document.createElement('style'); st.id='bc-unread-tick-fix-style';
+    st.textContent='.bc-avatar-unread{position:absolute;right:-5px;top:-5px;z-index:3;min-width:19px;height:19px;padding:0 4px;border-radius:12px;background:#16a34a;color:#fff;border:2px solid var(--panel,#fff);font-size:10px;font-weight:800;display:grid;place-items:center;line-height:1}.bc-profile-inbox{display:none!important}';
+    document.head.appendChild(st);
+  }
+
+  const oldLoadMessages=window.loadMessages;
+  if(typeof oldLoadMessages==='function') window.loadMessages=async function(){
+    const result=await oldLoadMessages.apply(this,arguments);
+    await refreshOutgoingTicks();
+    return result;
+  };
+  const oldLoadChatList=window.loadChatList;
+  if(typeof oldLoadChatList==='function') window.loadChatList=async function(){
+    const result=await oldLoadChatList.apply(this,arguments);
+    await refreshUnreadBadges();
+    return result;
+  };
+  const oldShowApp=window.showApp;
+  if(typeof oldShowApp==='function') window.showApp=function(){
+    const result=oldShowApp.apply(this,arguments);
+    removeProfileUnreadUI(); startReceiptRealtime();
+    setTimeout(()=>{void markIncomingDelivered();void refreshUnreadBadges();},800);
+    return result;
+  };
+
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible'){
+      removeProfileUnreadUI(); startReceiptRealtime();
+      void markIncomingDelivered(); void refreshUnreadBadges(); void refreshOutgoingTicks();
+    }
+  });
+  window.addEventListener('online',()=>{void markIncomingDelivered();void refreshUnreadBadges();});
+  const observer=new MutationObserver(()=>removeProfileUnreadUI());
+  if(document.documentElement) observer.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(()=>{removeProfileUnreadUI();startReceiptRealtime();void markIncomingDelivered();void refreshUnreadBadges();},1200);
+  console.info('[Bilal Connect] Receipt/unread fix v2 loaded.');
+})();
+</script>
