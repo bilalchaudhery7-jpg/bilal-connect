@@ -34,6 +34,34 @@ function isSupabaseDataRequest(url) {
          url.pathname.startsWith("/storage/v1/render/");
 }
 
+async function respondToRange(response, rangeHeader) {
+  if (!rangeHeader || !response || response.status !== 200) return response;
+  const match = /^bytes=(\\d*)-(\\d*)$/i.exec(rangeHeader.trim());
+  if (!match) return response;
+  const blob = await response.blob();
+  const buffer = await blob.arrayBuffer();
+  const total = buffer.byteLength;
+  let start, end;
+  if (match[1] === "") {
+    const suffix = Number(match[2]);
+    if (!Number.isFinite(suffix) || suffix <= 0) return response;
+    start = Math.max(0, total - suffix);
+    end = total - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] === "" ? total - 1 : Math.min(Number(match[2]), total - 1);
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= total || end < start) {
+    return new Response(null, {status: 416, headers: {"Content-Range": "bytes */" + total}});
+  }
+  const headers = new Headers(response.headers);
+  headers.set("Accept-Ranges", "bytes");
+  headers.set("Content-Range", "bytes " + start + "-" + end + "/" + total);
+  headers.set("Content-Length", String(end - start + 1));
+  headers.delete("Content-Encoding");
+  return new Response(buffer.slice(start, end + 1), {status: 206, statusText: "Partial Content", headers});
+}
+
 async function trimCache(cache, maxEntries) {
   try {
     const keys = await cache.keys();
@@ -73,25 +101,37 @@ self.addEventListener("fetch", event => {
       ? DATA_CACHE_PREFIX + cachePartition(request, url)
       : SHELL_CACHE;
     const cache = await caches.open(cacheName);
+    const isStorageMedia = isData &&
+      (url.pathname.startsWith("/storage/v1/object/") || url.pathname.startsWith("/storage/v1/render/"));
+    const rangeHeader = isStorageMedia ? request.headers.get("range") : null;
+    let networkRequest = request;
+    if (rangeHeader) {
+      const headers = new Headers(request.headers);
+      headers.delete("range");
+      networkRequest = new Request(request.url, {
+        method: "GET", headers, credentials: request.credentials,
+        mode: request.mode, redirect: request.redirect, referrer: request.referrer,
+        referrerPolicy: request.referrerPolicy, cache: "no-store"
+      });
+    }
 
     try {
-      const response = await fetch(request);
-      // Cache only complete successful responses; never cache auth/session,
-      // function calls, errors, or partial media responses.
+      const response = await fetch(networkRequest);
+      // Cache complete storage media so audio/video can be replayed offline.
+      // PostgREST range headers are left untouched; this applies only to Storage.
       if (response && response.status === 200 && response.type !== "opaque" &&
           !response.headers.get("content-range")) {
         try {
-          await cache.put(request, response.clone());
+          await cache.put(rangeHeader ? new Request(request.url) : request, response.clone());
           if (isData) await trimCache(cache, MAX_DATA_ENTRIES);
         } catch (cacheError) {
-          // Quota/storage failures must never break the live request.
           console.warn("[Bilal Connect] Offline cache write skipped:", cacheError);
         }
       }
-      return response;
+      return rangeHeader ? await respondToRange(response, rangeHeader) : response;
     } catch (networkError) {
-      const cached = await cache.match(request);
-      if (cached) return cached;
+      const cached = await cache.match(rangeHeader ? new Request(request.url) : request);
+      if (cached) return rangeHeader ? await respondToRange(cached, rangeHeader) : cached;
 
       if (isAppAsset && request.mode === "navigate") {
         const app = await caches.match("./index.html");
