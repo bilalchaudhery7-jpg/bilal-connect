@@ -5702,7 +5702,6 @@ window.adminLoadUsers=async function(){
     // Keep fallback data outside try so the catch handler can always access it.
     let media=[];
     let shareText='Bilal Connect post';
-    const postUrl=baseUrl()+'?post='+encodeURIComponent(postId);
     try{
       const {data:p,error}=await db.from('posts')
         .select('id,caption,content,media_url,auth_user_id,privacy').eq('id',postId).maybeSingle();
@@ -5790,34 +5789,31 @@ window.adminLoadUsers=async function(){
       if(e?.name==='AbortError')return;
       console.error('[Full post share]',e);
 
-      // Android fallback: if the APK's Filesystem bridge is unavailable,
-      // still open the native share sheet with the complete post caption,
-      // its public post link, and direct links to every attached media item.
+      // Never fall back to copying or sharing media URLs.
+      // If the native file bridge is unavailable, try Web Share with real file
+      // attachments; if that is unsupported, fail clearly without sending URLs.
       const pluginIssue=/filesystem|not implemented|plugin.*available|plugin.*registration/i.test(String(e?.message||e));
-      if(pluginIssue&&window.Capacitor?.isNativePlatform?.()){
-        const mediaLinks=(typeof media!=='undefined'?media:[])
-          .map((item,i)=>'Media '+(i+1)+': '+item.media_url);
-        const fallbackText=[shareText||'Bilal Connect post','', 'Open post: '+(postUrl||baseUrl()), ...mediaLinks].join('\\n');
+      if(pluginIssue&&media.length&&navigator.share&&navigator.canShare){
         try{
-          const shareMod=await import('https://esm.sh/@capacitor/share@7.0.0?external=@capacitor/core');
-          const nativeShare=window.Capacitor?.Plugins?.Share||shareMod.Share||shareMod.default?.Share;
-          if(nativeShare?.share){
-            await nativeShare.share({title:'Bilal Connect post',text:fallbackText,url:postUrl||baseUrl(),dialogTitle:'Share post'});
-            toast('Post link aur media links share ho gaye. Full media attachment ke liye updated APK zaroori hai.');
+          const files=[];
+          for(let i=0;i<media.length;i++){
+            const item=media[i],response=await fetch(item.media_url,{mode:'cors'});
+            if(!response.ok)throw new Error('Post media download failed ('+response.status+').');
+            const blob=await response.blob();
+            const type=blob.type||((item.media_type||'').toLowerCase()==='video'?'video/mp4':'image/jpeg');
+            const ext=(type.split('/')[1]||'jpg').split(';')[0].replace(/[^a-z0-9]/gi,'')||'jpg';
+            files.push(new File([blob],'bilal-connect-post-'+(i+1)+'.'+ext,{type}));
+          }
+          if(navigator.canShare({files})){
+            await navigator.share({title:'Bilal Connect post',text:shareText,files});
             return;
           }
-        }catch(shareError){
-          console.warn('[Post share fallback]',shareError);
-        }
-        try{
-          if(navigator.share){await navigator.share({title:'Bilal Connect post',text:fallbackText,url:postUrl||baseUrl()});return;}
-          if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(fallbackText);toast('Post aur media links copy ho gaye.');return;}
         }catch(fallbackError){
           if(fallbackError?.name==='AbortError')return;
-          console.warn('[Post share clipboard fallback]',fallbackError);
+          console.warn('[Post file-share fallback]',fallbackError);
         }
       }
-      toast('Post share nahi ho saki: '+(e?.message||'Unknown error'));
+      toast('Complete post share nahi ho saki: '+(e?.message||'Media attachment supported nahi.'));
     }
   };
   function decorateFeed(){
