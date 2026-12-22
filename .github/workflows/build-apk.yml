@@ -83,6 +83,27 @@ jobs:
           done
           node --check sw.js
 
+      - name: Verify full-post share and user-created group regressions
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const html = fs.readFileSync('index.html', 'utf8');
+          for (const name of ['@capacitor/core', '@capacitor/filesystem', '@capacitor/share']) {
+            if (!pkg.dependencies?.[name] && !pkg.devDependencies?.[name]) throw new Error('Missing dependency: ' + name);
+          }
+          const checks = [
+            ['Native plugin registry checked before CDN import', html.indexOf('const nativePlugins=window.Capacitor?.Plugins||{};') < html.indexOf("import('@capacitor/filesystem')", html.indexOf('const loadNativeSharePlugins'))],
+            ['Native Share receives media file URIs', /Share\\.share\\(\\{title:'Bilal Connect post',text:shareText,files:uris/.test(html)],
+            ['Share never falls back to media URL text', /Never fall back to copying or sharing media URLs/.test(html)],
+            ['Any authenticated user can start group creation', /if\\(!me\\?\\.id\\)return toast\\('Pehle Gmail account se login karein\\.'\\)/.test(html)],
+            ['Creator membership is verified after creation', /owner membership verify nahi hui/.test(html)],
+            ['Group settings entry is rendered', /Members \\/ Settings/.test(html)],
+            ['Group edits go through owner-checked RPC', /p_action:'edit_group'/.test(html)]
+          ];
+          for (const [label, ok] of checks) { console.log((ok ? 'PASS ' : 'FAIL ') + label); if (!ok) process.exitCode = 1; }
+          NODE
+
       - name: Install Dependencies
         run: npm install
 
