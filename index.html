@@ -5198,3 +5198,99 @@ window.adminLoadUsers=async function(){
   }
 })();
 </script>
+
+<script id="bilal-chat-individual-clear-and-whatsapp-polish">
+(() => {
+  const $=id=>document.getElementById(id);
+  const esc=v=>window.escHtml?window.escHtml(v):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // Remove the global destructive-looking action: clearing is always per conversation.
+  $('bcClearAllChats')?.remove();
+  document.querySelectorAll('#page-chats button').forEach(b=>{
+    if(/^clear all$/i.test((b.textContent||'').trim()))b.remove();
+  });
+  const clearOne=async(type,id,label)=>{
+    if(!window.me||!window.db)return;
+    if(!confirm('Clear chat with '+(label||'this user')+' only from your account? The other person will keep their messages.'))return;
+    const cutoff=new Date().toISOString();
+    const {error}=await window.db.from('chat_preferences').upsert({
+      user_id:window.me.id,chat_type:type,chat_id:String(id),cleared_before:cutoff
+    },{onConflict:'user_id,chat_type,chat_id'});
+    if(error)return toast('Chat clear nahi hui: '+error.message);
+    try{
+      const key='bc_offline_chat_v2_'+window.me.id+'_'+type+'_'+id;
+      const cached=JSON.parse(localStorage.getItem(key)||'[]');
+      localStorage.setItem(key,JSON.stringify(cached.filter(m=>new Date(m.created_at||0)>new Date(cutoff))));
+      localStorage.setItem('bc_messages_v1_'+window.me.id+'_'+type+'_'+id,JSON.stringify([]));
+      localStorage.setItem('bc_cleared_at_v1_'+window.me.id+'_'+type+'_'+id,String(Date.now()));
+    }catch(e){console.warn('Offline chat cache cleanup:',e);}
+    if(window.activeChat&&window.activeChat.type===type&&String(window.activeChat.id)===String(id)){
+      await window.loadMessages?.();
+    }
+    await window.loadChatList?.();
+    toast('Sirf '+(label||'selected chat')+' clear hui. Baqi chats safe hain.');
+  };
+  window.clearOneChat=clearOne;
+
+  const decorate=()=>{
+    const list=$('chatList');if(!list)return;
+    list.querySelectorAll('.chat-row').forEach(row=>{
+      if(row.dataset.bcClearAdded==='1')return;
+      const click=row.getAttribute('onclick')||'';
+      const direct=click.match(/openDirectChat\(['"]([0-9a-f-]{36})['"]\)/i);
+      const group=click.match(/openGroupChat\(['"]?([^'"\)]+)['"]?\)/i);
+      if(!direct&&!group)return;
+      const type=direct?'direct':'group',id=direct?direct[1]:group[1];
+      const label=row.querySelector('.chat-row-name')?.textContent?.trim()||'chat';
+      const wrap=document.createElement('div');wrap.className='bc-chat-row-wrap';
+      row.parentNode.insertBefore(wrap,row);wrap.appendChild(row);
+      row.dataset.bcClearAdded='1';
+      const btn=document.createElement('button');
+      btn.type='button';btn.className='bc-chat-clear-one';btn.textContent='Clear';
+      btn.title='Clear only this chat from your account';
+      btn.setAttribute('aria-label','Clear chat with '+label);
+      btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();clearOne(type,id,label);});
+      wrap.appendChild(btn);
+    });
+  };
+  const oldLoad=window.loadChatList;
+  if(typeof oldLoad==='function'){
+    window.loadChatList=async function(){
+      const out=await oldLoad.apply(this,arguments);
+      decorate();
+      return out;
+    };
+  }
+  decorate();
+
+  // Refine the conversation into a polished WhatsApp-inspired layout.
+  if(!$('bc-whatsapp-polish-style')){
+    const style=document.createElement('style');style.id='bc-whatsapp-polish-style';
+    style.textContent=`
+      .bc-chat-row-wrap{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line,#d9e1e5);padding-right:10px;background:var(--panel,#fff)}
+      .bc-chat-row-wrap .chat-row{border-top:0;flex:1;min-width:0;border-radius:12px}
+      .bc-chat-clear-one{flex:0 0 auto;border:0;border-radius:18px;padding:8px 11px;background:#edf4f2;color:#075e54;font-size:12px;font-weight:700}
+      .bc-chat-clear-one:active{transform:scale(.97)}
+      .chat-conversation-pane{border-radius:0 14px 14px 0;overflow:hidden}
+      .chat-conversation-header{position:sticky;top:0;z-index:2;box-shadow:0 1px 4px #0000000b}
+      .chat-conversation-pane .chatbox{padding:18px 14px;gap:9px;scroll-behavior:smooth}
+      .chat-conversation-pane .bubble{position:relative;max-width:min(78%,520px);width:fit-content;padding:10px 12px 7px;border-radius:12px 12px 12px 3px;background:#fff;color:#17252b;line-height:1.42;overflow-wrap:anywhere}
+      .chat-conversation-pane .bubble.mine{margin-left:auto;border-radius:12px 12px 3px 12px;background:#d9fdd3;color:#17252b}
+      .chat-conversation-pane .bubble .small{display:block;text-align:right;font-size:10px;opacity:.72;margin-top:4px}
+      .chat-conversation-pane .bubble button.small{font-size:11px;padding:4px 7px;border-radius:12px;background:#f1f4f5;color:#41545b}
+      .chat-compose{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);box-shadow:0 -2px 10px #00000008}
+      .chat-compose input{background:var(--bg);border:0;min-height:46px}
+      .chat-compose button{min-height:42px}
+      body.dark-mode .bc-chat-row-wrap{background:var(--panel)}
+      body.dark-mode .bc-chat-clear-one{background:#173f39;color:#c8f4e8}
+      body.dark-mode .chat-conversation-pane .bubble{background:#202c33;color:#e9edef}
+      body.dark-mode .chat-conversation-pane .bubble.mine{background:#005c4b;color:#e9edef}
+      @media(max-width:700px){
+        .bc-chat-clear-one{padding:7px 9px;font-size:11px}
+        .chat-conversation-pane .bubble{max-width:86%}
+        .chat-conversation-pane .chatbox{padding:14px 10px}
+      }
+    `;
+    document.head.appendChild(style);
+  }
+})();
+</script>
