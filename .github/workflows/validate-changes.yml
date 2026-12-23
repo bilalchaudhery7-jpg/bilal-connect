@@ -5,6 +5,7 @@ on:
     branches:
       - fix/full-post-share-and-user-groups
       - fix/full-site-performance-and-auth
+      - fix/chat-receipts-polling-and-runtime-cleanup
   pull_request:
     branches:
       - main
@@ -70,6 +71,12 @@ jobs:
             ['group edit uses permission-checked RPC',/p_action:'edit_group'/.test(html)]
           ];
           const runtimeChecks=[
+            ['only one OneSignal web SDK include', (html.match(/OneSignalSDK\\.page\\.js/g)||[]).length===1],
+            ['legacy profile inbox polling removed', !html.includes('bilal-profile-incoming-message-inbox')&&!html.includes('bilal-unread-live-counter-refresh')],
+            ['duplicate delivery receipt channel removed', !html.includes('bc-delivery-receipt-realtime-v1')&&!html.includes('refreshOutgoingTicks')],
+            ['unread polling is throttled to 60 seconds', html.includes('},60000);')&&!html.includes('},12000);')],
+            ['read receipts only mark rendered incoming messages', html.includes("#chatMessages .bubble:not(.mine)[data-message-id]")&&!/async function markVisibleChatRead\\(\\)[\\s\\S]{0,900}from\\('chat_messages'\\)/.test(html)],
+            ['visible literal slash-n artifact removed', !html.includes('</script> \\n <script')],
             ['navigation loads are deduplicated',html.includes('const bcPageLoadPromises=new Map()')&&html.includes('bcPageLoadPromises.has(page)')],
             ['startup loads are staggered once per user',html.includes('window.__bcInitialLoadsUser===uid')],
             ['feed author RPC concurrency is limited',html.includes('Math.min(4,authorIds.length)')],
@@ -79,6 +86,12 @@ jobs:
             ['OneSignal native/web scripts are both referenced',html.includes('onesignal-native.js')&&html.includes('onesignal-client.js')]
           ];
           for(const [name,ok] of runtimeChecks){console.log((ok?'PASS ':'FAIL ')+name);if(!ok)process.exitCode=1;}
+          const scriptIds=[...html.matchAll(/<script\\b[^>]*\\bid=["']([^"']+)["'][^>]*>/gi)].map(x=>x[1]);
+          const duplicateScriptIds=scriptIds.filter((id,i)=>scriptIds.indexOf(id)!==i);
+          if(duplicateScriptIds.length){console.error('Duplicate script IDs:',[...new Set(duplicateScriptIds)]);process.exitCode=1;}
+          const scriptSrcs=[...html.matchAll(/<script\\b[^>]*\\bsrc=["']([^"']+)["'][^>]*>/gi)].map(x=>x[1]);
+          const duplicateScriptSrcs=scriptSrcs.filter((src,i)=>scriptSrcs.indexOf(src)!==i);
+          if(duplicateScriptSrcs.length){console.error('Duplicate script sources:',[...new Set(duplicateScriptSrcs)]);process.exitCode=1;}
           const styleIds=[...html.matchAll(/<style\\b[^>]*\\bid=["']([^"']+)["'][^>]*>/gi)].map(x=>x[1]);
           const duplicates=styleIds.filter((x,i)=>styleIds.indexOf(x)!==i);
           if(duplicates.length){console.error('Duplicate style IDs:',[...new Set(duplicates)]);process.exitCode=1;}
