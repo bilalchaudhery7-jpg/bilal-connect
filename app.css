@@ -700,3 +700,27 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 #bc-admin-delete-all-calls:disabled,#bc-call-delete-selected:disabled{opacity:.48;cursor:not-allowed}
 
 .bc-app-lock-row{width:calc(100% - 24px);margin:4px 12px 8px;display:flex;align-items:center;gap:10px;text-align:left;background:#f1f5f4;color:var(--ink);border:1px solid var(--line)}.bc-app-lock-row strong{flex:1}.bc-app-lock-row small{color:var(--muted);font-weight:700}.bc-app-lock-row.selected{background:#e2f2ed;border-color:var(--green2);color:var(--green)}
+
+/* App Lock row matches Archived row: no white highlight or outline. */
+.bc-app-lock-row,
+.bc-app-lock-row:hover,
+.bc-app-lock-row:focus,
+.bc-app-lock-row:focus-visible,
+.bc-app-lock-row.selected,
+.bc-app-lock-row[aria-pressed="true"]{
+  width:100%!important;
+  margin:0!important;
+  padding:15px 20px!important;
+  display:flex!important;
+  align-items:center!important;
+  gap:18px!important;
+  background:transparent!important;
+  color:#e9edef!important;
+  border:0!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  outline:none!important;
+}
+.bc-app-lock-row span{font-size:23px!important;color:#aebac1!important}
+.bc-app-lock-row strong{flex:0 0 auto!important;color:inherit!important}
+.bc-app-lock-row small{margin-left:auto!important;color:#8696a0!important}
