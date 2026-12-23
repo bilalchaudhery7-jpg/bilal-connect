@@ -310,6 +310,7 @@ function go(p){
   document.querySelectorAll('.section').forEach(x=>x.classList.remove('active'));
   section.classList.add('active');
   document.querySelectorAll('.navbtn').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
+  if(page!=='chats')document.querySelector('.whatsapp-chat-shell')?.classList.remove('mobile-chat-open');
   const loaders={
     home:()=> (window.loadFeed||loadFeed)(),chats:()=> (window.loadChatList||loadChatList)(),
     contacts:()=> (window.loadContacts||loadContacts)(),groups:()=> (window.loadGroups||loadGroups)(),
@@ -2187,15 +2188,8 @@ body.dark-mode .chat-compose{background:#111b21}
 
     // Keep the chat page usable on narrow screens and restore the list with Back.
   window.backToChatList=function(){document.querySelector('.whatsapp-chat-shell')?.classList.remove('mobile-chat-open');};
-  window.go=function(page){
-    document.querySelectorAll('.section').forEach(x=>x.classList.remove('active'));
-    const section=$('page-'+page);if(!section)return;
-    section.classList.add('active');
-    document.querySelectorAll('.navbtn[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
-    if(page!=='chats')document.querySelector('.whatsapp-chat-shell')?.classList.remove('mobile-chat-open');
-    const loaders={home:loadFeed,chats:loadChatList,contacts:loadContacts,groups:loadGroups,statuses:loadStatuses,profile:loadProfile,notifications:loadNotifications,admin:()=>{if(isAdmin())adminLoadOverview();else toast('Admin access required');}};
-    if(loaders[page])loaders[page]();
-  };
+  // Use the guarded, de-duplicated page loader defined in the main app bootstrap.
+  window.go=go;
 
   // Do not pretend unsupported browser permissions are active.
   window.addEventListener('online',()=>toast('Internet connection restored.'));
