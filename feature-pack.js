@@ -486,7 +486,7 @@
       composer.insertBefore(picker, composer.lastElementChild);
       composer.insertBefore(voice, composer.lastElementChild);
     }
-    $('bc-create-community')?.addEventListener('click', () => void createGroup().catch(e => toast(e.message || e)));
+    const createCommunityButton = $('bc-create-community'); if (createCommunityButton && !createCommunityButton.dataset.bound) { createCommunityButton.dataset.bound = '1'; createCommunityButton.addEventListener('click', () => void createGroup().catch(e => toast(e.message || e))); }
     const statusView = $('status-view');
     if (statusView && !$('bc-status-form')) {
       statusView.innerHTML = '<h2>Updates</h2><p class="muted">Share text, original posts, photos and videos. Updates are encrypted for recipient devices and expire after 24 hours.</p><form id="bc-status-form" class="bc-status-form"><textarea id="bc-status-text" maxlength="700" placeholder="What is happening? Add a caption…"></textarea><label class="bc-status-upload">＋ Add photo or video<input id="bc-status-file" type="file" accept="image/*,video/*"></label><small id="bc-status-file-name" class="muted">No photo or video selected</small><label>Who can see it?<select id="bc-status-audience"><option value="contacts">My contacts</option><option value="all">Everyone</option><option value="selected">Selected usernames</option></select></label><input id="bc-status-selected" class="hidden" placeholder="user1, user2"><button class="primary" type="submit">Share update</button></form><div id="bc-status-list"></div>';
