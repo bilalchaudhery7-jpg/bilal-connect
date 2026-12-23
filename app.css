@@ -411,3 +411,17 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 .composer button{border-radius:22px;min-width:68px;background:#128c7e}
 .security-note{background:#fff8d8;color:#756331;border:0;border-radius:0;text-align:center;font-size:11px;padding:7px 12px}
 @media(max-width:760px){.chat-head{padding:10px 12px}.messages{padding:14px 12px}.composer{padding:9px}.bc-saved-contact{align-items:center}.bc-saved-contact .bc-person-actions{width:auto;padding-left:0}.bc-saved-contact .bc-person-actions button{flex:0 0 auto}}
+
+
+/* Chat media previews, voice notes and call history */
+.bc-chat-media{display:block;width:min(320px,65vw);max-height:360px;object-fit:contain;border-radius:10px;margin:4px 0;background:#101b1a}
+.bc-chat-audio{display:block;width:min(320px,65vw);max-width:100%;margin:6px 0}
+.encrypted-attachment{max-width:340px;gap:6px}
+.bc-chat-call-log{display:flex;align-items:center;gap:10px;width:max-content;max-width:88%;margin:10px auto;padding:10px 14px;border-radius:12px;background:#f0f4f2;border:1px solid #dce8e3;color:#243b36}
+.bc-chat-call-log.mine{background:#e2f5e9}
+.bc-chat-call-log>span{font-size:20px}
+.bc-chat-call-log>div{display:grid;gap:2px}
+.bc-chat-call-log small,.bc-chat-call-log time{font-size:11px;color:#63736d}
+.bc-chat-call-log time{margin-left:8px;align-self:flex-end}
+.bc-call-panel{position:relative;z-index:2}
+@media(max-width:760px){.bc-chat-media{width:min(260px,72vw);max-height:300px}.bc-chat-audio{width:min(260px,72vw)}}

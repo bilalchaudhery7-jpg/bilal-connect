@@ -4,7 +4,7 @@
    across restrictive mobile/carrier networks. */
 (() => {
   const db = () => window.db;
-  let me = null, call = null, pc = null, localStream = null, signalChannel = null, seenSignals = new Set();
+  let me = null, call = null, pc = null, localStream = null, signalChannel = null, seenSignals = new Set(), pendingIceCandidates = [];
   const $ = id => document.getElementById(id);
   const toast = message => {
     const node = $('toast');
@@ -32,7 +32,7 @@
       }
       if (pc) pc.close();
       if (localStream) localStream.getTracks().forEach(track => track.stop());
-      pc = null; localStream = null; call = null;
+      pc = null; localStream = null; call = null; pendingIceCandidates = [];
       $('bc-call-panel')?.classList.add('hidden');
       if (window.BC_ACTIVE_CALL_CHANNEL) {
         await db().removeChannel(window.BC_ACTIVE_CALL_CHANNEL);
@@ -82,6 +82,7 @@
     }
     await createPeer(row.sender_id);
     await pc.setRemoteDescription(payload.description);
+    for (const candidate of pendingIceCandidates.splice(0)) await pc.addIceCandidate(candidate);
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     await sendSignal('answer', { description: pc.localDescription }, row.sender_id, row.call_id);
@@ -95,8 +96,10 @@
       if (!call || call.id !== row.call_id) return;
       if (row.signal_type === 'answer' && pc && !pc.currentRemoteDescription) {
         await pc.setRemoteDescription(row.payload.description);
+        for (const candidate of pendingIceCandidates.splice(0)) await pc.addIceCandidate(candidate);
       } else if (row.signal_type === 'ice' && pc && row.payload) {
-        await pc.addIceCandidate(row.payload);
+        if (pc.remoteDescription) await pc.addIceCandidate(row.payload);
+        else pendingIceCandidates.push(row.payload);
       } else if (['hangup','busy'].includes(row.signal_type)) {
         toast(row.signal_type === 'busy' ? 'The other user is busy.' : 'Call ended.');
         await closeCall(false);
@@ -387,22 +390,38 @@
   };
   let recorder = null, recordingStream = null, voiceChunks = [];
   const toggleVoiceRecording = async button => {
-    if (recorder?.state === 'recording') { recorder.stop(); button.textContent = '🎙 Voice note'; return; }
-    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('Voice recording is not supported on this device.');
-    recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    voiceChunks = [];
-    recorder = new MediaRecorder(recordingStream);
-    recorder.ondataavailable = event => { if (event.data.size) voiceChunks.push(event.data); };
-    recorder.onstop = async () => {
-      recordingStream?.getTracks().forEach(track => track.stop());
-      const blob = new Blob(voiceChunks, { type: recorder.mimeType || 'audio/webm' });
-      const file = new File([blob], 'voice-note-' + Date.now() + '.webm', { type: blob.type });
-      try { await uploadEncryptedFile(file, 'voice'); } catch (error) { toast(error.message || error); }
+    if (recorder?.state === 'recording') {
+      recorder.stop();
       button.textContent = '🎙 Voice note';
+      button.disabled = true;
+      return;
+    }
+    if (!window.isSecureContext) throw new Error('Microphone permission requires HTTPS. Open the secure Bilal Connect website.');
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('Voice recording is not supported in this browser.');
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation:true, noiseSuppression:true, autoGainControl:true } });
+    recordingStream = stream;
+    voiceChunks = [];
+    const choices=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
+    const mime=choices.find(type=>MediaRecorder.isTypeSupported?.(type));
+    recorder = mime ? new MediaRecorder(stream,{mimeType:mime}) : new MediaRecorder(stream);
+    const activeRecorder=recorder;
+    activeRecorder.ondataavailable = event => { if (event.data?.size) voiceChunks.push(event.data); };
+    activeRecorder.onerror = event => { toast(event.error?.message || 'Voice recording failed.'); };
+    activeRecorder.onstop = async () => {
+      stream.getTracks().forEach(track => track.stop());
+      const blob = new Blob(voiceChunks, { type: activeRecorder.mimeType || 'audio/webm' });
+      button.disabled = true;
+      try {
+        if (!blob.size) throw new Error('No audio was recorded. Please try again.');
+        const ext=blob.type.includes('mp4')?'m4a':blob.type.includes('ogg')?'ogg':'webm';
+        const file = new File([blob], 'voice-note-' + Date.now() + '.' + ext, { type: blob.type || 'audio/webm' });
+        await uploadEncryptedFile(file, 'voice');
+      } catch (error) { toast(error.message || error); }
+      finally { button.disabled=false;button.textContent='🎙 Voice note';voiceChunks=[];if(recorder===activeRecorder)recorder=null;recordingStream=null; }
     };
-    recorder.start();
+    activeRecorder.start(250);
     button.textContent = '■ Stop recording';
-    toast('Recording voice note…');
+    toast('Recording voice note… Tap Stop recording when finished.');
   };
 
   const loadCommunities = async () => {
