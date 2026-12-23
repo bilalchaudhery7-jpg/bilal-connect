@@ -342,7 +342,7 @@
     if (error) throw error;
     return [...new Set([me.id, ...(contacts || []).map(x => x.contact_id)])];
   };
-  const publishStatus = async ({ text, file = null, audience = 'contacts', selected = '', sharedStatusId = null } = {}) => {
+  const publishStatus = async ({ text, file = null, audience = 'contacts', selected = '', sharedStatusId = null, refresh = true, notify = true } = {}) => {
     if (file) { const mime = mediaMime(file); if (mime !== file.type) file = new File([file], file.name, { type: mime, lastModified: file.lastModified }); }
     const caption = String(text || '').trim();
     if (!caption && !file && !sharedStatusId) throw new Error('Write a status or choose a photo/video.');
@@ -400,20 +400,41 @@
       await db().from('bc_statuses').delete().eq('id', statusId);
       throw error;
     }
-    toast(sharedStatusId ? 'Original post shared to Updates.' : 'Status shared. It expires in 24 hours.');
-    await loadStatuses();
+    if (notify) toast(sharedStatusId ? 'Original post shared to Updates.' : 'Status shared. It expires in 24 hours.');
+    if (refresh) await loadStatuses();
   };
   const publishStatusFromForm = async () => {
-    const file = $('bc-status-file')?.files?.[0] || null;
-    await publishStatus({
-      text: $('bc-status-text')?.value || '',
-      file,
-      audience: $('bc-status-audience')?.value || 'contacts',
-      selected: $('bc-status-selected')?.value || ''
-    });
+    const picker = $('bc-status-file');
+    const files = Array.from(picker?.files || []);
+    const text = $('bc-status-text')?.value || '';
+    const audience = $('bc-status-audience')?.value || 'contacts';
+    const selected = $('bc-status-selected')?.value || '';
+    if (!files.length) {
+      await publishStatus({ text, audience, selected });
+    } else {
+      let completed = 0;
+      try {
+        for (let index = 0; index < files.length; index++) {
+          const submit = $('bc-status-form')?.querySelector('button[type="submit"]');
+          if (submit) submit.textContent = 'Uploading ' + (index + 1) + ' of ' + files.length + '…';
+          await publishStatus({ text, file: files[index], audience, selected, refresh: false, notify: false });
+          completed++;
+        }
+      } finally {
+        if (completed) {
+          toast(completed === files.length
+            ? files.length + (files.length === 1 ? ' status shared.' : ' statuses shared.') + ' Each expires 24 hours after upload.'
+            : completed + ' of ' + files.length + ' statuses shared. Please reselect files that did not upload.');
+          await loadStatuses();
+        }
+      }
+    }
     $('bc-status-text').value = '';
-    if ($('bc-status-file')) $('bc-status-file').value = '';
+    if (picker) picker.value = '';
     if ($('bc-status-file-name')) $('bc-status-file-name').textContent = 'No photo or video selected';
+    const preview = $('bc-status-preview');
+    if (preview) preview.replaceChildren();
+    if (typeof clearStatusPreviewUrls === 'function') clearStatusPreviewUrls();
   };
   const shareOriginalStatus = async (status, plainContent) => {
     const parsed = parseStatusPayload(plainContent);
@@ -425,6 +446,8 @@
     }
     await publishStatus({ text: caption, file, audience: 'contacts', sharedStatusId: status.id });
   };
+  let statusPreviewUrls = [];
+  const clearStatusPreviewUrls = () => { for (const url of statusPreviewUrls) URL.revokeObjectURL(url); statusPreviewUrls = []; };
   const statusCache = new Map();
   const loadStatuses = async () => {
     if (!me) return;
@@ -628,7 +651,36 @@
     const statusList = $('bc-status-list');
     if (statusForm && !statusForm.dataset.handlersBound) {
       statusForm.dataset.handlersBound = '1';
-      $('bc-status-file')?.addEventListener('change', () => { const file = $('bc-status-file').files?.[0]; $('bc-status-file-name').textContent = file ? file.name : 'No photo or video selected'; });
+      $('bc-status-file')?.addEventListener('change', () => {
+        clearStatusPreviewUrls();
+        const files = Array.from($('bc-status-file').files || []);
+        const name = $('bc-status-file-name');
+        if (name) name.textContent = files.length ? files.map(file => file.name).join(' · ') : 'No photo or video selected';
+        const preview = $('bc-status-preview');
+        if (!preview) return;
+        preview.replaceChildren();
+        for (const file of files.slice(0, 8)) {
+          if (!(mediaMime(file).startsWith('image/') || mediaMime(file).startsWith('video/'))) continue;
+          const url = URL.createObjectURL(file);
+          statusPreviewUrls.push(url);
+          const item = document.createElement('div');
+          item.className = 'bc-status-preview-item';
+          const media = document.createElement(mediaMime(file).startsWith('video/') ? 'video' : 'img');
+          media.src = url;
+          if (media.tagName === 'VIDEO') { media.muted = true; media.playsInline = true; media.preload = 'metadata'; }
+          else media.alt = file.name;
+          const label = document.createElement('small');
+          label.textContent = file.name;
+          item.append(media, label);
+          preview.appendChild(item);
+        }
+        if (files.length > 8) {
+          const note = document.createElement('small');
+          note.className = 'muted';
+          note.textContent = '+' + (files.length - 8) + ' more selected';
+          preview.appendChild(note);
+        }
+      });
       $('bc-status-audience')?.addEventListener('change', () => $('bc-status-selected').classList.toggle('hidden', $('bc-status-audience').value !== 'selected'));
       statusForm.addEventListener('submit', event => { event.preventDefault(); event.stopImmediatePropagation(); const submit = statusForm.querySelector('button[type="submit"]'); if(submit.disabled)return; submit.disabled = true; const originalLabel=submit.textContent; submit.textContent='Uploading…'; void publishStatusFromForm().catch(e => { console.error('[BC status upload]',e); toast(e.message || 'Status could not be uploaded. Your page has not been reloaded.'); }).finally(() => { submit.disabled = false; submit.textContent=originalLabel; }); }, true);
       statusList?.addEventListener('click', event => {
@@ -640,7 +692,7 @@
         if (!item || item.status.user_id !== me.id) return toast('You can delete only your own update.');
         if (!confirm('Delete this active status? It will disappear for everyone who can see it.')) return;
         button.disabled = true;
-        void (async () => { try { const { error } = await db().from('bc_statuses').delete().eq('id', id).eq('user_id', me.id); if (error) throw error; if (item.status.media_path) await db().storage.from('bc-status-media').remove([item.status.media_path]); statusCache.delete(id); toast('Status deleted.'); await loadStatuses(); } catch (error) { button.disabled = false; toast(error.message || 'Could not delete status.'); } })();
+        void (async () => { try { if (item.status.media_path) { const { error: mediaError } = await db().storage.from('bc-status-media').remove([item.status.media_path]); if (mediaError) throw mediaError; } const { error } = await db().from('bc_statuses').delete().eq('id', id).eq('user_id', me.id); if (error) throw error; statusCache.delete(id); toast('Status deleted.'); await loadStatuses(); } catch (error) { button.disabled = false; toast(error.message || 'Could not delete status.'); } })();
       });
       statusList?.addEventListener('click', async event => {
         const like = event.target.closest('[data-like-status]');
