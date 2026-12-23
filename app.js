@@ -104,11 +104,26 @@ function escapeHTML(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;',
 async function openConversation(id){document.querySelector('.workspace')?.classList.remove('mobile-view-open');window.BC_ACTIVE_CONVERSATION=id;const {data:c,error}=await db.from('bc_conversations').select('*').eq('id',id).single();if(error)return toast(error.message);active=c;window.dispatchEvent(new CustomEvent('bc:conversation-opened',{detail:c}));const favBtn=$('favorite-current-chat');if(favBtn){const {data:myMember}=await db.from('bc_conversation_members').select('pinned_at').eq('user_id',user.id).eq('conversation_id',id).maybeSingle();const fav=!!myMember?.pinned_at;favBtn.textContent=fav?'★ Favorited':'☆ Favorite';favBtn.setAttribute('aria-pressed',String(fav));favBtn.title=fav?'Remove from favorites':'Add to favorites';} $('welcome').classList.add('hidden');$('people-view').classList.add('hidden');$('profile-view')?.classList.add('hidden');$('status-view').classList.add('hidden');$('settings-view').classList.add('hidden');$('chat').classList.remove('hidden');document.querySelector('.workspace').classList.add('chat-open');const {data:members}=await db.from('bc_conversation_members').select('user_id').eq('conversation_id',id);const peer=(members||[]).find(x=>x.user_id!==user.id);const {data:p}=peer?await db.from('bc_profiles').select('display_name,username,avatar_path').eq('user_id',peer.user_id).maybeSingle():{data:null};$('chat-title').textContent=c.title||p?.display_name||'Private chat';let photo='';if(p?.avatar_path){const signed=await db.storage.from('bc-profile-media').createSignedUrl(p.avatar_path,3600);photo=signed.data?.signedUrl||'';}$('peer-avatar').innerHTML=photo?'<img src="'+escapeHTML(photo)+'" alt="">':escapeHTML(($('chat-title').textContent[0]||'?').toUpperCase());$('chat-title').onclick=()=>peer&&openProfile(peer.user_id);$('peer-avatar').onclick=()=>peer&&openProfile(peer.user_id);await loadMessages();const {data:incoming}=await db.from('bc_messages').select('id').eq('conversation_id',id).neq('sender_id',user.id).is('deleted_at',null).limit(100);if(incoming?.length){const now=new Date().toISOString();for(const m of incoming){const {data:receipt}=await db.from('bc_message_receipts').select('message_id').eq('message_id',m.id).eq('user_id',user.id).maybeSingle();if(receipt)await db.from('bc_message_receipts').update({read_at:now}).eq('message_id',m.id).eq('user_id',user.id);else await db.from('bc_message_receipts').insert({message_id:m.id,user_id:user.id,read_at:now,delivered_at:now});}}if(channel)await db.removeChannel(channel);channel=db.channel('bc-chat-'+id).on('postgres_changes',{event:'*',schema:'public',table:'bc_messages',filter:'conversation_id=eq.'+id},()=>loadMessages()).on('postgres_changes',{event:'INSERT',schema:'public',table:'bc_message_envelopes',filter:'recipient_device_id=eq.'+device},()=>{if(active?.id===id)void loadMessages()}).subscribe();await loadSidebar()}
 
 async function setChatFavorite(conversationId, makeFavorite){
- const result=await db.rpc('bc_set_chat_favorite',{p_conversation_id:conversationId,p_favorite:!!makeFavorite});
- if(result.error)throw result.error;
+ if(!user?.id||!conversationId)throw new Error('Sign in and open a chat first.');
+ // Favorite belongs to this user's membership row, not the whole conversation.
+ // Update the same pinned_at field that the sidebar reads after every reload.
+ const pinnedAt=makeFavorite?new Date().toISOString():null;
+ const {data,error}=await db.from('bc_conversation_members')
+   .update({pinned_at:pinnedAt})
+   .eq('conversation_id',conversationId)
+   .eq('user_id',user.id)
+   .select('conversation_id,pinned_at')
+   .maybeSingle();
+ if(error)throw error;
+ if(!data)throw new Error('Could not save favorite status for your chat. Please check membership permissions.');
  await loadSidebar();
  const button=$('favorite-current-chat');
- if(button){button.textContent=makeFavorite?'★ Favorited':'☆ Favorite';button.setAttribute('aria-pressed',String(makeFavorite));button.title=makeFavorite?'Remove from favorites':'Add to favorites';}
+ if(button){
+   const saved=!!data.pinned_at;
+   button.textContent=saved?'★ Favorited':'☆ Favorite';
+   button.setAttribute('aria-pressed',String(saved));
+   button.title=saved?'Remove from favorites':'Add to favorites';
+ }
 }
 $('favorite-current-chat')?.addEventListener('click',async()=>{
  if(!active||!user)return;
