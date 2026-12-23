@@ -20,7 +20,7 @@ function authTabs(){document.querySelectorAll('[data-auth-tab]').forEach(b=>b.on
 $('auth-form').addEventListener('submit',async e=>{e.preventDefault();const email=$('email').value.trim().toLowerCase(),password=$('password').value;if(!onlyGmail(email))return setAuthMessage('Please use a Gmail address ending in @gmail.com.',true);$('auth-submit').disabled=true;setAuthMessage('Please wait…');try{if(authMode==='signup'){const {data,error}=await db.auth.signUp({email,password,options:{data:{full_name:$('display-name').value.trim()},emailRedirectTo:location.origin+location.pathname}});if(error)throw error;if(data.session){user=data.user;await ensureProfile();await setupDevice();await requestPushOnSignup();showApp()}else setAuthMessage('Account created. Verify your Gmail inbox, then log in.')}else{const {data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;user=data.user;await ensureProfile();await setupDevice();showApp()}}catch(err){setAuthMessage(err.message||'Authentication failed',true)}finally{$('auth-submit').disabled=false}});
 $('google-login').onclick=async()=>{try{setAuthMessage('Opening Google…');const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:'select_account'}}});if(error)throw error}catch(e){setAuthMessage(e.message,true)}};
 $('signout').onclick=async()=>{await db.auth.signOut();showAuth()};
-$('top-settings').onclick=()=>document.querySelector('[data-view="settings"]')?.click();
+$('top-settings')?.addEventListener('click',()=>document.querySelector('[data-view="settings"]')?.click());
 function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open('bilal-connect-crypto-v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('keys');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 async function keyGet(k){const d=await openDB();return new Promise((res,rej)=>{const r=d.transaction('keys').objectStore('keys').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function keySet(k,v){const d=await openDB();return new Promise((res,rej)=>{const tx=d.transaction('keys','readwrite');tx.objectStore('keys').put(v,k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
@@ -44,7 +44,15 @@ async function loadPrivacySettings(){
  ]);
  if(error||pe){msg.textContent=(error||pe).message;return}
  const ownProfile=Array.isArray(p)?p[0]:p;
+ profile={...(profile||{}),...(ownProfile||{})};
  $('settings-display-name').value=ownProfile?.display_name||'';
+ $('settings-profile-name').textContent=ownProfile?.display_name||'Your profile';
+ $('settings-profile-handle').textContent='@'+(ownProfile?.username||'member');
+ let ownPhotoUrl='';
+ if(ownProfile?.avatar_path){const photo=await db.storage.from('bc-profile-media').createSignedUrl(ownProfile.avatar_path,3600);ownPhotoUrl=photo.data?.signedUrl||'';}
+ $('settings-profile-avatar').innerHTML=ownPhotoUrl?'<img src="'+escapeHTML(ownPhotoUrl)+'" alt="Your profile photo">':escapeHTML((ownProfile?.display_name||user.email||'U')[0].toUpperCase());
+ $('top-profile-avatar').innerHTML=ownPhotoUrl?'<img src="'+escapeHTML(ownPhotoUrl)+'" alt="">':escapeHTML((ownProfile?.display_name||user.email||'U')[0].toUpperCase());
+ $('my-avatar').innerHTML=ownPhotoUrl?'<img src="'+escapeHTML(ownPhotoUrl)+'" alt="">':escapeHTML((ownProfile?.display_name||user.email||'U')[0].toUpperCase());
  $('settings-about').value=ownProfile?.about||'';
  $('read-receipts').checked=s?.read_receipts_enabled??true;
  $('online-visibility').value=s?.online_visibility||'contacts';
@@ -66,7 +74,8 @@ $('privacy-form').addEventListener('submit',async e=>{
  e.preventDefault();if(!user)return;
  const button=e.submitter;button.disabled=true;$('settings-message').textContent='Saving settings…';
  try{
-  const profileUpdate=await db.from('bc_profiles').update({display_name:$('settings-display-name').value.trim(),about:$('settings-about').value.trim(),updated_at:new Date().toISOString()}).eq('user_id',user.id);
+  const profileChanges={display_name:$('settings-display-name').value.trim(),about:$('settings-about').value.trim(),updated_at:new Date().toISOString()};
+  const profileUpdate=await db.from('bc_profiles').update(profileChanges).eq('user_id',user.id);
   if(profileUpdate.error)throw profileUpdate.error;
   const row={user_id:user.id,read_receipts_enabled:$('read-receipts').checked,online_visibility:$('online-visibility').value,last_seen_visibility:$('last-seen').value,profile_photo_visibility:$('photo-visibility').value,about_visibility:$('about-visibility').value,allow_email_discovery:$('allow-email-discovery').checked,notifications_enabled:$('notifications-enabled').checked,chat_wallpaper:$('chat-wallpaper').value,updated_at:new Date().toISOString()};
   const pin=$('lock-pin').value.trim();
@@ -77,14 +86,31 @@ $('privacy-form').addEventListener('submit',async e=>{
   }
   const {error}=await db.from('bc_user_settings').upsert(row,{onConflict:'user_id'});
   if(error)throw error;
-  profile={...(profile||{}),display_name:row.display_name,about:row.about};
-  $('my-name').textContent=row.display_name||user.email.split('@')[0];
+  profile={...(profile||{}),...profileChanges};
+  $('my-name').textContent=profileChanges.display_name||user.email.split('@')[0];
   $('my-avatar').textContent=($('my-name').textContent[0]||'B').toUpperCase();$('top-profile-name').textContent=$('my-name').textContent;$('top-profile-handle').textContent='@'+(profile?.username||'member');
   $('lock-pin').value='';await loadPrivacySettings();msgToast('Settings saved successfully.');
  }catch(error){$('settings-message').textContent=error.message||'Settings could not be saved.'}
  finally{button.disabled=false}
 });
 function msgToast(message){const node=$('toast');if(node){node.textContent=message;node.classList.add('show');setTimeout(()=>node.classList.remove('show'),2500)}}
+$('settings-photo-upload').addEventListener('click',()=>$('settings-photo-file').click());
+$('settings-photo-file').addEventListener('change',async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024){toast('Choose a JPG, PNG or WebP image up to 5 MB.');e.target.value='';return}
+ const button=$('settings-photo-upload');button.disabled=true;
+ const path=user.id+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+ try{
+  const upload=await db.storage.from('bc-profile-media').upload(path,file,{contentType:file.type,upsert:false});
+  if(upload.error)throw upload.error;
+  const update=await db.from('bc_profiles').update({avatar_path:path,updated_at:new Date().toISOString()}).eq('user_id',user.id);
+  if(update.error){await db.storage.from('bc-profile-media').remove([path]);throw update.error}
+  const previous=profile?.avatar_path;profile={...(profile||{}),avatar_path:path};
+  if(previous&&previous!==path)await db.storage.from('bc-profile-media').remove([previous]);
+  await loadPrivacySettings();toast('Profile photo updated.');
+ }catch(error){toast(error.message||'Profile photo could not be uploaded.')}
+ finally{button.disabled=false;e.target.value=''}
+});
 $('remove-lock-pin').addEventListener('click',async()=>{
  if(!user)return;
  const {error}=await db.from('bc_user_settings').update({lock_pin_hash:null,lock_pin_salt:null,updated_at:new Date().toISOString()}).eq('user_id',user.id);
@@ -181,7 +207,7 @@ async function openProfile(profileId=user.id){
 }
 async function startChat(peerId){try{const {data:contact,error:contactError}=await db.from('bc_contacts').select('contact_id').eq('user_id',user.id).eq('contact_id',peerId).maybeSingle();if(contactError)throw contactError;if(!contact)throw new Error('Save this person to your contacts before starting a chat.');const id=await db.rpc('bc_create_conversation',{p_kind:'direct',p_title:null,p_member_ids:[peerId]});if(id.error)throw id.error;await loadSidebar();await openConversation(id.data)}catch(e){toast(e.message||'Could not start chat')}}
 $('new-chat').onclick=showPeople;
-$('top-profile').onclick=()=>openProfile(user.id);
+$('top-profile').onclick=()=>{document.querySelector('[data-view="settings"]')?.click();setTimeout(()=>$('settings-profile-section')?.scrollIntoView({behavior:'smooth',block:'start'}),120)};
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
  const v=b.dataset.view;
  if(v==='people'){void showPeople();return}
