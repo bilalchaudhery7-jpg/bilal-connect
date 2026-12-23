@@ -333,7 +333,7 @@ async function loadPrivacySettings(){
  $('online-visibility').value=s?.online_visibility||'contacts';
  $('last-seen').value=s?.last_seen_visibility||'contacts';
  $('photo-visibility').value=s?.profile_photo_visibility||'contacts';
- $('about-visibility').value=s?.about_visibility||'contacts';$('allow-email-discovery').checked=s?.allow_email_discovery??false;
+ $('about-visibility').value=s?.about_visibility||'contacts';
  $('notifications-enabled').checked=s?.notifications_enabled??true;
  $('chat-wallpaper').value=s?.chat_wallpaper||'default';
  $('lock-pin-state').textContent=s?.lock_pin_hash?'A screen lock PIN is currently set.':'No screen lock PIN is set.';$('settings-account-email').textContent=user.email||'';
@@ -352,7 +352,7 @@ $('privacy-form').addEventListener('submit',async e=>{
   const profileChanges={display_name:$('settings-display-name').value.trim(),about:$('settings-about').value.trim(),updated_at:new Date().toISOString()};
   const profileUpdate=await db.from('bc_profiles').update(profileChanges).eq('user_id',user.id);
   if(profileUpdate.error)throw profileUpdate.error;
-  const row={user_id:user.id,read_receipts_enabled:$('read-receipts').checked,online_visibility:$('online-visibility').value,last_seen_visibility:$('last-seen').value,profile_photo_visibility:$('photo-visibility').value,about_visibility:$('about-visibility').value,allow_email_discovery:$('allow-email-discovery').checked,notifications_enabled:$('notifications-enabled').checked,chat_wallpaper:$('chat-wallpaper').value,updated_at:new Date().toISOString()};
+  const row={user_id:user.id,read_receipts_enabled:$('read-receipts').checked,online_visibility:$('online-visibility').value,last_seen_visibility:$('last-seen').value,profile_photo_visibility:$('photo-visibility').value,about_visibility:$('about-visibility').value,notifications_enabled:$('notifications-enabled').checked,chat_wallpaper:$('chat-wallpaper').value,updated_at:new Date().toISOString()};
   const pin=$('lock-pin').value.trim();
   if(pin){
    if(!/^\d{4,8}$/.test(pin))throw new Error('PIN must contain 4 to 8 digits.');
