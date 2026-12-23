@@ -37,7 +37,7 @@ const openGroupManager=async()=>{
  if(!await user())return;
  const id=window.BC_ACTIVE_CONVERSATION;
  if(!id)return toast('Open a group first.');
- const g=await db().from('bc_conversations').select('id,kind,title,created_by,group_description,group_privacy').eq('id',id).maybeSingle();
+ const g=await db().from('bc_conversations').select('id,kind,title,description,group_description,group_avatar_path,created_by,group_privacy,created_at').eq('id',id).maybeSingle();
  if(g.error) return toast(g.error.message);
  if(!g.data||g.data.kind!=='group')return toast('This conversation is not a group.');
  const mr=await db().from('bc_conversation_members').select('user_id,member_role,joined_at').eq('conversation_id',id).order('joined_at',{ascending:true});
@@ -48,7 +48,24 @@ const openGroupManager=async()=>{
  if(profiles.error)return toast(profiles.error.message);
  const names=profiles.data||[];
  const memberHTML=members.map(m=>{const p=names.find(x=>x.user_id===m.user_id);return '<div class="bcx-contact"><span><strong>'+esc(p?.display_name||p?.username||'Member')+'</strong><small>@'+esc(p?.username||'member')+' · '+esc(m.member_role||'member')+'</small></span></div>'}).join('');
- const root=modal(g.data.title||'Group info','<p>'+esc(g.data.group_description||'Group conversation')+'</p><h3>Members ('+members.length+')</h3><div class="bcx-contacts">'+memberHTML+'</div>'+(admin?'<div class="bcx-actions"><button class="bcx-primary" id="bcx-group-add">＋ Add members</button></div>':'<p class="muted">Only group admins can add members.</p>')+'<div class="bcx-actions"><button data-close class="bcx-secondary">Close</button></div>');
+ const created=g.data.created_at?new Date(g.data.created_at).toLocaleString():'';
+ const root=modal(g.data.title||'Group info','<p>'+esc(g.data.group_description||g.data.description||'Group conversation')+'</p><p class="bcx-invite">Group history is kept in this conversation. Created: '+esc(created)+'</p><h3>Members ('+members.length+')</h3><div class="bcx-contacts">'+memberHTML+'</div>'+(admin?'<h3>Group settings</h3><label class="bcx-field">Group name<input id="bcx-edit-title" maxlength="60" value="'+esc(g.data.title||'')+'"></label><label class="bcx-field">Description<textarea id="bcx-edit-description" maxlength="500">'+esc(g.data.group_description||g.data.description||'')+'</textarea></label><label class="bcx-field">Change group icon<input id="bcx-edit-photo" type="file" accept="image/jpeg,image/png,image/webp"></label><div class="bcx-actions"><button class="bcx-primary" id="bcx-save-group">Save group details</button><button class="bcx-primary" id="bcx-group-add">＋ Add members</button></div>':'<p class="muted">Only group admins can edit group details or add members.</p>')+'<div class="bcx-actions"><button data-close class="bcx-secondary">Close</button></div>');
+ root.querySelector('#bcx-save-group')?.addEventListener('click',async()=>{
+   const b=root.querySelector('#bcx-save-group'),title=root.querySelector('#bcx-edit-title').value.trim(),description=root.querySelector('#bcx-edit-description').value.trim();
+   if(title.length<2)return toast('Group name must be at least 2 characters.');
+   b.disabled=true;
+   try{
+     const file=root.querySelector('#bcx-edit-photo').files?.[0],path=await avatar(file,'group');
+     const update={title,description,group_description:description};
+     if(path)update.group_avatar_path=path;
+     const saved=await db().from('bc_conversations').update(update).eq('id',id).eq('created_by',me.id);
+     if(saved.error)throw saved.error;
+     root.remove();toast('Group details updated.');
+     await window.BC_REFRESH_SIDEBAR?.();
+     if(window.BC_ACTIVE_CONVERSATION===id){$('chat-title').textContent=title;await decorateGroupPhotos();}
+     await openGroupManager();
+   }catch(e){toast(e.message||'Could not update group details.');b.disabled=false}
+ });
  root.querySelector('#bcx-group-add')?.addEventListener('click',async()=>{
    root.remove();
    let ps;try{ps=await contacts()}catch(e){return toast(e.message)}
