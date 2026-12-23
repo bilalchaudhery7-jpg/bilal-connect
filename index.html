@@ -403,7 +403,22 @@ async function adminHideReportedPost(targetId,reportId){
 }
 async function adminLoadLogs(){const {data,error}=await window.db.from("connect_admin_logs").select("*").order("created_at",{ascending:false}).limit(100);$("adminResults").innerHTML=error?`<p class="error">${window.escHtml(error.message)}</p>`:(data||[]).map(r=>`<div class="item">${esc(JSON.stringify(r))}</div>`).join("")||"No logs."}
 function closeModal(){$("modal").classList.add("hidden")}
-async function init(){if(SUPABASE_ANON_KEY.includes("PASTE_")){console.warn("Add Supabase Publishable key before using the app.");return}const {data,error}=await window.db.auth.getSession();if(error)console.error(error);if(data.session){me=data.session.user;await ensureProfile();showApp()}window.db.auth.onAuthStateChange(async(_event,session)=>{if(session&&!me){me=session.user;await ensureProfile();showApp()}else if(!session&&me){me=null;myProfile=null;$("appView").classList.add("hidden");$("authView").classList.remove("hidden");$("settingsTopBtn").classList.add("hidden")}})}
+async function init(){
+ if(SUPABASE_ANON_KEY.includes("PASTE_")){console.warn("Add Supabase Publishable key before using the app.");return;}
+ // Startup session restoration is handled once by bc-startup-and-multiselect.
+ // Ignore INITIAL_SESSION/TOKEN_REFRESHED here to prevent competing restores.
+ window.db.auth.onAuthStateChange(async(event,session)=>{
+  if(event==="SIGNED_IN"&&session?.user&&!me){
+   me=session.user;
+   try{await ensureProfile();showApp();}
+   catch(error){console.error("[Bilal Connect] Login profile setup failed:",error);setMsg("authMsg","Login ho gaya, lekin profile load nahi hui. Dobara refresh karein.",true);}
+  }else if(event==="SIGNED_OUT"){
+   me=null;myProfile=null;window.__bcInitialLoadsUser=null;window.__bcReceiptStartupUser=null;
+   $("appView").classList.add("hidden");$("authView").classList.remove("hidden");$("settingsTopBtn").classList.add("hidden");
+   const gate=$("bcStartupGate");if(gate)gate.hidden=true;
+  }
+ });
+}
 init();
 </script>
 
@@ -3555,7 +3570,7 @@ function isSuperAdmin(){return String(myProfile?.role||"").toLowerCase()==="supe
   };
 })();
 </script>
-\n
+
 <script id="bilal-only-verified-gmail-contacts-chats">
 (() => {
   const originalLoadChatList = window.loadChatList;
@@ -6809,9 +6824,9 @@ window.adminLoadUsers=async function(){
    const {data,error}=await window.db.auth.getSession();if(error)throw error;
    const user=data?.session?.user;
    if(!user){revealAuth();return;}
-   if(!/^[^\s@]+@gmail\.com$/i.test(String(user.email||''))||!user.email_confirmed_at){
-    await window.db.auth.signOut();window.me=null;window.myProfile=null;revealAuth();return;
-   }
+   // Existing accounts (including legacy phone-created profiles) must remain
+   // able to restore their valid Supabase session. Gmail-only validation stays
+   // on new-account creation; never force-sign-out an existing account here.
    me=user;await window.ensureProfile();
    if(!window.myProfile&&typeof window.loadProfile==='function')await window.loadProfile();
    if(!window.myProfile)throw new Error('Profile restore failed');
