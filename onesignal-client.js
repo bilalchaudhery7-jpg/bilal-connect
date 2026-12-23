@@ -3,6 +3,12 @@
  */
 (() => {
   'use strict';
+  // Native Android uses the Capacitor OneSignal plugin; do not bootstrap Web Push in WebView.
+  if (window.Capacitor?.isNativePlatform?.()) {
+    window.BCOneSignalReady = Promise.resolve(null);
+    console.info('[Bilal Connect Push] Native platform detected; browser push bootstrap skipped.');
+    return;
+  }
   const APP_ID = '1616c016-50f8-4d54-92d0-0fdfaac0ddf0';
   const WORKER_PATH = '/bilal-connect/push/onesignal/OneSignalSDKWorker.js';
   const WORKER_SCOPE = '/bilal-connect/push/onesignal/';
@@ -34,12 +40,7 @@
         }
       };
 
-      try {
-        const result = await client?.auth?.getUser?.();
-        if (result?.data?.user) await syncIdentity(result.data.user);
-      } catch (error) {
-        console.warn('[Bilal Connect Push] Initial session check failed:', error);
-      }
+      if (window.me?.id) await syncIdentity(window.me);
 
       if (client?.auth?.onAuthStateChange) {
         client.auth.onAuthStateChange(async (_event, session) => {
