@@ -6955,3 +6955,60 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  setTimeout(refreshSections,500);
 })();
 </script>
+
+<script id="bc-chat-first-open-pin-and-manage-v1">
+(function(){
+ const uid=()=>((typeof me!=='undefined'&&me)||window.me||null);
+ const chat=()=>((typeof activeChat!=='undefined'&&activeChat)||window.activeChat||null);
+ const storage=()=> 'bc_chat_locks_v1:'+(uid()?.id||'guest');
+ const read=()=>{try{return JSON.parse(localStorage.getItem(storage())||'{}')}catch(_){return {}}};
+ const write=x=>localStorage.setItem(storage(),JSON.stringify(x));
+ const key=()=>{const u=uid(),c=chat();return u&&c?u.id+'|'+c.type+'|'+c.id:''};
+ const digest=async pin=>{const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin));return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')};
+ // Lock action now marks the chat as protected; PIN is created on its first open.
+ window.bcSetChatLock=async function(){
+  const k=key();if(!k)return toast('Pehle chat select karein.');
+  const locks=read();
+  if(locks[k]){if(!confirm('Is chat ka lock remove karna hai?'))return;delete locks[k];write(locks);toast('Chat lock removed.');window.bcRefreshChatSections?.();return;}
+  locks[k]={needsPin:true,created_at:new Date().toISOString()};write(locks);
+  toast('Chat Locked. Pehli baar open karte waqt apna PIN set karein.');
+  window.bcRefreshChatSections?.();
+ };
+ const oldUnlock=window.bcUnlockChat;
+ window.bcUnlockChat=async function(){
+  const k=key(),locks=read(),entry=locks[k];if(!entry)return true;
+  if(entry.needsPin||!entry.hash){
+   const pin=prompt('🔒 Pehli baar open kar rahe hain. Apna 4–8 digit PIN set karein:');
+   if(pin===null)return false;
+   if(!/^\d{4,8}$/.test(pin)){toast('PIN 4 se 8 digits ka hona chahiye.');return false;}
+   const again=prompt('PIN dobara enter karein:');if(again===null)return false;
+   if(pin!==again){toast('PIN match nahi hua.');return false;}
+   try{entry.hash=await digest(pin);delete entry.needsPin;entry.pin_set_at=new Date().toISOString();locks[k]=entry;write(locks);toast('PIN set ho gaya. Chat open ho rahi hai.');return true;}
+   catch(e){toast(e.message||'PIN set nahi ho saka.');return false;}
+  }
+  if(typeof oldUnlock==='function')return oldUnlock.apply(this,arguments);
+  const pin=prompt('🔒 Locked chat — PIN enter karein:');if(pin===null)return false;
+  try{if(await digest(pin)!==entry.hash){toast('Wrong PIN.');return false;}return true;}catch(e){toast(e.message);return false;}
+ };
+ // Explicit management actions in Locked and Archived folders.
+ function addManageActions(){
+  const locked=document.getElementById('bcLockedRows'),archived=document.getElementById('bcArchivedRows');
+  if(locked)locked.querySelectorAll('.chat-row').forEach(row=>{
+   if(row.querySelector('[data-bc-unlock]'))return;
+   const onclick=row.getAttribute('onclick')||'',m=onclick.match(/(openDirectChat|openGroupChat)\(['"]([^'"]+)['"]\)/);
+   if(!m)return;const kind=m[1]==='openGroupChat'?'group':'direct',id=m[2];
+   const controls=document.createElement('span');controls.className='bc-section-actions';
+   const open=document.createElement('button');open.type='button';open.className='secondary';open.textContent='Open';
+   open.addEventListener('click',e=>{e.stopPropagation();if(kind==='group')window.openGroupChat(id);else window.openDirectChat(id);});
+   const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.dataset.bcUnlock='1';remove.textContent='Remove Lock';
+   remove.addEventListener('click',e=>{e.stopPropagation();const u=uid();if(!u)return;const k=u.id+'|'+kind+'|'+id,all=read();if(!confirm('Is chat ka lock remove karein?'))return;delete all[k];write(all);toast('Lock removed.');window.bcRefreshChatSections?.();});
+   controls.append(open,remove);row.append(controls);
+  });
+  if(archived)archived.querySelectorAll('[data-open]').forEach(b=>{b.textContent='Open Chat';});
+  if(archived)archived.querySelectorAll('[data-restore]').forEach(b=>{b.textContent='Move to Chats';});
+ }
+ const mo=new MutationObserver(addManageActions);
+ ['bcLockedRows','bcArchivedRows'].forEach(id=>{const el=document.getElementById(id);if(el)mo.observe(el,{childList:true,subtree:true});});
+ addManageActions();window.addEventListener('load',addManageActions);
+})();
+</script>
