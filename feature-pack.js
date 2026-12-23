@@ -6,6 +6,13 @@
   const db = () => window.db;
   let me = null, call = null, pc = null, localStream = null, signalChannel = null, seenSignals = new Set(), pendingIceCandidates = [];
   const $ = id => document.getElementById(id);
+  const mediaMime = file => {
+    const supplied = String(file?.type || '').toLowerCase();
+    if (supplied && supplied !== 'application/octet-stream') return supplied;
+    const ext = String(file?.name || '').toLowerCase().split('.').pop();
+    return ({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',avif:'image/avif',mp4:'video/mp4',m4v:'video/mp4',webm:'video/webm',mov:'video/quicktime',ogv:'video/ogg',mp3:'audio/mpeg',m4a:'audio/mp4',ogg:'audio/ogg',opus:'audio/ogg',wav:'audio/wav',pdf:'application/pdf',txt:'text/plain'})[ext] || supplied || 'application/octet-stream';
+  };
+
   const toast = message => {
     const node = $('toast');
     if (node) { node.textContent = message; node.classList.add('show'); setTimeout(() => node.classList.remove('show'), 3000); }
@@ -261,10 +268,11 @@
     return [...new Set([me.id, ...(contacts || []).map(x => x.contact_id)])];
   };
   const publishStatus = async ({ text, file = null, audience = 'contacts', selected = '', sharedStatusId = null } = {}) => {
+    if (file) { const mime = mediaMime(file); if (mime !== file.type) file = new File([file], file.name, { type: mime, lastModified: file.lastModified }); }
     const caption = String(text || '').trim();
     if (!caption && !file && !sharedStatusId) throw new Error('Write a status or choose a photo/video.');
     if (file && file.size > 48 * 1024 * 1024) throw new Error('Status media limit is 48 MB.');
-    if (file && !(file.type.startsWith('image/') || file.type.startsWith('video/'))) throw new Error('Choose an image or video file.');
+    if (file && !(mediaMime(file).startsWith('image/') || mediaMime(file).startsWith('video/'))) throw new Error('Choose a supported photo or video file.');
     const ids = await statusAudienceIds(audience, selected);
     const { data: devices, error } = await db().from('bc_devices').select('id,user_id,identity_key_public,signed_prekey_public,signed_prekey_signature').in('user_id', ids).is('revoked_at', null);
     if (error) throw error;
@@ -280,11 +288,11 @@
       const mediaIv = crypto.getRandomValues(new Uint8Array(12));
       encryptedMedia = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: mediaIv }, mediaKey, await file.arrayBuffer());
       mediaPath = me.id + '/' + statusId + '.bin';
-      mediaPayload = { path: mediaPath, name: file.name, type: file.type, size: file.size, key: b64(rawMediaKey), iv: b64(mediaIv) };
+      mediaPayload = { path: mediaPath, name: file.name, type: mediaMime(file), size: file.size, key: b64(rawMediaKey), iv: b64(mediaIv) };
     }
     const payload = file ? JSON.stringify({ kind: 'media', caption, media: mediaPayload }) : caption;
     const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: statusIv, additionalData: new TextEncoder().encode(statusId) }, statusKey, new TextEncoder().encode(payload));
-    const mediaType = file ? (file.type.startsWith('video/') ? 'video' : 'image') : (sharedStatusId ? 'shared_post' : 'text');
+    const mediaType = file ? (mediaMime(file).startsWith('video/') ? 'video' : 'image') : (sharedStatusId ? 'shared_post' : 'text');
     const { error: insertError } = await db().from('bc_statuses').insert({
       id: statusId, user_id: me.id, ciphertext: b64(cipher), nonce: b64(statusIv),
       media_path: mediaPath, media_type: mediaType, shared_status_id: sharedStatusId,
@@ -372,9 +380,11 @@
         try {
           const blob = await downloadStatusMedia(parsed);
           const objectUrl = URL.createObjectURL(blob);
-          mediaHtml = status.media_type === 'video'
+          const mime = mediaMime(new File([blob], parsed.media.name || 'status-media', { type: parsed.media.type || blob.type }));
+          mediaHtml = mime.startsWith('video/')
             ? '<video class="bc-status-media" controls playsinline preload="metadata" src="' + objectUrl + '"></video>'
-            : '<img class="bc-status-media" alt="Shared status photo" src="' + objectUrl + '">';
+            : mime.startsWith('image/') ? '<img class="bc-status-media" alt="Shared status photo" src="' + objectUrl + '">'
+            : '<a class="ghost" href="' + objectUrl + '" target="_blank" rel="noopener">Open original media</a>';
         } catch (_) { mediaHtml = '<p class="muted">Media could not be opened on this device.</p>'; }
       }
       const owner = status.user_id === me.id ? 'Your update' : (profile?.display_name || profile?.username || 'Contact');
@@ -386,6 +396,7 @@
   };
 
   const uploadEncryptedFile = async (file, forcedType = null) => {
+    const mime = mediaMime(file); if (mime !== file.type) file = new File([file], file.name, { type: mime, lastModified: file.lastModified });
     const conversationId = window.BC_ACTIVE_CONVERSATION;
     if (!conversationId || !me) throw new Error('Open a chat first.');
     if (file.size > 48 * 1024 * 1024) throw new Error('File limit is 48 MB.');
@@ -396,14 +407,14 @@
     const path = conversationId + '/' + me.id + '/' + crypto.randomUUID() + '.bin';
     const { error: uploadError } = await db().storage.from('bc-encrypted-media').upload(path, new Blob([cipher], { type: 'application/octet-stream' }), { contentType: 'application/octet-stream', upsert: false });
     if (uploadError) throw uploadError;
-    const type = forcedType || (file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'file');
-    const metadata = JSON.stringify({ kind: 'attachment', path, name: file.name, type: file.type || 'application/octet-stream', size: file.size, key: b64(rawKey), iv: b64(iv) });
+    const type = forcedType || (mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'file');
+    const metadata = JSON.stringify({ kind: 'attachment', path, name: file.name, type: mime, size: file.size, key: b64(rawKey), iv: b64(iv) });
     try {
       const messageId = await window.BC_SEND_ENCRYPTED(metadata, type);
       const { error: recordError } = await db().from('bc_attachments').insert({
         conversation_id: conversationId, message_id: messageId, uploader_id: me.id,
         object_path: path, encrypted_file_key: 'key-is-inside-e2ee-message-envelope',
-        mime_type: file.type || 'application/octet-stream', byte_size: file.size
+        mime_type: mime, byte_size: file.size
       });
       if (recordError) throw recordError;
       toast('Encrypted file sent.');
