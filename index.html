@@ -6733,6 +6733,6 @@ window.adminLoadUsers=async function(){
  if(typeof oldLoad==='function')window.loadMessages=async function(){const key=chatKey(),lock=readLocks()[key];if(lock&&!unlocked.has(key)){clearChatView('Is conversation ko dekhne ke liye PIN unlock karein.');if(!await window.bcUnlockChat()){clearChatView('PIN ke baghair messages nahi dikhaye jayenge.');return}}return oldLoad.apply(this,arguments)};
  const oldBack=window.backToChatList;
  window.backToChatList=function(){const key=chatKey();if(key)unlocked.delete(key);if(typeof oldBack==='function')return oldBack.apply(this,arguments);document.querySelector('.whatsapp-chat-shell')?.classList.remove('mobile-chat-open')};
- document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){const key=chatKey();if(key)unlocked.delete(key)}});
+ document.addEventListener('visibilitychange',function(){const key=chatKey();if(document.visibilityState==='hidden'){if(key&&readLocks()[key]){unlocked.delete(key);clearChatView('App dobara kholne par PIN enter karein.')}}else if(key&&readLocks()[key]){window.loadMessages?.()}});
 })();
 </script>
