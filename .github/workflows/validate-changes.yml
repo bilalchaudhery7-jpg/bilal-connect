@@ -1,5 +1,7 @@
 name: Validate Bilal Connect (no APK build)
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -18,7 +20,15 @@ jobs:
       - name: Syntax checks
         run: |
           node --check app.js
+          node --check feature-pack.js
+          node --check groups-communities.js
+          node --check message-controls.js
+          node --check header-menu.js
+          node --check admin.js
+          node --check onesignal-client.js
+          node --check onesignal-native.js
           node --check sw.js
+          node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"
       - name: HTML and asset checks
         run: |
           python3 - <<'PY'
