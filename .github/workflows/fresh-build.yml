@@ -25,12 +25,36 @@ jobs:
         with: {node-version: 20}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '21'}
+      - name: Cache Gradle dependencies
+        uses: actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+          gradle-home-cache-cleanup: true
       - run: npm install
       - run: npm run build
       - run: npx cap add android
       - run: mkdir -p android/app && cp google-services.json android/app/google-services.json
       - run: npx cap sync android
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Build APK with Maven Central retry protection
+        shell: bash
+        run: |
+          cd android
+          chmod +x gradlew
+          # Maven Central may temporarily return HTTP 429. Retry the exact build
+          # with increasing waits; Gradle's GitHub Actions cache preserves downloads.
+          for attempt in 1 2 3 4; do
+            echo "Gradle APK build attempt $attempt/4"
+            if ./gradlew assembleDebug --no-daemon --max-workers=2 --stacktrace; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              wait_seconds=$((attempt * 30))
+              echo "Build failed; waiting ${wait_seconds}s before retry."
+              sleep "$wait_seconds"
+            fi
+          done
+          echo "::error::APK build failed after four attempts. Review the Gradle error above."
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: bilal-connect-debug-apk
