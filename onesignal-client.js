@@ -3,6 +3,13 @@
  */
 (() => {
   'use strict';
+  // The native APK uses onesignal-native.js and the Capacitor plugin.
+  // Do not start the browser Web Push SDK inside Android WebView.
+  if (window.Capacitor?.isNativePlatform?.()) {
+    window.BCOneSignalReady = Promise.resolve(null);
+    console.info('[Bilal Connect Push] Native platform detected; browser push bootstrap skipped.');
+    return;
+  }
   const APP_ID = '1616c016-50f8-4d54-92d0-0fdfaac0ddf0';
   const WORKER_PATH = '/bilal-connect/push/onesignal/OneSignalSDKWorker.js';
   const WORKER_SCOPE = '/bilal-connect/push/onesignal/';
