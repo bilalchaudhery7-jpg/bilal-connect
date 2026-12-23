@@ -3,9 +3,9 @@
  * authenticated user's JWT subject so one account never reads another
  * account's cached private responses.
  */
-const SHELL_CACHE = "bilal-connect-shell-v10";
+const SHELL_CACHE = "bilal-connect-shell-v11";
 const DATA_CACHE_PREFIX = "bilal-connect-data-v1-";
-const APP_SHELL = ["./", "./index.html", "./app.css?v=wa-polish-20261223", "./app.js?v=wa-polish-20261223", "./manifest.webmanifest"];
+const APP_SHELL = ["./", "./index.html", "./app.css?v=bilal-connect-features-20261223", "./app.js?v=bilal-connect-features-20261223", "./feature-pack.js?v=bilal-connect-features-20261223", "./admin.js?v=bilal-connect-admin-20261223", "./manifest.webmanifest"];
 const SUPABASE_HOST = "prsephsbnjfyruyotvxx.supabase.co";
 const MAX_DATA_ENTRIES = 800;
 
