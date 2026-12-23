@@ -278,7 +278,7 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 
 /* Requested navigation cleanup: remove duplicated heading shortcuts and move Settings to the header. */
 .side-heading{display:none!important}
-.sidebar>.nav-tabs .nav[data-view="settings"]{display:none!important}
+.sidebar>.nav-tabs .nav[data-view="settings"]{display:flex!important}
 .settings-account-actions{max-width:560px;margin:22px 0;padding-top:18px;border-top:1px solid #2a3942}
 .settings-account-actions .danger{background:#b42318;color:#fff;padding:11px 18px;border-radius:10px}
 .top-actions #top-settings{background:#103d34;color:#00a884;border:1px solid #24584e;border-radius:22px;padding:8px 15px;font-weight:700}
@@ -354,3 +354,18 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 .bc-profile-avatar{overflow:hidden}
 .bc-profile-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
 .bc-profile-photo-actions{margin:12px 0}
+
+/* Settings restored to bottom navigation; profile controls are inside Settings. */
+.sidebar>.nav-tabs .nav[data-view="settings"]{display:flex!important}
+.settings-profile-card{max-width:620px;margin:14px 0 18px;padding:18px;background:#111b21;border:1px solid #263943;border-radius:16px;display:grid;gap:10px}
+.settings-profile-heading{display:flex;align-items:center;gap:15px}
+.settings-profile-avatar{width:76px;height:76px;flex:0 0 76px;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#075e54;color:#e9edef;font-size:28px;font-weight:700}
+.settings-profile-avatar img,.top-profile-button .avatar img,.profile-card .avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.settings-profile-copy{display:grid;gap:4px;min-width:0}
+.settings-profile-copy strong{font-size:18px}
+.settings-profile-copy small{color:#00a884}
+.settings-profile-card #settings-photo-upload{justify-self:start}
+.settings-profile-card>small{font-size:12px}
+#settings-profile-section{scroll-margin-top:16px}
+.top-profile-button .avatar{overflow:hidden;display:grid;place-items:center}
+@media(max-width:760px){.settings-profile-card{margin:12px 12px 18px}.settings-form{padding:0 12px 18px}.settings-account-actions{padding-left:12px;padding-right:12px}}
