@@ -226,15 +226,9 @@
       if (!ids.length) throw new Error('Koi selected username nahi mila.');
       return [...new Set([me.id, ...ids])];
     }
-    const { data: memberships, error } = await db().from('bc_conversation_members').select('conversation_id').eq('user_id', me.id);
+    const { data: contacts, error } = await db().from('bc_contacts').select('contact_id').eq('user_id', me.id);
     if (error) throw error;
-    const convIds = (memberships || []).map(x => x.conversation_id);
-    if (!convIds.length) return [me.id];
-    const { data: direct } = await db().from('bc_conversations').select('id').in('id', convIds).eq('kind', 'direct');
-    const directIds = (direct || []).map(x => x.id);
-    const { data: members, error: memberError } = await db().from('bc_conversation_members').select('user_id').in('conversation_id', directIds);
-    if (memberError) throw memberError;
-    return [...new Set([me.id, ...(members || []).map(x => x.user_id)])];
+    return [...new Set([me.id, ...(contacts || []).map(x => x.contact_id)])];
   };
   const publishStatus = async ({ text, file = null, audience = 'contacts', selected = '', sharedStatusId = null } = {}) => {
     const caption = String(text || '').trim();
