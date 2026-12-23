@@ -449,3 +449,7 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
  .workspace.mobile-view-open .people-view,.workspace.mobile-view-open #status-view,.workspace.mobile-view-open #communities-view,.workspace.mobile-view-open #calls-view,.workspace.mobile-view-open #settings-view,.workspace.mobile-view-open #admin-view{height:100%;max-height:100%;overflow:auto;padding:16px 14px calc(90px + env(safe-area-inset-bottom));box-sizing:border-box}
  .workspace.mobile-view-open .conversation{overflow:auto}
 }
+
+/* Ensure hidden chat rows stay hidden despite the flex row styling. */
+#side-list .person[hidden]{display:none!important}
+#favorite-current-chat[aria-pressed="true"]{color:#d6a72c;font-weight:700}
