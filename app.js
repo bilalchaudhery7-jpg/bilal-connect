@@ -61,8 +61,17 @@ async function loadSidebar() {
       : Promise.resolve({ data: [] }),
     db.from('bc_contacts').select('contact_id').eq('user_id', user.id)
   ]);
-  const visibleConvs = convs || [];
-  // Show all conversations the signed-in user belongs to, regardless of saved-contact status.
+  // Deduplicate direct chats by peer user id. Keep groups distinct.
+  const seenDirectPeers = new Set();
+  const visibleConvs = (convs || []).filter(c => {
+    if (c.kind !== 'direct') return true;
+    const peerIds = [...new Set((all || []).filter(x => x.conversation_id === c.id && x.user_id !== user.id).map(x => x.user_id))];
+    if (peerIds.length !== 1) return true;
+    if (seenDirectPeers.has(peerIds[0])) return false;
+    seenDirectPeers.add(peerIds[0]);
+    return true;
+  });
+  // One visible direct conversation per peer; legacy duplicate records are preserved.
   $('side-list').innerHTML = visibleConvs.map(c => {
     const p = (profiles || []).find(x =>
       (all || []).some(a => a.conversation_id === c.id && a.user_id === x.user_id)
