@@ -337,7 +337,7 @@
     if (file) { const mime = mediaMime(file); if (mime !== file.type) file = new File([file], file.name, { type: mime, lastModified: file.lastModified }); }
     const caption = String(text || '').trim();
     if (!caption && !file && !sharedStatusId) throw new Error('Write a status or choose a photo/video.');
-    if (file && file.size > 48 * 1024 * 1024) throw new Error('Status media limit is 48 MB.');
+    if (file && file.size > 20 * 1024 * 1024) throw new Error('For reliable browser uploads, status photos/videos must be 20 MB or smaller. The original file is uploaded without quality conversion.');
     if (file && !(mediaMime(file).startsWith('image/') || mediaMime(file).startsWith('video/'))) throw new Error('Choose a supported photo or video file.');
     const ids = await statusAudienceIds(audience, selected);
     const { data: devices, error } = await db().from('bc_devices').select('id,user_id,identity_key_public,signed_prekey_public,signed_prekey_signature').in('user_id', ids).is('revoked_at', null);
@@ -621,7 +621,7 @@
       statusForm.dataset.handlersBound = '1';
       $('bc-status-file')?.addEventListener('change', () => { const file = $('bc-status-file').files?.[0]; $('bc-status-file-name').textContent = file ? file.name : 'No photo or video selected'; });
       $('bc-status-audience')?.addEventListener('change', () => $('bc-status-selected').classList.toggle('hidden', $('bc-status-audience').value !== 'selected'));
-      statusForm.addEventListener('submit', event => { event.preventDefault(); const submit = statusForm.querySelector('button[type="submit"]'); submit.disabled = true; void publishStatusFromForm().catch(e => toast(e.message || e)).finally(() => { submit.disabled = false; }); });
+      statusForm.addEventListener('submit', event => { event.preventDefault(); event.stopImmediatePropagation(); const submit = statusForm.querySelector('button[type="submit"]'); if(submit.disabled)return; submit.disabled = true; const originalLabel=submit.textContent; submit.textContent='Uploading…'; void publishStatusFromForm().catch(e => { console.error('[BC status upload]',e); toast(e.message || 'Status could not be uploaded. Your page has not been reloaded.'); }).finally(() => { submit.disabled = false; submit.textContent=originalLabel; }); }, true);
       statusList?.addEventListener('click', event => {
         const share = event.target.closest('[data-share-status]');
         if (share) { const item = statusCache.get(share.dataset.shareStatus); if (item) { share.disabled = true; void shareOriginalStatus(item.status, item.content).catch(e => toast(e.message || e)).finally(() => { share.disabled = false; }); } return; }
