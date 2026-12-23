@@ -127,6 +127,7 @@ const openGroupManager=async()=>{
         const found=await db().rpc('bc_find_user_by_email',{p_email:email});
         if(found.error)throw found.error;
         const person=Array.isArray(found.data)?found.data[0]:found.data;
+        if(person?.user_id){const saved=await db().from('bc_contacts').upsert({user_id:me.id,contact_id:person.user_id},{onConflict:'user_id,contact_id',ignoreDuplicates:true});if(saved.error)throw saved.error;}
         if(!person?.user_id)return toast('User not found or Gmail discovery is disabled.');
         if(person.user_id===me.id||existing.has(person.user_id))return toast('This user is already in the group.');
         const list=add.querySelector('.bcx-contacts');
