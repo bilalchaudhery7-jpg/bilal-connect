@@ -5513,12 +5513,6 @@ window.adminLoadUsers=async function(){
   const $ = id => document.getElementById(id);
   let receiptChannel = null, receiptOwner = null, refreshBusy = false;
 
-  async function refreshUnreadBadges() {
-    // The v5 unread synchronizer is the sole owner of chat badges.
-    // Prevent this legacy layer from adding a second green badge.
-    return;
-  }
-
   // On recipient reconnect/foreground, mark previously received messages delivered.
   // Never downgrade a read receipt.
   async function markIncomingDelivered() {
@@ -5544,83 +5538,34 @@ window.adminLoadUsers=async function(){
     } catch(e) { console.warn('[Delivery receipts]',e?.message||e); }
   }
 
-  // Render exactly one status mark for sent, two grey for delivered, two blue for read.
-  async function refreshOutgoingTicks() {
-    const me=window.me, chat=window.activeChat, db=window.db;
-    if(!me || !chat || chat.type!=='direct' || !db) return;
-    const bubbles=[...document.querySelectorAll('#chatMessages [data-message-id]')];
-    const ids=bubbles.map(el=>el.getAttribute('data-message-id')).filter(Boolean);
-    if(!ids.length) return;
-    try {
-      const {data,error}=await db.from('message_receipts').select('message_id,status')
-        .eq('user_id',chat.id).in('message_id',ids);
-      if(error) throw error;
-      const statuses=new Map((data||[]).map(r=>[String(r.message_id),String(r.status||'sent').toLowerCase()]));
-      bubbles.forEach(el=>{
-        const id=String(el.getAttribute('data-message-id'));
-        const messageIsMine=el.querySelector('.bc-message-ticks') || el.classList.contains('mine') || el.querySelector('.bubble.mine');
-        const tick=el.querySelector('.bc-message-ticks');
-        if(!tick) return;
-        const status=statuses.get(id)||'sent';
-        tick.textContent=status==='read'?'✓✓':status==='delivered'?'✓✓':'✓';
-        tick.style.color=status==='read'?'#168fe5':'#899398';
-        tick.title=status==='read'?'Read':status==='delivered'?'Delivered':'Sent';
-      });
-    } catch(e) { console.warn('[Message ticks]',e?.message||e); }
-  }
-
   function startReceiptRealtime() {
     const me=window.me, db=window.db;
     if(!me||!db) return;
     if(receiptChannel && receiptOwner===me.id) return;
     if(receiptChannel) db.removeChannel(receiptChannel);
     receiptOwner=me.id;
-    receiptChannel=db.channel('bc-receipt-refresh-'+me.id)
-      .on('postgres_changes',{event:'*',schema:'public',table:'message_receipts'},payload=>{
-        if(window.activeChat?.type==='direct') void refreshOutgoingTicks();
-        void refreshUnreadBadges();
-      })
+    receiptChannel=db.channel('bc-receipt-delivery-'+me.id)
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',filter:'receiver_id=eq.'+me.id},()=>{
         void markIncomingDelivered();
-        void refreshUnreadBadges();
       }).subscribe();
   }
 
-  if(!document.getElementById('bc-unread-tick-fix-style')) {
-    const st=document.createElement('style'); st.id='bc-unread-tick-fix-style';
-    st.textContent='.bc-avatar-unread{position:absolute;right:-5px;top:-5px;z-index:3;min-width:19px;height:19px;padding:0 4px;border-radius:12px;background:#16a34a;color:#fff;border:2px solid var(--panel,#fff);font-size:10px;font-weight:800;display:grid;place-items:center;line-height:1}.bc-profile-inbox{display:none!important}';
-    document.head.appendChild(st);
-  }
-
-  const oldLoadMessages=window.loadMessages;
-  if(typeof oldLoadMessages==='function') window.loadMessages=async function(){
-    const result=await oldLoadMessages.apply(this,arguments);
-    await refreshOutgoingTicks();
-    return result;
-  };
-  const oldLoadChatList=window.loadChatList;
-  if(typeof oldLoadChatList==='function') window.loadChatList=async function(){
-    const result=await oldLoadChatList.apply(this,arguments);
-    await refreshUnreadBadges();
-    return result;
-  };
   const oldShowApp=window.showApp;
   if(typeof oldShowApp==='function') window.showApp=function(){
     const result=oldShowApp.apply(this,arguments);
-startReceiptRealtime();
-    setTimeout(()=>{void markIncomingDelivered();void refreshUnreadBadges();},800);
+    startReceiptRealtime();
+    setTimeout(()=>{void markIncomingDelivered();},800);
     return result;
   };
 
   document.addEventListener('visibilitychange',()=>{
     if(document.visibilityState==='visible'){
-startReceiptRealtime();
-      void markIncomingDelivered(); void refreshUnreadBadges(); void refreshOutgoingTicks();
+      startReceiptRealtime();
+      void markIncomingDelivered();
     }
   });
-  window.addEventListener('online',()=>{void markIncomingDelivered();void refreshUnreadBadges();});
-  // No document-wide observer is needed for the removed profile inbox UI.
-  setTimeout(()=>{removeProfileUnreadUI();startReceiptRealtime();void markIncomingDelivered();void refreshUnreadBadges();},1200);
+  window.addEventListener('online',()=>{void markIncomingDelivered();});
+  setTimeout(()=>{startReceiptRealtime();void markIncomingDelivered();},1200);
   console.info('[Bilal Connect] Receipt/unread fix v2 loaded.');
 })();
 </script>
@@ -6005,22 +5950,22 @@ startReceiptRealtime();
     }
   }
 
+  const readMarked=new Set();
+  let readMarkedOwner=null;
   async function markVisibleChatRead(){
     const user=window.me,chat=window.activeChat,db=window.db;
     if(!user||!chat||chat.type!=='direct'||!chat.id||!db||!navigator.onLine)return;
+    if(readMarkedOwner!==user.id){readMarked.clear();readMarkedOwner=user.id;}
+    const ids=[...new Set([...document.querySelectorAll('#chatMessages .bubble:not(.mine)[data-message-id]')]
+      .map(el=>String(el.dataset.messageId||'')).filter(id=>id&&!readMarked.has(id)))];
+    if(!ids.length)return;
+    const now=new Date().toISOString();
+    const payload=ids.map(message_id=>({message_id,user_id:user.id,status:'read',read_at:now}));
     try{
-      const {data:rows,error}=await db.from('chat_messages').select('id')
-        .eq('receiver_id',user.id).eq('sender_id',chat.id).is('group_id',null).is('deleted_at',null)
-        .order('created_at',{ascending:false}).limit(1000);
+      const {error}=await db.from('message_receipts').upsert(payload,{onConflict:'message_id,user_id'});
       if(error)throw error;
-      const ids=(rows||[]).map(m=>m.id);
-      if(ids.length){
-        const now=new Date().toISOString();
-        const payload=ids.map(message_id=>({message_id,user_id:user.id,status:'read',read_at:now}));
-        const {error:up}=await db.from('message_receipts').upsert(payload,{onConflict:'message_id,user_id'});
-        if(up)throw up;
-      }
-    }catch(e){console.warn('[Mark visible chat read v5]',e?.message||e);}
+      ids.forEach(id=>readMarked.add(id));
+    }catch(e){console.warn('[Mark visible chat read]',e?.message||e);}
   }
 
   async function refreshTicks(){
@@ -6081,7 +6026,7 @@ startReceiptRealtime();
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{startRealtime();void syncUnread();},800));
   else setTimeout(()=>{startRealtime();void syncUnread();},800);
   // A short foreground refresh also repairs missed realtime events.
-  setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine)void syncUnread();},12000);
+  setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine)void syncUnread();},60000);
 
   if(!document.getElementById('bc-unread-sync-v5-style')){
     const style=document.createElement('style');style.id='bc-unread-sync-v5-style';
