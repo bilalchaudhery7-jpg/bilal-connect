@@ -393,3 +393,21 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 .top-menu .menu-danger{color:#ffaaa5}
 .top-menu-divider{height:1px;background:#3a4850;margin:5px 0}
 @media(max-width:760px){.topbar{height:58px!important;padding:0 14px!important}.topbar-brand{font-size:19px}.top-icon-button{width:40px;height:40px}.top-menu{top:calc(100% + 5px)}}
+
+
+/* Saved contacts and WhatsApp-inspired one-to-one chat polish */
+.bc-saved-contact{cursor:pointer;border-radius:13px;transition:background .15s ease}
+.bc-saved-contact:hover,.bc-saved-contact:focus-visible{background:#f0f7f5;outline:2px solid #128c7e55;outline-offset:-2px}
+.bc-contact-hint{font-size:11px;color:#128c7e!important}
+.bc-saved-contact .bc-person-avatar{border:2px solid #d8eee7}
+.chat-head{background:#f0f2f5;padding:12px 16px;border-bottom:1px solid #e1e7e7}
+.chat-head .avatar{background:#d9eee8;color:#075e54}
+.messages{background-color:#efeae2;background-image:radial-gradient(#b7b0a422 .8px,transparent .8px);background-size:18px 18px;padding:18px 20px}
+.bubble{box-shadow:0 1px 1px #0000000d;border:0;border-radius:9px 9px 9px 2px;padding:9px 12px}
+.bubble.mine{background:#d9fdd3;border-radius:9px 9px 2px 9px}
+.composer{background:#f0f2f5;align-items:center;padding:10px 12px;gap:10px}
+.composer input{border:0;border-radius:24px;padding:13px 17px;background:#fff;box-shadow:0 1px 2px #0000000b}
+.composer input:focus{box-shadow:0 0 0 2px #128c7e22}
+.composer button{border-radius:22px;min-width:68px;background:#128c7e}
+.security-note{background:#fff8d8;color:#756331;border:0;border-radius:0;text-align:center;font-size:11px;padding:7px 12px}
+@media(max-width:760px){.chat-head{padding:10px 12px}.messages{padding:14px 12px}.composer{padding:9px}.bc-saved-contact{align-items:center}.bc-saved-contact .bc-person-actions{width:auto;padding-left:0}.bc-saved-contact .bc-person-actions button{flex:0 0 auto}}

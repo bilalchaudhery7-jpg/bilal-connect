@@ -160,7 +160,7 @@ async function loadMyContacts(){
  if(!ids.length){root.innerHTML='<div class="empty">No saved contacts yet. Choose Add contact to find someone.</div>';return}
  const {data:profiles,error:profileError}=await db.from('bc_profiles').select('user_id,display_name,username').in('user_id',ids);
  if(profileError){root.innerHTML='<div class="empty">'+escapeHTML(profileError.message)+'</div>';return}
- root.innerHTML=(profiles||[]).map(p=>'<article class="bc-person-card"><button type="button" class="bc-profile-open" data-open-profile="'+p.user_id+'"><span class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</span><span class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small></span></button><div class="bc-person-actions"><button type="button" class="primary" data-start-chat="'+p.user_id+'">Message</button><button type="button" class="ghost" data-remove-contact="'+p.user_id+'">Remove</button></div></article>').join('')||'<div class="empty">No saved contacts yet.</div>';
+ root.innerHTML=(profiles||[]).map(p=>'<article class="bc-person-card bc-saved-contact" data-contact-card="'+p.user_id+'" role="button" tabindex="0" aria-label="Open chat with '+escapeHTML(p.display_name||p.username)+'"><span class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</span><span class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small><small class="bc-contact-hint">Tap to open conversation</small></span><div class="bc-person-actions"><button type="button" class="primary" data-start-chat="'+p.user_id+'">Open chat</button><button type="button" class="ghost" data-remove-contact="'+p.user_id+'">Remove</button></div></article>').join('')||'<div class="empty">No saved contacts yet. Choose Add contact to find someone.</div>';
 }
 $('people-results').addEventListener('click',async event=>{
  const add=event.target.closest('[data-add-contact]'),remove=event.target.closest('[data-remove-contact]'),message=event.target.closest('[data-start-chat]'),open=event.target.closest('[data-open-profile]');
@@ -168,7 +168,9 @@ $('people-results').addEventListener('click',async event=>{
  else if(remove){remove.disabled=true;const {error}=await db.from('bc_contacts').delete().eq('user_id',user.id).eq('contact_id',remove.dataset.removeContact);if(error){toast(error.message);remove.disabled=false;return}toast('Contact removed.');await loadMyContacts();loadSidebar();}
  else if(message){await startChat(message.dataset.startChat);}
  else if(open){await openProfile(open.dataset.openProfile);}
+ else {const card=event.target.closest('[data-contact-card]');if(card)await startChat(card.dataset.contactCard);}
 });
+$('people-results').addEventListener('keydown',event=>{const card=event.target.closest('[data-contact-card]');if(card&&(event.key==='Enter'||event.key===' ')){event.preventDefault();void startChat(card.dataset.contactCard)}});
 $('people-query').addEventListener('input',()=>{clearTimeout(searchPeople.timer);searchPeople.timer=setTimeout(()=>{if(peopleTab==='add')void searchPeople()},250)});
 document.querySelectorAll('[data-people-tab]').forEach(b=>b.addEventListener('click',()=>void loadPeopleDirectory(b.dataset.peopleTab)));
 async function openProfile(profileId=user.id){
