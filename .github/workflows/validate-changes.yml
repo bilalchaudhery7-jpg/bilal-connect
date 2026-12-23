@@ -93,18 +93,58 @@ jobs:
             ['OneSignal native/web scripts are both referenced',html.includes('onesignal-native.js')&&html.includes('onesignal-client.js')]
           ];
           for(const [name,ok] of runtimeChecks){console.log((ok?'PASS ':'FAIL ')+name);if(!ok)process.exitCode=1;}
-          const markup=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
-          const markupIds=[...markup.matchAll(/\bid=["']([^"']+)["']/gi)].map(x=>x[1]);
-          const duplicateMarkupIds=markupIds.filter((id,i)=>markupIds.indexOf(id)!==i);
-          if(duplicateMarkupIds.length){console.error('Duplicate markup IDs:',[...new Set(duplicateMarkupIds)]);process.exitCode=1;}
+          function stripTagBlocks(source,tagName){
+            const lower=source.toLowerCase(),open='<'+tagName,close='</'+tagName+'>';
+            let cursor=0,result='';
+            while(true){
+              const a=lower.indexOf(open,cursor);
+              if(a<0){result+=source.slice(cursor);break;}
+              result+=source.slice(cursor,a);
+              const b=lower.indexOf(close,a);
+              if(b<0){cursor=source.length;break;}
+              cursor=b+close.length;
+            }
+            return result;
+          }
+          function collectTagAttributes(source,tagName,attribute){
+            const lower=source.toLowerCase(),token='<'+tagName,values=[];
+            let cursor=0;
+            while(true){
+              const a=lower.indexOf(token,cursor);if(a<0)break;
+              const boundary=lower[a+token.length];
+              if(boundary&&boundary!==' '&&boundary!=='\\t'&&boundary!=='\\n'&&boundary!=='>'){cursor=a+token.length;continue;}
+              const end=source.indexOf('>',a);if(end<0)break;
+              const head=source.slice(a,end+1),h=head.toLowerCase(),key=attribute.toLowerCase()+'=';
+              let p=h.indexOf(key);
+              if(p>=0){
+                p+=key.length;
+                while(head[p]===' '||head[p]==='\\t')p++;
+                const quote=head[p];
+                if(quote==='"'||quote==="'"){
+                  const q=head.indexOf(quote,p+1);
+                  if(q>p)values.push(head.slice(p+1,q));
+                }
+              }
+              cursor=end+1;
+            }
+            return values;
+          }
+          const markup=stripTagBlocks(stripTagBlocks(html,'script'),'style');
+          const markupIds=collectTagAttributes(markup,'','id');
+          const duplicateValues=arr=>[...new Set(arr.filter((x,i)=>arr.indexOf(x)!==i))];
+          const duplicateMarkupIds=duplicateValues(markupIds);
+          if(duplicateMarkupIds.length){console.error('Duplicate markup IDs:',duplicateMarkupIds);process.exitCode=1;}
           else console.log('PASS unique static markup IDs');
-          const scriptIds=[...html.matchAll(/<script\b[^>]*\bid=["']([^"']+)["'][^>]*>/gi)].map(x=>x[1]);
-          const duplicateScriptIds=scriptIds.filter((id,i)=>scriptIds.indexOf(id)!==i);
-          if(duplicateScriptIds.length){console.error('Duplicate script IDs:',[...new Set(duplicateScriptIds)]);process.exitCode=1;}
-          const scriptSrcs=[...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)].map(x=>x[1]);
-          const duplicateScriptSrcs=scriptSrcs.filter((src,i)=>scriptSrcs.indexOf(src)!==i);
-          if(duplicateScriptSrcs.length){console.error('Duplicate script sources:',[...new Set(duplicateScriptSrcs)]);process.exitCode=1;}
-          const styleIds=[...html.matchAll(/<style\b[^>]*\bid=["']([^"']+)["'][^>]*>/gi)].map(x=>x[1]);
-          const duplicates=styleIds.filter((x,i)=>styleIds.indexOf(x)!==i);
-          if(duplicates.length){console.error('Duplicate style IDs:',[...new Set(duplicates)]);process.exitCode=1;}
+          const scriptIds=collectTagAttributes(html,'script','id');
+          const duplicateScriptIds=duplicateValues(scriptIds);
+          if(duplicateScriptIds.length){console.error('Duplicate script IDs:',duplicateScriptIds);process.exitCode=1;}
+          else console.log('PASS unique script IDs');
+          const scriptSrcs=collectTagAttributes(html,'script','src');
+          const duplicateScriptSrcs=duplicateValues(scriptSrcs);
+          if(duplicateScriptSrcs.length){console.error('Duplicate script sources:',duplicateScriptSrcs);process.exitCode=1;}
+          else console.log('PASS unique script sources');
+          const styleIds=collectTagAttributes(html,'style','id');
+          const duplicateStyleIds=duplicateValues(styleIds);
+          if(duplicateStyleIds.length){console.error('Duplicate style IDs:',duplicateStyleIds);process.exitCode=1;}
+          else console.log('PASS unique style IDs');
           NODE
