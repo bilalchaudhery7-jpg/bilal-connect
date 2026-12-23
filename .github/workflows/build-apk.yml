@@ -29,9 +29,9 @@ jobs:
       - name: Prepare Website
         run: |
           mkdir -p www
-          cp index.html app.js app.css feature-pack.js sw.js manifest.webmanifest onesignal-client.js onesignal-native.js www/
+          cp index.html app.js app.css feature-pack.js message-controls.js admin.js sw.js manifest.webmanifest onesignal-client.js onesignal-native.js www/
           cp -R push www/push
-          test -f www/index.html && test -f www/app.js && test -f www/feature-pack.js && test -f www/onesignal-client.js
+          test -f www/index.html && test -f www/app.js && test -f www/feature-pack.js && test -f www/message-controls.js && test -f www/admin.js && test -f www/onesignal-client.js
           echo "All web assets copied into Capacitor webDir."
 
       - name: Validate embedded JavaScript
@@ -85,6 +85,8 @@ jobs:
           done
           node --check app.js
           node --check feature-pack.js
+          node --check message-controls.js
+          node --check admin.js
           node --check sw.js
 
       - name: Verify current Bilal Connect app requirements
@@ -111,7 +113,9 @@ jobs:
             ['Privacy settings are persisted in Supabase', js.includes("db.from('bc_user_settings').upsert")],
             ['OneSignal web and native integration files are loaded', html.includes('onesignal-client.js') && html.includes('onesignal-native.js')],
             ['Group and call feature pack is loaded', html.includes('feature-pack.js') && js.includes('window.BC_ACTIVE_CONVERSATION')],
-            ['WebRTC call signalling is implemented', fs.existsSync('feature-pack.js') && fs.readFileSync('feature-pack.js','utf8').includes('bc_call_signals')]
+            ['WebRTC call signalling is implemented', fs.existsSync('feature-pack.js') && fs.readFileSync('feature-pack.js','utf8').includes('bc_call_signals')],
+            ['Admin dashboard and controls are loaded', html.includes('id="admin-view"') && html.includes('admin.js') && fs.existsSync('admin.js')],
+            ['Admin RPC authorization is enforced in database', fs.existsSync('supabase/bilal-connect-admin-console.sql') && fs.readFileSync('supabase/bilal-connect-admin-console.sql','utf8').includes('bc_is_admin')]
           ];
           for (const [label, ok] of checks) { console.log((ok ? 'PASS ' : 'FAIL ') + label); if (!ok) process.exitCode = 1; }
           NODE
