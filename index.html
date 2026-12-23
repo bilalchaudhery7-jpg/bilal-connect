@@ -445,14 +445,16 @@ function closeModal(){$("modal").classList.add("hidden")}
 async function init(){
  if(SUPABASE_ANON_KEY.includes("PASTE_")){console.warn("Add Supabase Publishable key before using the app.");return;}
  window.db.auth.onAuthStateChange(async(event,session)=>{
-  if(event==='INITIAL_SESSION')return;
+  // Only explicit sign-in/sign-out events change the app session here.
+  // INITIAL_SESSION and TOKEN_REFRESHED are handled by the single startup restore.
+  if(event!=='SIGNED_IN'&&event!=='SIGNED_OUT')return;
   if(session?.user&&!me){
    const email=String(session.user.email||'');
    if(!/^[^\\s@]+@gmail\\.com$/i.test(email)||!session.user.email_confirmed_at){setTimeout(()=>window.db.auth.signOut(),0);return;}
    me=session.user;
    try{await ensureProfile();showApp();}catch(error){console.error('[Bilal Connect] Sign-in profile setup failed:',error);toast('Profile load failed. Please retry.');}
   }else if(!session&&me){
-   me=null;myProfile=null;window.__bcInitialLoadsUser=null;
+   me=null;myProfile=null;window.__bcInitialLoadsUser=null;window.__bcReceiptStartupUser=null;
    $("appView").classList.add("hidden");$("authView").classList.remove("hidden");$("settingsTopBtn").classList.add("hidden");
    const gate=$("bcStartupGate");if(gate)gate.hidden=true;
   }
@@ -5688,8 +5690,11 @@ window.adminLoadUsers=async function(){
   const oldShowApp=window.showApp;
   if(typeof oldShowApp==='function') window.showApp=function(){
     const result=oldShowApp.apply(this,arguments);
-startReceiptRealtime();
-    setTimeout(()=>{void markIncomingDelivered();void refreshUnreadBadges();},800);
+    const uid=window.me?.id;
+    if(!uid||window.__bcReceiptStartupUser===uid)return result;
+    window.__bcReceiptStartupUser=uid;
+    startReceiptRealtime();
+    setTimeout(()=>{if(window.me?.id===uid){void markIncomingDelivered();void refreshUnreadBadges();}},800);
     return result;
   };
 
