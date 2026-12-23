@@ -426,8 +426,8 @@
         object_path: path, encrypted_file_key: 'key-is-inside-e2ee-message-envelope',
         mime_type: mime, byte_size: file.size
       });
-      if (recordError) throw recordError;
-      toast('Encrypted file sent.');
+      if (recordError) console.warn('[BC attachments] Optional index row was not saved:',recordError.message);
+      toast('Media sent.');
     } catch (error) {
       await db().storage.from('bc-encrypted-media').remove([path]);
       throw error;
@@ -464,7 +464,7 @@
       } catch (error) { toast(error.message || error); }
       finally { button.disabled=false;button.textContent='🎙 Voice note';voiceChunks=[];if(recorder===activeRecorder)recorder=null;recordingStream=null; }
     };
-    activeRecorder.start(250);
+    activeRecorder.start();
     button.textContent = '■ Stop recording';
     toast('Recording voice note… Tap Stop recording when finished.');
   };
@@ -505,94 +505,45 @@
   };
   window.BC_LOAD_COMMUNITIES = loadCommunities;
   window.BC_LOAD_CALLS = loadCallHistory;
+  const chatLockKey = id => 'bc-chat-lock:' + me.id + ':' + id;
+  const showChatLock = async id => {
+    const stored=localStorage.getItem(chatLockKey(id));if(!stored||$('bc-chat-lock-overlay'))return;
+    const overlay=document.createElement('div');overlay.id='bc-chat-lock-overlay';overlay.className='bc-chat-lock-overlay';
+    overlay.innerHTML='<div class="bc-chat-lock-card"><div class="bc-chat-lock-icon">🔒</div><strong>Chat locked</strong><p>Enter your chat PIN to view messages.</p><input id="bc-chat-unlock-pin" type="password" inputmode="numeric" maxlength="8" placeholder="Enter PIN"><button id="bc-chat-unlock" type="button">Unlock chat</button><small id="bc-chat-lock-error" role="alert"></small></div>';
+    $('chat')?.appendChild(overlay);
+    $('bc-chat-unlock').onclick=async()=>{const pin=$('bc-chat-unlock-pin').value;const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin)))).map(x=>x.toString(16).padStart(2,'0')).join('');if(hash!==stored){$('bc-chat-lock-error').textContent='Incorrect PIN. Try again.';return;}overlay.remove();toast('Chat unlocked.');};
+  };
   const syncChatActionButtons = async () => {
-    const id=currentConversation();
-    if(!id||!me)return;
-    const {data:m,error}=await db().from('bc_conversation_members')
-      .select('pinned_at,muted_until,archived_at')
-      .eq('conversation_id',id).eq('user_id',me.id).maybeSingle();
+    const id=currentConversation();if(!id||!me)return;
+    const {data:m,error}=await db().from('bc_conversation_members').select('pinned_at,muted_until,archived_at').eq('conversation_id',id).eq('user_id',me.id).maybeSingle();
     if(error||!m)return;
     const box=$('bc-chat-actions');if(!box)return;
-    const buttons=[...box.querySelectorAll('button')];
-    const states={
-      pin:{active:!!m.pinned_at,on:'📌 Unpin chat',off:'📌 Pin chat'},
-      mute:{active:!!m.muted_until&&new Date(m.muted_until)>new Date(),on:'🔔 Unmute',off:'🔕 Mute chat'},
-      archive:{active:!!m.archived_at,on:'📤 Unarchive',off:'📥 Archive'}
-    };
-    for(const [key,state] of Object.entries(states)){
-      const b=buttons.find(x=>x.title.toLowerCase().includes(key));
-      if(b){b.textContent=state.active?state.on:state.off;b.setAttribute('aria-pressed',String(state.active));}
-    }
+    const states={pin:{active:!!m.pinned_at,on:'📌 Unpin chat',off:'📌 Pin chat'},mute:{active:!!m.muted_until&&new Date(m.muted_until)>new Date(),on:'🔔 Unmute chat',off:'🔕 Mute chat'},archive:{active:!!m.archived_at,on:'📤 Unarchive',off:'📥 Archive'}};
+    for(const [key,state] of Object.entries(states)){const button=box.querySelector('[data-chat-action="'+key+'"]');if(button){button.textContent=state.active?state.on:state.off;button.setAttribute('aria-pressed',String(state.active));}}
   };
   const addControls = () => {
-    const sideHeading = document.querySelector('.side-heading');
-    if (sideHeading && !$('bc-new-group')) {
-      const group = document.createElement('button'); group.id = 'bc-new-group'; group.className = 'round'; group.title = 'Create group'; group.textContent = '👥';
-      group.addEventListener('click', () => void createGroup().catch(e => toast(e.message)));
-      sideHeading.appendChild(group);
-      const archived = document.createElement('button'); archived.id = 'bc-show-archived'; archived.className = 'round'; archived.title = 'Show archived chats'; archived.textContent = '🗂';
-      archived.addEventListener('click', () => {
-        window.BC_SHOW_ARCHIVED = !window.BC_SHOW_ARCHIVED;
-        archived.title = window.BC_SHOW_ARCHIVED ? 'Show active chats' : 'Show archived chats';
-        if (typeof window.BC_REFRESH_SIDEBAR === 'function') void window.BC_REFRESH_SIDEBAR();
+    const sideHeading=document.querySelector('.side-heading');
+    if(sideHeading&&!$('bc-new-group')){const group=document.createElement('button');group.id='bc-new-group';group.className='round';group.title='Create group';group.textContent='👥';group.addEventListener('click',()=>void createGroup().catch(e=>toast(e.message)));sideHeading.appendChild(group);const archived=document.createElement('button');archived.id='bc-show-archived';archived.className='round';archived.title='Show archived chats';archived.textContent='🗂';archived.addEventListener('click',()=>{window.BC_SHOW_ARCHIVED=!window.BC_SHOW_ARCHIVED;archived.title=window.BC_SHOW_ARCHIVED?'Show active chats':'Show archived chats';if(typeof window.BC_REFRESH_SIDEBAR==='function')void window.BC_REFRESH_SIDEBAR();});sideHeading.appendChild(archived);}
+    const header=document.querySelector('.chat-head');
+    if(header&&!$('bc-add-group-members')){const button=document.createElement('button');button.id='bc-add-group-members';button.type='button';button.className='ghost';button.textContent='＋ Add member';button.title='Add members to this group';button.hidden=true;button.addEventListener('click',()=>void addGroupMembers().catch(e=>toast(e.message||'Could not add group members')));header.appendChild(button);}
+    if(header&&!$('bc-chat-actions')){
+      const box=document.createElement('div');box.id='bc-chat-actions';box.className='bc-chat-actions';
+      const toggle=document.createElement('button');toggle.type='button';toggle.id='bc-chat-menu-toggle';toggle.className='bc-chat-menu-toggle';toggle.setAttribute('aria-label','Chat options');toggle.setAttribute('aria-expanded','false');toggle.textContent='⋮';
+      const menu=document.createElement('div');menu.id='bc-chat-menu';menu.className='bc-chat-menu hidden';menu.setAttribute('role','menu');
+      for(const [key,label] of [['pin','📌 Pin chat'],['mute','🔕 Mute chat'],['archive','📥 Archive chat'],['lock','🔒 Lock chat']]){const button=document.createElement('button');button.type='button';button.dataset.chatAction=key;button.setAttribute('role','menuitem');button.textContent=label;menu.appendChild(button);}
+      toggle.addEventListener('click',e=>{e.stopPropagation();const opening=menu.classList.contains('hidden');menu.classList.toggle('hidden');toggle.setAttribute('aria-expanded',String(opening));});
+      document.addEventListener('click',e=>{if(!box.contains(e.target)){menu.classList.add('hidden');toggle.setAttribute('aria-expanded','false');}});
+      menu.addEventListener('click',async e=>{
+        const button=e.target.closest('[data-chat-action]');if(!button)return;const action=button.dataset.chatAction,id=currentConversation();menu.classList.add('hidden');toggle.setAttribute('aria-expanded','false');
+        try{
+          if(action==='lock'){const key=chatLockKey(id),stored=localStorage.getItem(key);if(stored){if(!confirm('Remove the PIN lock from this chat?'))return;localStorage.removeItem(key);toast('Chat lock removed.');return;}const pin=prompt('Create a 4–8 digit PIN for this chat:');if(!pin)return;if(!/^\d{4,8}$/.test(pin))throw new Error('PIN must contain 4 to 8 digits.');if(pin!==prompt('Confirm your chat PIN:'))throw new Error('PINs do not match.');const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin)))).map(x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem(key,hash);toast('Chat locked with a PIN.');await showChatLock(id);return;}
+          if(action==='pin'){const {data:m,error}=await db().from('bc_conversation_members').select('pinned_at').eq('conversation_id',id).eq('user_id',me.id).single();if(error)throw error;await updateMembership({pinned_at:m.pinned_at?null:new Date().toISOString()});toast(m.pinned_at?'Chat unpinned.':'Chat pinned.');}
+          if(action==='mute'){const {data:m,error}=await db().from('bc_conversation_members').select('muted_until').eq('conversation_id',id).eq('user_id',me.id).single();if(error)throw error;const muted=!!m.muted_until&&new Date(m.muted_until)>new Date();await updateMembership({muted_until:muted?null:new Date(Date.now()+7*86400000).toISOString()});toast(muted?'Chat notifications unmuted.':'Chat muted for 7 days.');}
+          if(action==='archive'){const {data:m,error}=await db().from('bc_conversation_members').select('archived_at').eq('conversation_id',id).eq('user_id',me.id).single();if(error)throw error;const archived=!!m.archived_at;await updateMembership({archived_at:archived?null:new Date().toISOString()});toast(archived?'Chat unarchived.':'Chat archived.');if(!archived){window.BC_SHOW_ARCHIVED=false;$('chat')?.classList.add('hidden');$('welcome')?.classList.remove('hidden');document.querySelector('.workspace')?.classList.remove('chat-open');}}
+          await syncChatActionButtons();
+        }catch(error){toast(error.message||'Chat action failed.');}
       });
-      sideHeading.appendChild(archived);
-    }
-    const groupAdd=$('bc-add-group-members');
-    if(groupAdd)groupAdd.onclick=()=>void addGroupMembers().catch(e=>toast(e.message||'Could not add group members'));
-    if(!groupAdd&&document.querySelector('.chat-head')){
-      const button=document.createElement('button');button.id='bc-add-group-members';button.type='button';button.className='ghost';button.textContent='＋ Add member';button.title='Add members to this group';button.hidden=true;
-      button.addEventListener('click',()=>void addGroupMembers().catch(e=>toast(e.message||'Could not add group members')));
-      document.querySelector('.chat-head').appendChild(button);
-    }
-    const header = document.querySelector('.chat-head');
-    if (header && !$('bc-chat-actions')) {
-      const box = document.createElement('div'); box.id = 'bc-chat-actions'; box.className = 'bc-chat-actions';
-      [['📞','Audio call','audio'],['📹','Video call','video'],['📌','Pin chat','pin'],['🔕','Mute chat','mute'],['📥','Archive','archive']].forEach(([label,title,action]) => {
-        const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost'; button.textContent = label; button.title = title;
-        button.addEventListener('click', () => {
-          const actions = {
-            audio: () => startCall('audio'),
-            video: () => startCall('video'),
-            pin: async () => {
-              const id=currentConversation();
-              const {data:membership,error}=await db().from('bc_conversation_members').select('pinned_at').eq('conversation_id',id).eq('user_id',me.id).single();
-              if(error)throw error;
-              const pinned=!!membership.pinned_at;
-              await updateMembership({pinned_at:pinned?null:new Date().toISOString()});
-              toast(pinned?'Chat unpinned.':'Chat pinned.');
-              syncChatActionButtons();
-            },
-            mute: async () => {
-              const id=currentConversation();
-              const {data:membership,error}=await db().from('bc_conversation_members').select('muted_until').eq('conversation_id',id).eq('user_id',me.id).single();
-              if(error)throw error;
-              const isMuted=!!membership.muted_until&&new Date(membership.muted_until)>new Date();
-              await updateMembership({muted_until:isMuted?null:new Date(Date.now()+7*86400000).toISOString()});
-              toast(isMuted?'Chat notifications unmuted.':'Chat muted for 7 days.');
-              syncChatActionButtons();
-            },
-            archive: async () => {
-              const id=currentConversation();
-              const {data:membership,error}=await db().from('bc_conversation_members').select('archived_at').eq('conversation_id',id).eq('user_id',me.id).single();
-              if(error)throw error;
-              const archived=!!membership.archived_at;
-              await updateMembership({archived_at:archived?null:new Date().toISOString()});
-              toast(archived?'Chat moved back to chats.':'Chat archived.');
-              if(!archived){
-                window.BC_SHOW_ARCHIVED=false;
-                $('chat')?.classList.add('hidden');
-                $('welcome')?.classList.remove('hidden');
-                document.querySelector('.workspace')?.classList.remove('chat-open');
-              }
-              syncChatActionButtons();
-            }
-          };
-          Promise.resolve(actions[action]()).catch(e => toast(e.message || 'Action failed'));
-        });
-        box.appendChild(button);
-      });
-      header.appendChild(box);
+      box.append(toggle,menu);header.appendChild(box);
     }
     const composer = $('composer');
     if (composer && !$('bc-attach')) {
@@ -627,6 +578,7 @@
   };
   window.addEventListener('bc:conversation-opened',event=>{
     void syncChatActionButtons();
+    const openedId=event.detail?.conversationId||currentConversation();if(openedId)void showChatLock(openedId);
     const button=$('bc-add-group-members');
     if(button)button.hidden=event.detail?.kind!=='group';
   });
