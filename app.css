@@ -519,3 +519,6 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 .bc-chat-lock-card button{padding:12px;border:0;border-radius:10px;background:#087f68;color:white;font-weight:700}
 .bc-chat-lock-card small{min-height:18px;color:#f3a4a4}
 @media(max-width:600px){.chat-head{gap:5px;padding:9px 10px}.chat-head .grow{min-width:0}.chat-head .grow strong{display:block;max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bc-chat-menu{right:0}}
+
+.bc-chat-call-button{display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:50%;background:transparent;color:var(--text,#e8f2ef);font-size:21px;cursor:pointer}
+.bc-chat-call-button:hover{background:rgba(128,160,150,.16)}
