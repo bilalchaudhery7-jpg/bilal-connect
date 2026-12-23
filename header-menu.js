@@ -64,11 +64,13 @@
   if(error)return toast('Starred messages: '+error.message);
   if(!stars?.length)return toast('You have no starred messages yet.');
   const ids=stars.map(x=>x.message_id);
-  const {data:messages,error:messageError}=await db().from('bc_messages').select('id,conversation_id,sender_id,sent_at').in('id',ids).order('sent_at',{ascending:false});
+  const {data:messages,error:messageError}=await db().from('bc_messages').select('id,conversation_id,sender_id,sent_at').in('id',ids);
   if(messageError)return toast(messageError.message);
-  const choices=(messages||[]).map((m,i)=>(i+1)+'. '+new Date(m.sent_at).toLocaleString()+' · '+m.conversation_id.slice(0,8));
+  const byId=new Map((messages||[]).map(m=>[m.id,m]));
+  const ordered=stars.map(s=>byId.get(s.message_id)).filter(Boolean);
+  const choices=ordered.map((m,i)=>(i+1)+'. '+new Date(m.sent_at).toLocaleString()+' · '+m.conversation_id.slice(0,8));
   const choice=prompt('Starred messages\\nEnter a number to open its chat:\\n\\n'+choices.join('\\n'));
-  const index=Number(choice)-1,selectedMessage=messages?.[index];
+  const index=Number(choice)-1,selectedMessage=ordered[index];
   if(selectedMessage){nav('chats');setTimeout(()=>document.querySelector('[data-conv="'+selectedMessage.conversation_id+'"]')?.click(),150)}
  }
  menu.addEventListener('click',async e=>{
