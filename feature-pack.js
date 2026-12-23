@@ -609,6 +609,7 @@
   };
   const addControls = () => {
     const statusView = $('status-view');
+    const statusNav = document.querySelector('[data-view="status"]');
     const statusMount = $('bc-status-mount');
     if (statusView && ! $('bc-status-form')) {
       const target = statusMount || statusView;
