@@ -5657,9 +5657,13 @@ window.adminLoadUsers=async function(){
         if(window.activeChat?.type==='direct') void refreshOutgoingTicks();
         void refreshUnreadBadges();
       })
-      .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',filter:'receiver_id=eq.'+me.id},()=>{
-        void markIncomingDelivered();
-        void refreshUnreadBadges();
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',filter:'receiver_id=eq.'+me.id},payload=>{
+        const message=payload?.new;
+        if(message?.id&&message.sender_id!==me.id){
+          void db.rpc('mark_message_delivered',{p_message_id:message.id})
+            .then(({error})=>{if(error)console.warn('[Delivery receipt RPC]',error.message);})
+            .catch(error=>console.warn('[Delivery receipt RPC]',error?.message||error));
+        }
       }).subscribe();
   }
 
@@ -6158,7 +6162,7 @@ startReceiptRealtime();
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{startRealtime();void syncUnread();},800));
   else setTimeout(()=>{startRealtime();void syncUnread();},800);
   // A short foreground refresh also repairs missed realtime events.
-  setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine)void syncUnread();},12000);
+  setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine)void syncUnread();},30000);
 
   if(!document.getElementById('bc-unread-sync-v5-style')){
     const style=document.createElement('style');style.id='bc-unread-sync-v5-style';
@@ -7200,5 +7204,35 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  window.addEventListener('error',()=>{if(!gate.hidden)setTimeout(recover,1500);},{once:true});
  window.addEventListener('unhandledrejection',()=>{if(!gate.hidden)setTimeout(recover,1500);},{once:true});
  console.info('[Bilal Connect] Startup watchdog active; native=',native);
+})();
+</script>
+
+<script id="bc-page-loader-coalescing-v1">
+(() => {
+  if (window.__bcPageLoaderCoalescingV1) return;
+  window.__bcPageLoaderCoalescingV1 = true;
+  const names = ['loadFeed','loadChatList','loadContacts','loadGroups','loadStatuses','loadNotifications','loadProfile'];
+  for (const name of names) {
+    const original = window[name];
+    if (typeof original !== 'function' || original.__bcCoalesced) continue;
+    let pending = null, rerun = false;
+    const wrapped = function (...args) {
+      if (pending) { rerun = true; return pending; }
+      const current = Promise.resolve().then(() => original.apply(this, args));
+      pending = current;
+      const owner = this;
+      const finish = () => {
+        if (pending === current) pending = null;
+        if (rerun) {
+          rerun = false;
+          queueMicrotask(() => { Promise.resolve(wrapped.apply(owner, args)).catch(error => console.warn('[Bilal Connect] Queued refresh failed:', name, error)); });
+        }
+      };
+      current.then(finish, finish);
+      return current;
+    };
+    wrapped.__bcCoalesced = true;
+    window[name] = wrapped;
+  }
 })();
 </script>
