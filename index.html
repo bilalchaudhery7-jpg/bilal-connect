@@ -187,7 +187,7 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
       <button id="chatBackButton" class="secondary chat-back-button" onclick="backToChatList()" aria-label="Back to chats">‹</button>
       <div id="chatHeaderAvatar" class="avatar">?</div>
       <div class="grow"><strong id="chatTitle">Select a conversation</strong><div id="chatHeaderSub" class="small muted">Bilal Connect</div></div>
-      <button class="secondary" type="button" onclick="bcRequestDevicePermissions()" title="Enable microphone and camera">🎙️ Enable</button><button class="secondary" onclick="startCall(false)" title="Voice call">☎</button><button class="secondary" onclick="startCall(true)" title="Video call">▣</button><button class="secondary" id="bcArchiveCurrentChat" type="button" onclick="archiveCurrentChat()" title="Archive this chat">📦</button><button class="secondary" onclick="loadMessages()" title="Refresh messages">↻</button>
+      <button class="secondary" type="button" onclick="bcRequestDevicePermissions()" title="Enable microphone and camera">🎙️ Enable</button><button class="secondary" onclick="startCall(false)" title="Voice call">☎</button><button class="secondary" onclick="startCall(true)" title="Video call">▣</button><button class="secondary" id="bcArchiveCurrentChat" type="button" onclick="archiveCurrentChat()" title="Archive this chat">📦</button><button class="secondary" id="bcLockCurrentChat" type="button" onclick="bcSetChatLock()" title="Lock this chat">🔒 Lock</button><button class="secondary" onclick="loadMessages()" title="Refresh messages">↻</button>
     </div>
     <div id="chatMessages" class="chatbox"><div class="empty">Kisi user ki chat select karein.</div></div>
     <div class="compose chat-compose" style="flex-wrap:wrap;align-items:center">
@@ -6693,5 +6693,46 @@ window.adminLoadUsers=async function(){
   nav.forEach(function(b){b.style.display=''});
  });
  console.info('[Bilal Connect] Settings and Archived Chats screens registered.');
+})();
+</script>
+<style id="bc-chat-lock-style">
+#bcLockCurrentChat{white-space:nowrap;font-size:12px;padding:7px 9px}
+.bc-locked-chat-notice{margin:18px auto;padding:22px 14px;text-align:center;border:1px solid var(--line);border-radius:14px;background:var(--card);max-width:420px}
+.bc-locked-chat-notice strong{display:block;font-size:18px;margin-bottom:8px}
+</style>
+<script id="bc-chat-lock-v1">
+(function(){
+ 'use strict';
+ const prefix='bc_chat_locks_v1:';
+ const unlocked=new Set();
+ const currentUser=()=>((typeof me!=='undefined'&&me)||window.me||null);
+ const currentChat=()=>((typeof activeChat!=='undefined'&&activeChat)||window.activeChat||null);
+ const chatKey=()=>{const u=currentUser(),c=currentChat();return u&&c?String(u.id)+'|'+String(c.type)+'|'+String(c.id):''};
+ const storageKey=()=>{const u=currentUser();return prefix+(u?.id||'guest')};
+ function readLocks(){try{return JSON.parse(localStorage.getItem(storageKey())||'{}')}catch(_){return {}}}
+ function writeLocks(v){localStorage.setItem(storageKey(),JSON.stringify(v))}
+ async function digest(pin){if(!window.crypto?.subtle)throw new Error('Secure PIN storage is not supported by this browser.');const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin));return Array.from(new Uint8Array(hash)).map(x=>x.toString(16).padStart(2,'0')).join('')}
+ function clearChatView(message){const box=document.getElementById('chatMessages');if(box)box.innerHTML='<div class="bc-locked-chat-notice"><strong>🔒 Chat locked</strong><span>'+message+'</span></div>'}
+ window.bcSetChatLock=async function(){
+   const key=chatKey();if(!key)return toast('Pehle chat select karein.');
+   const locks=readLocks();
+   if(locks[key]){if(!confirm('Is chat ka lock remove karna hai?'))return;delete locks[key];writeLocks(locks);unlocked.delete(key);toast('Chat lock removed on this device.');return}
+   const pin=prompt('Is chat ke liye 4 se 8 digit PIN banayein:');if(pin===null)return;
+   if(!/^\d{4,8}$/.test(pin))return toast('PIN 4 se 8 digits ka hona chahiye.');
+   const again=prompt('PIN dobara enter karein:');if(again===null)return;if(pin!==again)return toast('PIN match nahi hua.');
+   try{locks[key]={hash:await digest(pin),created_at:new Date().toISOString()};writeLocks(locks);unlocked.delete(key);clearChatView('PIN set ho gaya. Chat dobara kholne ke liye PIN enter karein.');toast('Chat PIN lock enabled.');}
+   catch(e){toast(e.message||'PIN set nahi ho saka.')}
+ };
+ window.bcUnlockChat=async function(){
+   const key=chatKey(),lock=readLocks()[key];if(!lock)return true;
+   const pin=prompt('🔒 Locked chat — apna PIN enter karein:');if(pin===null)return false;
+   try{if(await digest(pin)!==lock.hash){toast('Wrong PIN. Chat locked rahegi.');return false}unlocked.add(key);return true}
+   catch(e){toast(e.message||'PIN verify nahi hua.');return false}
+ };
+ const oldLoad=window.loadMessages;
+ if(typeof oldLoad==='function')window.loadMessages=async function(){const key=chatKey(),lock=readLocks()[key];if(lock&&!unlocked.has(key)){clearChatView('Is conversation ko dekhne ke liye PIN unlock karein.');if(!await window.bcUnlockChat()){clearChatView('PIN ke baghair messages nahi dikhaye jayenge.');return}}return oldLoad.apply(this,arguments)};
+ const oldBack=window.backToChatList;
+ window.backToChatList=function(){const key=chatKey();if(key)unlocked.delete(key);if(typeof oldBack==='function')return oldBack.apply(this,arguments);document.querySelector('.whatsapp-chat-shell')?.classList.remove('mobile-chat-open')};
+ document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){const key=chatKey();if(key)unlocked.delete(key)}});
 })();
 </script>
