@@ -84,6 +84,8 @@ jobs:
             ['website session is not forcibly cleared on reload',!html.includes('Browser session cleared; login required.')],
             ['auth refresh does not start a second startup restore',html.includes("event!=='SIGNED_IN'&&event!=='SIGNED_OUT'")],
             ['receipt startup initialization is idempotent',html.includes('window.__bcReceiptStartupUser===uid')],
+            ['video observer is scoped to feed and status containers',html.includes('videoObserver.observe(root')&&!html.includes('.observe(document.documentElement')],
+            ['applied post privacy SQL migration is tracked',require('fs').existsSync('supabase/migrations/20261223050640_repair_post_privacy_and_remove_duplicate_role_guards.sql')],
             ['native and web OneSignal entrypoints are both wired',html.includes('onesignal-native.js')&&html.includes('onesignal-client.js')]
           ];
           for(const [name,ok] of runtimeChecks){console.log((ok?'PASS ':'FAIL ')+name);if(!ok)process.exitCode=1;}
