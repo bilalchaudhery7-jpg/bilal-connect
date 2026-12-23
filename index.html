@@ -6849,3 +6849,38 @@ window.adminLoadUsers=async function(){
  window.bcRunChatControl=async function(action){const menu=$('bcChatControlsMenu');if(menu)menu.hidden=true;if(action==='archived'){window.go?.('archived');return;}await runBulk(action);};
 })();
 </script>
+
+<style id="bc-inline-chat-actions-v1">
+#chatList .bc-inline-actions{display:flex;flex-direction:column;gap:5px;align-items:stretch;margin-left:auto;flex:0 0 auto}
+#chatList .bc-inline-actions button{font-size:11px;line-height:1.15;padding:6px 8px;min-height:29px;border-radius:8px;white-space:nowrap}
+#chatList .bc-inline-actions .bc-lock-action{background:#e8f4f1;color:#075e54;border:1px solid #b7d8d0}
+#chatList .bc-inline-actions .bc-archive-action{background:#f1f2f4;color:#344054;border:1px solid #d8dde3}
+body.dark-mode #chatList .bc-inline-actions .bc-lock-action{background:#203b36;color:#d8f3ec;border-color:#315e54}
+body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343b;color:#e9edef;border-color:#46545d}
+#chatList .bc-chat-pick{display:none!important}
+@media(max-width:430px){#chatList .bc-inline-actions button{font-size:10px;padding:5px 6px}}
+</style>
+<script id="bc-inline-chat-actions-v1">
+(function(){
+ const host=document.getElementById('chatList');if(!host)return;
+ function decorateRows(){
+  host.querySelectorAll('.chat-row').forEach(row=>{
+   const onclick=row.getAttribute('onclick')||'';
+   const match=onclick.match(/(openDirectChat|openGroupChat)\(['"]([^'"]+)['"]\)/);
+   if(!match||row.querySelector('.bc-inline-actions'))return;
+   const kind=match[1]==='openGroupChat'?'group':'direct',id=String(match[2]);
+   row.dataset.bcChatKind=kind;row.dataset.bcChatId=id;
+   const actions=document.createElement('div');actions.className='bc-inline-actions';
+   const lock=document.createElement('button');lock.type='button';lock.className='bc-lock-action';lock.textContent='🔒 Lock Chat';
+   const archive=document.createElement('button');archive.type='button';archive.className='bc-archive-action';archive.textContent='📦 Archive';
+   const setCurrent=()=>{const c={type:kind,id};if(typeof activeChat!=='undefined')activeChat=c;window.activeChat=c;};
+   lock.addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();setCurrent();await window.bcSetChatLock?.();});
+   archive.addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();setCurrent();await window.archiveCurrentChat?.();});
+   actions.append(lock,archive);row.appendChild(actions);
+  });
+ }
+ new MutationObserver(decorateRows).observe(host,{childList:true,subtree:true});
+ decorateRows();
+ window.addEventListener('load',decorateRows);
+})();
+</script>
