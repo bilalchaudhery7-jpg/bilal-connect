@@ -238,7 +238,9 @@ async function loadMessages(){
    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(btn.dataset.iv)},raw,await file.arrayBuffer());
    const mime=btn.dataset.type&&btn.dataset.type!=='application/octet-stream'?btn.dataset.type:(el.tagName==='IMG'?'image/jpeg':el.tagName==='VIDEO'?'video/mp4':'audio/webm');
    const url=URL.createObjectURL(new Blob([plain],{type:mime}));
-   el.controls=el.tagName!=='IMG';el.preload='metadata';el.src=url;el.dataset.objectUrl=url;el.load();
+   el.controls=el.tagName!=='IMG';el.preload='metadata';
+   el.addEventListener('error',()=>{btn.hidden=false;},{once:true});
+   el.src=url;el.dataset.objectUrl=url;el.load();
    // Keep the original download as a fallback only; normal media plays inline like WhatsApp.
    btn.hidden=true;
    el.classList.remove('bc-media-loading');
