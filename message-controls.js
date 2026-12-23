@@ -38,6 +38,27 @@
         }
       }
       const {data:settings}=await db().from('bc_user_settings').select('read_receipts_enabled').eq('user_id',me.id).maybeSingle();
+      const idsOwn=bubbles.filter(b=>b.classList.contains('mine')).map(b=>b.dataset.messageId);
+      if(idsOwn.length) {
+        const {data:receipts}=await db().from('bc_message_receipts').select('message_id,read_at,delivered_at').in('message_id',idsOwn);
+        const byMessage=new Map((receipts||[]).map(r=>[r.message_id,r]));
+        for(const bubble of bubbles.filter(b=>b.classList.contains('mine'))) {
+          let status=bubble.querySelector('.bc-receipt-status');
+          if(!status){status=document.createElement('small');status.className='bc-receipt-status';bubble.append(status);}
+          const receipt=byMessage.get(bubble.dataset.messageId);
+          status.textContent=receipt?.read_at?' ✓✓':receipt?.delivered_at?' ✓':'';
+          status.title=receipt?.read_at?'Read':receipt?.delivered_at?'Delivered':'Sent';
+        }
+      }
+      const {data:replyRows}=await db().from('bc_messages').select('id,reply_to').in('id',bubbles.map(b=>b.dataset.messageId)).not('reply_to','is',null);
+      for(const row of replyRows||[]) {
+        const bubble=bubbles.find(b=>b.dataset.messageId===row.id);
+        if(!bubble||bubble.querySelector('.bc-reply-preview'))continue;
+        const {data:parent}=await db().from('bc_messages').select('id,conversation_id,sender_id,ciphertext,nonce').eq('id',row.reply_to).maybeSingle();
+        const preview=document.createElement('small');preview.className='bc-reply-preview';preview.textContent='↪ Replying to a message';
+        if(parent){try{preview.textContent='↪ '+(await decrypt(parent)).slice(0,90)}catch{}}
+        bubble.insertBefore(preview,bubble.firstChild);
+      }
       if(settings?.read_receipts_enabled!==false && bubbles.length) {
         const ids=bubbles.filter(b=>!b.classList.contains('mine')).map(b=>b.dataset.messageId);
         if(ids.length) {
