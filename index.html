@@ -285,7 +285,6 @@ for(const [key,getValue,setValue] of [
  catch(error){console.error('[Bilal Connect] State bridge failed:',key,error);}
 }
 window.toast=toast;
-window.go=go;
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -444,14 +443,15 @@ function closeModal(){$("modal").classList.add("hidden")}
 async function init(){
  if(SUPABASE_ANON_KEY.includes("PASTE_")){console.warn("Add Supabase Publishable key before using the app.");return;}
  window.db.auth.onAuthStateChange(async(event,session)=>{
-  if(event==='INITIAL_SESSION')return;
+  // INITIAL_SESSION and TOKEN_REFRESHED are handled by the single startup restore.
+  if(event!=='SIGNED_IN'&&event!=='SIGNED_OUT')return;
   if(session?.user&&!me){
    const email=String(session.user.email||'');
    if(!/^[^\\s@]+@gmail\\.com$/i.test(email)||!session.user.email_confirmed_at){setTimeout(()=>window.db.auth.signOut(),0);return;}
    me=session.user;
    try{await ensureProfile();showApp();}catch(error){console.error('[Bilal Connect] Sign-in profile setup failed:',error);toast('Profile load failed. Please retry.');}
   }else if(!session&&me){
-   me=null;myProfile=null;window.__bcInitialLoadsUser=null;
+   me=null;myProfile=null;window.__bcInitialLoadsUser=null;window.__bcReceiptStartupUser=null;
    $("appView").classList.add("hidden");$("authView").classList.remove("hidden");$("settingsTopBtn").classList.add("hidden");
    const gate=$("bcStartupGate");if(gate)gate.hidden=true;
   }
@@ -5545,16 +5545,24 @@ window.adminLoadUsers=async function(){
     if(receiptChannel) db.removeChannel(receiptChannel);
     receiptOwner=me.id;
     receiptChannel=db.channel('bc-receipt-delivery-'+me.id)
-      .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',filter:'receiver_id=eq.'+me.id},()=>{
-        void markIncomingDelivered();
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',filter:'receiver_id=eq.'+me.id},payload=>{
+        const message=payload?.new;
+        if(message?.id&&message.sender_id!==me.id){
+          void db.rpc('mark_message_delivered',{p_message_id:message.id})
+            .then(({error})=>{if(error)console.warn('[Delivery receipt RPC]',error.message);})
+            .catch(error=>console.warn('[Delivery receipt RPC]',error?.message||error));
+        }
       }).subscribe();
   }
 
   const oldShowApp=window.showApp;
   if(typeof oldShowApp==='function') window.showApp=function(){
     const result=oldShowApp.apply(this,arguments);
+    const uid=window.me?.id;
+    if(!uid||window.__bcReceiptStartupUser===uid)return result;
+    window.__bcReceiptStartupUser=uid;
     startReceiptRealtime();
-    setTimeout(()=>{void markIncomingDelivered();},800);
+    setTimeout(()=>{if(window.me?.id===uid)void markIncomingDelivered();},800);
     return result;
   };
 
