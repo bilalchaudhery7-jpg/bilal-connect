@@ -453,3 +453,45 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 /* Ensure hidden chat rows stay hidden despite the flex row styling. */
 #side-list .person[hidden]{display:none!important}
 #favorite-current-chat[aria-pressed="true"]{color:#d6a72c;font-weight:700}
+
+
+/* Final chat readability + persistent dark/white appearance modes */
+:root,[data-theme="dark"]{
+ color-scheme:dark;
+ --bg:#0b141a;--panel:#111b21;--line:#2a3942;--ink:#e9edef;--muted:#aebac1;
+}
+[data-theme="dark"] body{background:#0b141a;color:#e9edef}
+[data-theme="dark"] .messages{background:#0b141a!important;color:#e9edef}
+[data-theme="dark"] .bubble{background:#202c33!important;color:#f1f5f6!important;border:1px solid #34434c!important;box-shadow:0 1px 2px #0008}
+[data-theme="dark"] .bubble.mine{background:#075e4f!important;color:#f3fff9!important;border-color:#087c68!important}
+[data-theme="dark"] .bubble time,[data-theme="dark"] .message-tool,[data-theme="dark"] .reaction-summary{color:#c4d0d5!important}
+[data-theme="dark"] .chat-head,[data-theme="dark"] .composer{background:#172229!important;color:#f1f5f6!important;border-color:#2a3942!important}
+[data-theme="dark"] .composer input{background:#202c33!important;color:#f1f5f6!important;border:1px solid #34434c!important}
+[data-theme="dark"] .message-tool:hover{background:#34434c!important;color:#fff!important}
+[data-theme="light"]{color-scheme:light;--bg:#f0f2f5;--panel:#fff;--line:#d9e1e5;--ink:#172b2a;--muted:#60747d}
+[data-theme="light"] body{background:#f0f2f5!important;color:#172b2a!important}
+[data-theme="light"] .topbar,[data-theme="light"] .sidebar,[data-theme="light"] .conversation,[data-theme="light"] .people-view{background:#fff!important;color:#172b2a!important}
+[data-theme="light"] .workspace{background:#fff!important}
+[data-theme="light"] .side-heading,[data-theme="light"] .chat-head,[data-theme="light"] .composer{background:#f0f2f5!important;color:#172b2a!important;border-color:#d9e1e5!important}
+[data-theme="light"] .person,[data-theme="light"] .person strong,[data-theme="light"] #chat-title{color:#172b2a!important}
+[data-theme="light"] .person small,[data-theme="light"] .muted,[data-theme="light"] .chat-head small{color:#60747d!important}
+[data-theme="light"] .messages{background:#efeae2!important;color:#172b2a!important}
+[data-theme="light"] .bubble{background:#fff!important;color:#172b2a!important;border:1px solid #e0e5e8!important;box-shadow:0 1px 2px #00000012}
+[data-theme="light"] .bubble.mine{background:#d9fdd3!important;color:#173b2a!important;border-color:#c7edc1!important}
+[data-theme="light"] .bubble time,[data-theme="light"] .message-tool,[data-theme="light"] .reaction-summary{color:#52645f!important}
+[data-theme="light"] .composer input,[data-theme="light"] input,[data-theme="light"] textarea,[data-theme="light"] select{background:#fff!important;color:#172b2a!important;border-color:#d5dfe2!important}
+[data-theme="light"] .nav-tabs{background:#fff!important;border-color:#d9e1e5!important}
+[data-theme="light"] .nav{color:#60747d!important}
+[data-theme="light"] .nav.active{background:#e7f5ef!important;color:#087c68!important}
+[data-theme="light"] .wa-filter{color:#52645f!important;border-color:#d5dfe2!important}
+[data-theme="light"] .wa-filter.active{background:#e1f4eb!important;color:#087c68!important;border-color:#b8e3d2!important}
+[data-theme="light"] .archived-row,[data-theme="light"] .ghost{color:#087c68!important}
+[data-theme="light"] .bc-status-item,[data-theme="light"] .bc-admin-stat,[data-theme="light"] .settings-profile-card,[data-theme="light"] .settings-chat-actions{background:#f7faf9!important;color:#172b2a!important;border-color:#d9e1e5!important}
+[data-theme="light"] .top-icon-button{color:#087c68!important}
+.bc-theme-setting{display:grid;gap:10px;padding:14px;margin:12px 0;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--ink)}
+.bc-theme-options{display:flex;gap:9px;flex-wrap:wrap}
+.bc-theme-choice{flex:1 1 145px;padding:11px 14px;border:1px solid var(--line);border-radius:11px;background:transparent;color:var(--ink)}
+.bc-theme-choice[aria-pressed="true"]{background:#0b3b31;color:#d9fdd3;border-color:#00a884}
+[data-theme="light"] .bc-theme-choice[aria-pressed="true"]{background:#e1f4eb;color:#087c68;border-color:#9bd7c1}
+.bc-theme-setting small{line-height:1.45}
+@media(max-width:760px){.bubble{max-width:88%;padding:10px 12px}.bc-theme-options{display:grid;grid-template-columns:1fr 1fr}}
