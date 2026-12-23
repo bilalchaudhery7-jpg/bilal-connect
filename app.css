@@ -18,3 +18,9 @@
 .bc-status-form select{border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;color:var(--ink)}
 .bc-status-item{padding:14px;margin:10px 0;border:1px solid var(--line);border-radius:14px;background:#fbfdfc;overflow-wrap:anywhere}
 .bc-status-item p{white-space:pre-wrap}
+
+
+.message-tools{display:flex;justify-content:flex-end;gap:4px;margin-top:3px}
+.message-tool{background:transparent;color:var(--muted);padding:2px 6px;font-size:13px;border-radius:6px}
+.message-tool:hover{background:#e8f4f1;color:var(--green)}
+.reaction-summary{display:block;color:var(--green);font-size:11px;margin-top:4px}
