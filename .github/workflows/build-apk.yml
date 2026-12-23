@@ -2,9 +2,6 @@
 name: Build Bilal Connect APK
 
 on:
-  push:
-    branches:
-      - rebuild-new-site
   workflow_dispatch:
 
 permissions:
