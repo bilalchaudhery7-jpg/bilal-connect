@@ -220,7 +220,7 @@ body.bc-browser-web #bcWebApkDownload{display:inline-flex!important;align-items:
     </div>
   </div>
 </div>
-<p class="small muted">Messages Supabase mein save hote hain. Genuine end-to-end encryption is version mein enabled nahi hai.</p>
+<p class="small muted" id="bcE2eeStatus">🔒 E2EE setup pending — plaintext message aur attachment sending is staging build mein blocked hai. Enable tabhi hoga jab verified encryption adapter initialize ho.</p>
 </section>
 <section id="page-contacts" class="section"><div class="card"><h2>Contacts</h2><div class="grid2"><input id="contactPhone" type="email" placeholder="User Gmail address"><input id="contactName" placeholder="Contact name"></div><button style="margin-top:9px" onclick="addContact()">Add Gmail contact</button></div><div class="card"><h3>Registered users</h3><p class="small muted">Users ki profile photo aur naam. Kisi ko email se dhoond kar message karein.</p><div class="field"><input id="directorySearch" type="email" placeholder="Enter exact Gmail address" onkeydown="if(event.key==='Enter')searchRegisteredUsers()"><button onclick="searchRegisteredUsers()">Search user</button></div><div id="userDirectory"></div></div><div class="card" id="contactsList"></div></section>
 <section id="page-groups" class="section"><div class="card"><h2>Groups</h2><input id="groupName" placeholder="Group name"><button style="margin-top:9px" onclick="createGroup()">Create group</button></div><div class="card" id="groupsList"></div></section>
@@ -354,7 +354,17 @@ function chooseChat(id,name){activeChat={type:"direct",id,name};$("chatTitle").t
 function chooseGroupChat(id,name){activeChat={type:"group",id,name};$("chatTitle").textContent=name;loadMessages();subscribeChat()}
 async function loadMessages(){if(!activeChat)return;let q=window.db.from("chat_messages").select("*").order("created_at",{ascending:true}).limit(100);q=activeChat.type==="direct"?q.or(`and(sender_id.eq.${me.id},receiver_id.eq.${activeChat.id}),and(sender_id.eq.${activeChat.id},receiver_id.eq.${me.id})`):q.eq("group_id",activeChat.id);const {data,error}=await q;if(error){$("chatMessages").innerHTML=`<p class="error">${window.escHtml(error.message)}</p>`;return}$("chatMessages").innerHTML=(data||[]).map(m=>`<div class="bubble ${m.sender_id===me.id?"mine":""}">${m.deleted_at?"<i>Message deleted</i>":esc(m.encrypted_content)}<div class="small muted">${new Date(m.created_at).toLocaleTimeString()} ${m.edited_at?"· edited":""}</div>${m.sender_id===me.id&&!m.deleted_at?`<button class="secondary small" onclick="editMessage('${m.id}','${esc(m.encrypted_content)}')">Edit</button> <button class="secondary small" onclick="deleteMessage('${m.id}')">Delete</button>`:""}</div>`).join("")||'<div class="empty">No messages yet.</div>';$("chatMessages").scrollTop=$("chatMessages").scrollHeight}
 function subscribeChat(){if(chatChannel)window.db.removeChannel(chatChannel);chatChannel=window.db.channel("chat-"+activeChat.id).on("postgres_changes",{event:"*",schema:"public",table:"chat_messages"},()=>loadMessages()).subscribe()}
-async function sendMessage(){if(!activeChat)return toast("Pehle chat select karein");const content=$("messageText").value.trim();if(!content)return;const payload={sender_id:me.id,encrypted_content:content,message_type:"text"};if(activeChat.type==="direct")payload.receiver_id=activeChat.id;else payload.group_id=activeChat.id;const {error}=await window.db.from("chat_messages").insert(payload);if(error)return toast(error.message);$("messageText").value="";loadMessages()}
+// E2EE fail-closed gate: legacy chat_messages stores plaintext despite its encrypted_content column name.
+async function sendMessage(){
+  if(!activeChat)return toast("Pehle chat select karein");
+  if(window.BC_E2EE_READY!==true){
+    toast("Security lock: E2EE abhi setup nahi hui. Message send nahi hua.");
+    console.warn("[Bilal Connect] Blocked plaintext send: E2EE is not initialized.");
+    return;
+  }
+  // The E2EE protocol adapter must replace this function before enabling BC_E2EE_READY.
+  toast("E2EE adapter unavailable. Message send nahi hua.");
+}
 async function editMessage(id,oldText){const value=prompt("Edit message:",oldText);if(value===null||!value.trim())return;const {error}=await window.db.from("chat_messages").update({encrypted_content:value.trim(),edited_at:new Date().toISOString()}).eq("id",id).eq("sender_id",me.id);if(error)toast(error.message);loadMessages()}
 async function deleteMessage(id){if(!confirm("Delete this message?"))return;const {error}=await window.db.from("chat_messages").update({deleted_at:new Date().toISOString(),encrypted_content:""}).eq("id",id).eq("sender_id",me.id);if(error)toast(error.message);loadMessages()}
 async function createGroup(){const name=$("groupName").value.trim();if(!name)return toast("Group name required");const {data,error}=await window.db.from("groups").insert({name,creator_id:me.id}).select().single();if(error)return toast(error.message);$("groupName").value="";toast("Group created");loadGroups();if(data)activeChat={type:"group",id:data.id,name:data.name}}
@@ -1511,6 +1521,12 @@ async function bcUploadWithRetry(path, body, options={}){
   throw lastError instanceof Error?lastError:new Error(message);
 }
 async function sendChatAttachment(input){
+  if(window.BC_E2EE_READY!==true){
+    toast('Security lock: attachment encryption abhi ready nahi. File upload nahi hui.');
+    console.warn('[Bilal Connect] Blocked plaintext attachment upload: E2EE is not initialized.');
+    if(input)input.value='';
+    return;
+  }
   const file=input.files?.[0];if(!file||!activeChat)return;
   if(!me){toast('Pehle login karein');input.value='';return;}
   if(file.size>50*1024*1024){toast('Attachment 50 MB se chhoti honi chahiye');input.value='';return;}
