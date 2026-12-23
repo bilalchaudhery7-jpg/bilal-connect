@@ -1,8 +1,7 @@
 -- Bilal Connect additive performance and chat-interaction migration.
 -- Safe to re-run; no existing messages, users, or conversations are deleted.
 
-create index if not exists bc_conversation_members_user_conversation_idx
-  on public.bc_conversation_members(user_id, conversation_id);
+-- Existing bc_members_user_idx already covers (user_id, conversation_id); do not duplicate it.
 create index if not exists bc_conversations_updated_at_idx
   on public.bc_conversations(updated_at desc);
 create index if not exists bc_messages_conversation_sent_at_idx
@@ -43,12 +42,12 @@ create policy "Conversation members can read message reactions"
 drop policy if exists "Members can add own message reactions" on public.bc_message_reactions;
 create policy "Members can add own message reactions"
   on public.bc_message_reactions for insert to authenticated
-  with check (user_id = auth.uid() and exists (select 1 from public.bc_messages m where m.id = message_id and public.bc_is_member(m.conversation_id)));
+  with check (user_id = (select auth.uid()) and exists (select 1 from public.bc_messages m where m.id = message_id and public.bc_is_member(m.conversation_id)));
 
 drop policy if exists "Users can remove own message reactions" on public.bc_message_reactions;
 create policy "Users can remove own message reactions"
   on public.bc_message_reactions for delete to authenticated
-  using (user_id = auth.uid());
+  using (user_id = (select auth.uid()));
 grant select, insert, delete on public.bc_message_reactions to authenticated;
 
 create table if not exists public.bc_user_settings (
@@ -63,7 +62,7 @@ alter table public.bc_user_settings enable row level security;
 drop policy if exists "Users can read own settings" on public.bc_user_settings;
 create policy "Users can read own settings" on public.bc_user_settings for select to authenticated using (user_id = auth.uid());
 drop policy if exists "Users can create own settings" on public.bc_user_settings;
-create policy "Users can create own settings" on public.bc_user_settings for insert to authenticated with check (user_id = auth.uid());
+create policy "Users can create own settings" on public.bc_user_settings for insert to authenticated with check (user_id = (select auth.uid()));
 drop policy if exists "Users can update own settings" on public.bc_user_settings;
 create policy "Users can update own settings" on public.bc_user_settings for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 grant select, insert, update on public.bc_user_settings to authenticated;
