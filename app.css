@@ -698,3 +698,5 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 .bc-admin-call-row .meta{min-width:0}
 .bc-admin-call-row .meta small{display:block}
 #bc-admin-delete-all-calls:disabled,#bc-call-delete-selected:disabled{opacity:.48;cursor:not-allowed}
+
+.bc-app-lock-row{width:calc(100% - 24px);margin:4px 12px 8px;display:flex;align-items:center;gap:10px;text-align:left;background:#f1f5f4;color:var(--ink);border:1px solid var(--line)}.bc-app-lock-row strong{flex:1}.bc-app-lock-row small{color:var(--muted);font-weight:700}.bc-app-lock-row.selected{background:#e2f2ed;border-color:var(--green2);color:var(--green)}
