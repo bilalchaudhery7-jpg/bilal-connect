@@ -350,3 +350,7 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 .bc-profile-loading{padding:30px;color:var(--muted)}
 #chat-title,#peer-avatar{cursor:pointer}
 @media(max-width:600px){.topbar{height:58px;padding:0 12px}.workspace{height:calc(100dvh - 58px)}.bc-profile-page{padding:16px}.bc-profile-avatar{width:72px;height:72px}}
+
+.bc-profile-avatar{overflow:hidden}
+.bc-profile-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.bc-profile-photo-actions{margin:12px 0}
