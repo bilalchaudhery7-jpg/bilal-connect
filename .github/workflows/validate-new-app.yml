@@ -1,0 +1,49 @@
+name: Validate New Bilal Connect
+on:
+  push:
+    branches: [rebuild-new-site]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Syntax checks
+        run: |
+          node --check app.js
+          node --check sw.js
+      - name: HTML and asset checks
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Check(HTMLParser):
+              def __init__(self): super().__init__(); self.ids=set(); self.scripts=[]; self.styles=[]
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if 'id' in a:
+                      if a['id'] in self.ids: raise ValueError('Duplicate id: '+a['id'])
+                      self.ids.add(a['id'])
+                  if tag=='script' and a.get('src'): self.scripts.append(a['src'])
+                  if tag=='link' and a.get('rel')=='stylesheet': self.styles.append(a.get('href'))
+          p=Check(); p.feed(Path('index.html').read_text())
+          for asset in p.scripts+p.styles:
+              if asset.startswith('./') and not Path(asset[2:]).exists(): raise SystemExit('Missing asset: '+asset)
+          for required in ['auth','app','auth-form','google-login','side-list','messages','composer']:
+              if required not in p.ids: raise SystemExit('Missing required element: '+required)
+          print('HTML structure and local assets passed')
+          PY
+      - name: Required integration checks
+        run: |
+          grep -q 'bc_create_conversation' app.js
+          grep -q 'bc_message_envelopes' app.js
+          grep -q 'signed_prekey_signature' app.js
+          grep -q 'signInWithOAuth' app.js
+          grep -q 'persistSession:true' app.js
+          echo "Supabase auth, conversation, encrypted-envelope and session wiring found"
