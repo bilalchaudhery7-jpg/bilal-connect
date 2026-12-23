@@ -684,3 +684,17 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 
 /* WhatsApp-style status interactions and message reply preview */
 .bc-status-actions button{border:1px solid #2a3942;border-radius:999px;padding:7px 12px;color:#d7e2e7;background:#202c33;cursor:pointer}.bc-status-actions button[aria-pressed="true"]{color:#ff6b83;border-color:#7b3948;background:#35232b}.bc-status-comments{display:grid;gap:8px;margin-top:10px}.bc-status-comment{padding:9px 11px;border-radius:10px;background:#202c33}.bc-status-comment p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.bc-status-comment small{color:#8696a0;font-size:11px}.bc-status-comment-form{display:flex;gap:8px;margin-top:10px}.bc-status-comment-form input{min-width:0;flex:1;padding:10px 12px;border:1px solid #2a3942;border-radius:999px;background:#111b21;color:#e9edef}.bc-status-comment-form button{padding:9px 16px}.bc-reply-composer-preview{display:flex;align-items:center;gap:10px;padding:9px 12px;margin:0 0 8px;border-left:3px solid #00a884;border-radius:8px;background:#202c33;color:#e9edef}.bc-reply-composer-preview strong{font-size:12px;color:#00a884;white-space:nowrap}.bc-reply-composer-preview span{min-width:0;flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bc-reply-composer-preview button{border:0;background:transparent;color:#e9edef;font-size:20px;cursor:pointer}
+
+
+/* WhatsApp-style bulk call-history selection */
+.bc-call-bulkbar,.bc-admin-call-select-all{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;margin:10px 0;border:1px solid var(--border,#2b3b42);border-radius:14px;background:var(--surface,#142127)}
+.bc-call-bulkbar label,.bc-admin-call-select-all,.bc-call-select-row{display:flex;align-items:center;gap:10px;cursor:pointer}
+.bc-call-select-list,.bc-admin-call-list{display:grid;gap:8px}
+.bc-call-select-row{width:100%;padding:4px}
+.bc-call-select-row span{display:grid;gap:5px}
+.bc-call-select-row small{display:block;color:var(--muted,#9aabb2)}
+.bc-call-select-row input,.bc-call-bulkbar input,.bc-admin-call-select-all input,.bc-admin-call-row input{width:18px;height:18px;accent-color:#20c879;flex:0 0 auto}
+.bc-admin-call-row{display:flex;align-items:center;gap:12px;flex:1;min-width:0;cursor:pointer}
+.bc-admin-call-row .meta{min-width:0}
+.bc-admin-call-row .meta small{display:block}
+#bc-admin-delete-all-calls:disabled,#bc-call-delete-selected:disabled{opacity:.48;cursor:not-allowed}
