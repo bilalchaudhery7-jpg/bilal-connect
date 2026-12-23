@@ -274,3 +274,12 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
  .chat-head{padding:10px}.messages{padding:12px}
  .composer{padding:9px}
 }
+
+
+/* Requested navigation cleanup: remove duplicated heading shortcuts and move Settings to the header. */
+.side-heading{display:none!important}
+.sidebar>.nav-tabs .nav[data-view="settings"]{display:none!important}
+.settings-account-actions{max-width:560px;margin:22px 0;padding-top:18px;border-top:1px solid #2a3942}
+.settings-account-actions .danger{background:#b42318;color:#fff;padding:11px 18px;border-radius:10px}
+.top-actions #top-settings{background:#103d34;color:#00a884;border:1px solid #24584e;border-radius:22px;padding:8px 15px;font-weight:700}
+@media(max-width:760px){.top-actions #top-settings{font-size:13px;padding:8px 12px}}
