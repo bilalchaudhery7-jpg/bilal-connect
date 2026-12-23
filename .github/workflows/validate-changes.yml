@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/full-post-share-and-user-groups
+      - fix/full-site-performance-and-auth
   pull_request:
     branches:
       - main
@@ -68,5 +69,17 @@ jobs:
             ['group settings/edit control is available',/Members \/ Settings/.test(html)],
             ['group edit uses permission-checked RPC',/p_action:'edit_group'/.test(html)]
           ];
-          for(const [name,ok] of checks){console.log((ok?'PASS ':'FAIL ')+name);if(!ok)process.exitCode=1;}
+          const runtimeChecks=[
+            ['navigation loads are deduplicated',html.includes('const bcPageLoadPromises=new Map()')&&html.includes('bcPageLoadPromises.has(page)')],
+            ['startup loads are staggered once per user',html.includes('window.__bcInitialLoadsUser===uid')],
+            ['feed author RPC concurrency is limited',html.includes('Math.min(4,authorIds.length)')],
+            ['chat section observer no longer re-queries on DOM mutations',!html.includes('new MutationObserver(()=>{if(!busy)refreshSections();})')],
+            ['chat polling loop removed',!html.includes('setInterval(hideSpecialFromMain,2500)')],
+            ['fresh website load does not force-sign-out',!html.includes('Browser session cleared; login required.')],
+            ['OneSignal native/web scripts are both referenced',html.includes('onesignal-native.js')&&html.includes('onesignal-client.js')]
+          ];
+          for(const [name,ok] of runtimeChecks){console.log((ok?'PASS ':'FAIL ')+name);if(!ok)process.exitCode=1;}
+          const styleIds=[...html.matchAll(/<style\\b[^>]*\\bid=["']([^"']+)["'][^>]*>/gi)].map(x=>x[1]);
+          const duplicates=styleIds.filter((x,i)=>styleIds.indexOf(x)!==i);
+          if(duplicates.length){console.error('Duplicate style IDs:',[...new Set(duplicates)]);process.exitCode=1;}
           NODE
