@@ -2,7 +2,7 @@
 -- Deleting a call session cascades to its call signals and participant rows.
 create or replace function public.bc_admin_list_calls(p_limit integer default 100)
 returns table(id uuid,call_type text,status text,initiator_name text,created_at timestamptz)
-language plpgsql stable security definer set search_path=public,pg_temp as $$
+language plpgsql stable security definer set search_path='' as $$
 begin
   if not public.bc_is_admin() then
     raise exception 'admin access required' using errcode='42501';
@@ -19,7 +19,7 @@ end $$;
 
 create or replace function public.bc_admin_delete_call(p_call_id uuid)
 returns boolean
-language plpgsql security definer set search_path=public,pg_temp as $$
+language plpgsql security definer set search_path='' as $$
 begin
   if not public.bc_is_admin() then
     raise exception 'admin access required' using errcode='42501';
@@ -30,7 +30,7 @@ end $$;
 
 create or replace function public.bc_admin_delete_all_calls()
 returns integer
-language plpgsql security definer set search_path=public,pg_temp as $$
+language plpgsql security definer set search_path='' as $$
 declare deleted_count integer;
 begin
   if not public.bc_is_admin() then
