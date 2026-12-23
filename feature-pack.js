@@ -412,22 +412,27 @@
     if (!files.length) {
       await publishStatus({ text, audience, selected });
     } else {
-      let completed = 0;
-      try {
-        for (let index = 0; index < files.length; index++) {
-          const submit = $('bc-status-form')?.querySelector('button[type="submit"]');
-          if (submit) submit.textContent = 'Uploading ' + (index + 1) + ' of ' + files.length + '…';
+      let completed = 0, uploadError = null;
+      for (let index = 0; index < files.length; index++) {
+        const submit = $('bc-status-form')?.querySelector('button[type="submit"]');
+        if (submit) submit.textContent = 'Uploading ' + (index + 1) + ' of ' + files.length + '…';
+        try {
           await publishStatus({ text, file: files[index], audience, selected, refresh: false, notify: false });
           completed++;
-        }
-      } finally {
-        if (completed) {
-          toast(completed === files.length
-            ? files.length + (files.length === 1 ? ' status shared.' : ' statuses shared.') + ' Each expires 24 hours after upload.'
-            : completed + ' of ' + files.length + ' statuses shared. Please reselect files that did not upload.');
-          await loadStatuses();
-        }
+        } catch (error) { uploadError = error; break; }
       }
+      if (completed) await loadStatuses();
+      if (uploadError) {
+        if (!completed) throw uploadError;
+        toast(completed + ' of ' + files.length + ' statuses shared. The remaining files were not uploaded: ' + (uploadError.message || 'upload failed'));
+        $('bc-status-text').value = '';
+        if (picker) picker.value = '';
+        if ($('bc-status-file-name')) $('bc-status-file-name').textContent = 'No photo or video selected';
+        $('bc-status-preview')?.replaceChildren();
+        clearStatusPreviewUrls();
+        return;
+      }
+      toast(files.length + (files.length === 1 ? ' status shared.' : ' statuses shared.') + ' Each expires 24 hours after upload.');
     }
     $('bc-status-text').value = '';
     if (picker) picker.value = '';
