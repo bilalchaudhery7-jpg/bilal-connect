@@ -537,33 +537,38 @@
   window.BC_LOAD_COMMUNITIES = loadCommunities;
   window.BC_LOAD_CALLS = loadCallHistory;
   const chatLockKey = id => 'bc-chat-lock:' + me.id + ':' + id;
+  const appLockChatKey = id => 'bc-app-lock-chat:' + me.id + ':' + id;
+  const appLockPinKey = 'bc-app-lock-pin:' + me.id;
+  const hashPin = async pin => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin)))).map(x=>x.toString(16).padStart(2,'0')).join('');
+  const isChatInAppLock = id => !!(localStorage.getItem(appLockChatKey(id)) || localStorage.getItem(chatLockKey(id)));
   const appLockButton = $('bc-app-lock-toggle');
   const refreshAppLockCount = async () => {
     if(!me||!appLockButton)return;
     const {data,error}=await db().from('bc_conversation_members').select('conversation_id').eq('user_id',me.id).limit(300);
     if(error)return;
-    const count=(data||[]).filter(x=>!!localStorage.getItem(chatLockKey(x.conversation_id))).length;
+    const count=(data||[]).filter(x=>isChatInAppLock(x.conversation_id)).length;
     const badge=$('bc-app-lock-count');if(badge)badge.textContent=String(count);
   };
   appLockButton?.addEventListener('click',async()=>{
-    if(window.BC_SHOW_LOCKED){window.BC_SHOW_LOCKED=false;appLockButton.classList.remove('selected');appLockButton.setAttribute('aria-pressed','false');appLockButton.querySelector('strong').textContent='App Lock';window.BC_SHOW_ARCHIVED=false;$('archived-toggle')?.classList.remove('selected');if(window.BC_REFRESH_SIDEBAR)await window.BC_REFRESH_SIDEBAR();return;}
+    if(window.BC_SHOW_LOCKED){window.BC_SHOW_LOCKED=false;window.BC_APP_LOCK_UNLOCKED=false;appLockButton.classList.remove('selected');appLockButton.setAttribute('aria-pressed','false');appLockButton.querySelector('strong').textContent='App Lock';window.BC_SHOW_ARCHIVED=false;$('archived-toggle')?.classList.remove('selected');if(window.BC_REFRESH_SIDEBAR)await window.BC_REFRESH_SIDEBAR();return;}
     const {data,error}=await db().from('bc_conversation_members').select('conversation_id').eq('user_id',me.id).limit(300);
     if(error){toast(error.message);return;}
-    const locked=(data||[]).map(x=>localStorage.getItem(chatLockKey(x.conversation_id))).filter(Boolean);
-    if(!locked.length){toast('No locked chats yet. Open a chat, choose Lock chat, and set its PIN.');return;}
-    const pin=prompt('Enter your chat PIN to open App Lock:');if(pin===null)return;
-    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin)))).map(x=>x.toString(16).padStart(2,'0')).join('');
-    if(!locked.includes(hash)){toast('Incorrect PIN.');return;}
-    window.BC_SHOW_LOCKED=true;window.BC_SHOW_ARCHIVED=false;appLockButton.classList.add('selected');appLockButton.setAttribute('aria-pressed','true');appLockButton.querySelector('strong').textContent='Back to chats';$('archived-toggle')?.classList.remove('selected');if(window.BC_REFRESH_SIDEBAR)await window.BC_REFRESH_SIDEBAR();
+    const locked=(data||[]).filter(x=>isChatInAppLock(x.conversation_id));
+    if(!locked.length){toast('No chats selected for App Lock. Open a chat, tap ⋮, then choose App Lock.');return;}
+    let pinHash=localStorage.getItem(appLockPinKey);
+    if(!pinHash){pinHash=(data||[]).map(x=>localStorage.getItem(chatLockKey(x.conversation_id))).find(Boolean)||null;if(pinHash)localStorage.setItem(appLockPinKey,pinHash);}
+    if(!pinHash){toast('Set your personal App Lock PIN from a chat menu first.');return;}
+    const pin=prompt('Enter your personal App Lock PIN:');if(pin===null)return;
+    if(await hashPin(pin)!==pinHash){toast('Incorrect PIN.');return;}
+    window.BC_SHOW_LOCKED=true;window.BC_APP_LOCK_UNLOCKED=true;window.BC_SHOW_ARCHIVED=false;appLockButton.classList.add('selected');appLockButton.setAttribute('aria-pressed','true');appLockButton.querySelector('strong').textContent='Back to chats';$('archived-toggle')?.classList.remove('selected');if(window.BC_REFRESH_SIDEBAR)await window.BC_REFRESH_SIDEBAR();
   });
-  window.addEventListener('bc:authenticated',()=>{window.BC_SHOW_LOCKED=false;void refreshAppLockCount();});
-
+  window.addEventListener('bc:authenticated',()=>{window.BC_SHOW_LOCKED=false;window.BC_APP_LOCK_UNLOCKED=false;void refreshAppLockCount();});
   const showChatLock = async id => {
-    const stored=localStorage.getItem(chatLockKey(id));if(!stored||$('bc-chat-lock-overlay'))return;
+    if(window.BC_APP_LOCK_UNLOCKED||!isChatInAppLock(id)||$('bc-chat-lock-overlay'))return;
     const overlay=document.createElement('div');overlay.id='bc-chat-lock-overlay';overlay.className='bc-chat-lock-overlay';
-    overlay.innerHTML='<div class="bc-chat-lock-card"><div class="bc-chat-lock-icon">🔒</div><strong>Chat locked</strong><p>Enter your chat PIN to view messages.</p><input id="bc-chat-unlock-pin" type="password" inputmode="numeric" maxlength="8" placeholder="Enter PIN"><button id="bc-chat-unlock" type="button">Unlock chat</button><small id="bc-chat-lock-error" role="alert"></small></div>';
+    overlay.innerHTML='<div class="bc-chat-lock-card"><div class="bc-chat-lock-icon">🔒</div><strong>App Lock</strong><p>Enter your personal App Lock PIN to view this chat.</p><input id="bc-chat-unlock-pin" type="password" inputmode="numeric" maxlength="8" placeholder="Enter PIN"><button id="bc-chat-unlock" type="button">Unlock chat</button><small id="bc-chat-lock-error" role="alert"></small></div>';
     $('chat')?.appendChild(overlay);
-    $('bc-chat-unlock').onclick=async()=>{const pin=$('bc-chat-unlock-pin').value;const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin)))).map(x=>x.toString(16).padStart(2,'0')).join('');if(hash!==stored){$('bc-chat-lock-error').textContent='Incorrect PIN. Try again.';return;}overlay.remove();toast('Chat unlocked.');};
+    $('bc-chat-unlock').onclick=async()=>{const pin=$('bc-chat-unlock-pin').value;const stored=localStorage.getItem(appLockPinKey)||localStorage.getItem(chatLockKey(id));if(await hashPin(pin)!==stored){$('bc-chat-lock-error').textContent='Incorrect PIN. Try again.';return;}overlay.remove();toast('Chat unlocked.');};
   };
   const syncChatActionButtons = async () => {
     const id=currentConversation();if(!id||!me)return;
@@ -582,14 +587,13 @@
       const box=document.createElement('div');box.id='bc-chat-actions';box.className='bc-chat-actions';
       const toggle=document.createElement('button');toggle.type='button';toggle.id='bc-chat-menu-toggle';toggle.className='bc-chat-menu-toggle';toggle.setAttribute('aria-label','Chat options');toggle.setAttribute('aria-expanded','false');toggle.textContent='⋮';
       const menu=document.createElement('div');menu.id='bc-chat-menu';menu.className='bc-chat-menu hidden';menu.setAttribute('role','menu');
-      for(const [key,label] of [['pin','📌 Pin chat'],['mute','🔕 Mute chat'],['archive','📥 Archive chat'],['lock','🔒 Lock chat']]){const button=document.createElement('button');button.type='button';button.dataset.chatAction=key;button.setAttribute('role','menuitem');button.textContent=label;menu.appendChild(button);}
+      for(const [key,label] of [['pin','📌 Pin chat'],['mute','🔕 Mute chat'],['archive','📥 Archive chat'],['lock','🔒 App Lock']]){const button=document.createElement('button');button.type='button';button.dataset.chatAction=key;button.setAttribute('role','menuitem');button.textContent=label;menu.appendChild(button);}
       toggle.addEventListener('click',e=>{e.stopPropagation();const opening=menu.classList.contains('hidden');menu.classList.toggle('hidden');toggle.setAttribute('aria-expanded',String(opening));});
       document.addEventListener('click',e=>{if(!box.contains(e.target)){menu.classList.add('hidden');toggle.setAttribute('aria-expanded','false');}});
       menu.addEventListener('click',async e=>{
         const button=e.target.closest('[data-chat-action]');if(!button)return;const action=button.dataset.chatAction,id=currentConversation();menu.classList.add('hidden');toggle.setAttribute('aria-expanded','false');
         try{
-          if(action==='lock'){const key=chatLockKey(id),stored=localStorage.getItem(key);if(stored){if(!confirm('Remove the PIN lock from this chat?'))return;localStorage.removeItem(key);toast('Chat lock removed.');await refreshAppLockCount();if(window.BC_REFRESH_SIDEBAR)await window.BC_REFRESH_SIDEBAR();return;}const pin=prompt('Create a 4–8 digit PIN for this chat:');if(!pin)return;if(!/^\d{4,8}$/.test(pin))throw new Error('PIN must contain 4 to 8 digits.');if(pin!==prompt('Confirm your chat PIN:'))throw new Error('PINs do not match.');const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin)))).map(x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem(key,hash);toast('Chat locked with a PIN.');await refreshAppLockCount();if(window.BC_REFRESH_SIDEBAR)await window.BC_REFRESH_SIDEBAR();await showChatLock(id);return;}
-          if(action==='pin'){const {data:m,error}=await db().from('bc_conversation_members').select('pinned_at').eq('conversation_id',id).eq('user_id',me.id).single();if(error)throw error;await updateMembership({pinned_at:m.pinned_at?null:new Date().toISOString()});toast(m.pinned_at?'Chat unpinned.':'Chat pinned.');}
+          if(action==='lock'){const selected=isChatInAppLock(id);let pinHash=localStorage.getItem(appLockPinKey);if(!pinHash){const pin=prompt('Create your personal 4–8 digit App Lock PIN:');if(!pin)return;if(!/^\d{4,8}$/.test(pin))throw new Error('PIN must contain 4 to 8 digits.');if(pin!==prompt('Confirm your App Lock PIN:'))throw new Error('PINs do not match.');pinHash=await hashPin(pin);localStorage.setItem(appLockPinKey,pinHash);}else{const pin=prompt('Enter your personal App Lock PIN to '+(selected?'remove':'add')+' this chat:');if(pin===null)return;if(await hashPin(pin)!==pinHash)throw new Error('Incorrect App Lock PIN.');}if(selected){localStorage.removeItem(appLockChatKey(id));localStorage.removeItem(chatLockKey(id));toast('Chat removed from your App Lock.');}else{localStorage.setItem(appLockChatKey(id),'1');localStorage.removeItem(chatLockKey(id));toast('Chat added to your App Lock.');}await refreshAppLockCount();if(window.BC_REFRESH_SIDEBAR)await window.BC_REFRESH_SIDEBAR();return;}if(action==='pin'){const {data:m,error}=await db().from('bc_conversation_members').select('pinned_at').eq('conversation_id',id).eq('user_id',me.id).single();if(error)throw error;await updateMembership({pinned_at:m.pinned_at?null:new Date().toISOString()});toast(m.pinned_at?'Chat unpinned.':'Chat pinned.');}
           if(action==='mute'){const {data:m,error}=await db().from('bc_conversation_members').select('muted_until').eq('conversation_id',id).eq('user_id',me.id).single();if(error)throw error;const muted=!!m.muted_until&&new Date(m.muted_until)>new Date();await updateMembership({muted_until:muted?null:new Date(Date.now()+7*86400000).toISOString()});toast(muted?'Chat notifications unmuted.':'Chat muted for 7 days.');}
           if(action==='archive'){const {data:m,error}=await db().from('bc_conversation_members').select('archived_at').eq('conversation_id',id).eq('user_id',me.id).single();if(error)throw error;const archived=!!m.archived_at;await updateMembership({archived_at:archived?null:new Date().toISOString()});toast(archived?'Chat unarchived.':'Chat archived.');if(!archived){window.BC_SHOW_ARCHIVED=false;$('chat')?.classList.add('hidden');$('welcome')?.classList.remove('hidden');document.querySelector('.workspace')?.classList.remove('chat-open');}}
           await syncChatActionButtons();
