@@ -497,10 +497,14 @@ boot();
    const kind=(row.dataset.kind||'').toLowerCase();
    const isGroup=kind==='group'||kind==='community';
    const unread=Number(row.querySelector('.bc-unread-count')?.textContent||0)>0;
-   const favorite=row.dataset.favorite==='1'||row.dataset-favorite==='true';
+   const favorite=row.dataset.favorite==='1'||row.getAttribute('data-favorite')==='true';
    const matchesSearch=!q||text.includes(q);
    const matchesFilter=filter==='all'||(filter==='groups'&&isGroup)||(filter==='unread'&&unread)||(filter==='favorites'&&favorite);
-   row.hidden=!(matchesSearch&&matchesFilter);
+   const visible=matchesSearch&&matchesFilter;
+   // Some .person layout rules override the browser's default [hidden] styling.
+   // Set display explicitly so every filter reliably removes non-matching rows.
+   row.hidden=!visible;
+   row.style.display=visible?'':'none';
   });
  }
  window.BC_APPLY_CHAT_FILTER=applyListFilter;
