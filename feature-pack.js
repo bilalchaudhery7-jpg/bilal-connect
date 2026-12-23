@@ -31,19 +31,45 @@
     });
     if (error) throw error;
   };
+  let closingCallIds = new Set();
   const closeCall = async (notifyPeer = true) => {
-    try {
-      if (notifyPeer && call?.peerId) await sendSignal('hangup', {}, call.peerId);
-      if (call?.id) {
-        await db().from('bc_call_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', call.id);
+    const ending = call;
+    if (!ending || !ending.id || closingCallIds.has(ending.id)) {
+      if (!ending) {
+        if (pc) { try { pc.close(); } catch (_) {} }
+        if (localStream) localStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+        pc = null; localStream = null; pendingIceCandidates = [];
+        $('bc-call-panel')?.classList.add('hidden');
       }
-      if (pc) pc.close();
-      if (localStream) localStream.getTracks().forEach(track => track.stop());
-      pc = null; localStream = null; call = null; pendingIceCandidates = [];
-      $('bc-call-panel')?.classList.add('hidden');
-      // Keep the per-user incoming-call subscription alive between calls.
-      // It is removed only when the user signs out.
-    } catch (error) { console.warn('[BC call cleanup]', error); }
+      return;
+    }
+    const endingId = ending.id;
+    closingCallIds.add(endingId);
+    const peerId = ending.peerId;
+    const activePc = pc;
+    const activeStream = localStream;
+    // Clear local state first so late ICE/answer events cannot revive this call.
+    call = null; pc = null; localStream = null; pendingIceCandidates = [];
+    try { activePc?.close(); } catch (error) { console.warn('[BC call peer cleanup]', error); }
+    try { activeStream?.getTracks().forEach(track => track.stop()); } catch (error) { console.warn('[BC call media cleanup]', error); }
+    const panel = $('bc-call-panel');
+    if (panel) {
+      panel.classList.add('hidden');
+      panel.querySelectorAll('video,audio').forEach(media => { try { media.pause(); media.srcObject = null; } catch (_) {} });
+    }
+    // Attempt hangup and session update independently; one failure must not
+    // prevent local cleanup or the other notification attempt.
+    if (notifyPeer && peerId && me) {
+      try { await sendSignal('hangup', {}, peerId, endingId); }
+      catch (error) { console.warn('[BC call hangup signal]', error); }
+    }
+    try {
+      const { error } = await db().from('bc_call_sessions')
+        .update({ status: 'ended', ended_at: new Date().toISOString() })
+        .eq('id', endingId);
+      if (error) console.warn('[BC call session end]', error.message);
+    } catch (error) { console.warn('[BC call session end]', error); }
+    setTimeout(() => closingCallIds.delete(endingId), 30000);
   };
   const addIce = async candidate => {
     if (!call?.peerId || !call?.id) return;
