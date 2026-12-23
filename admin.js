@@ -48,9 +48,25 @@
     $('bc-admin-statuses').innerHTML=(data||[]).map(s=>'<article class="bc-admin-user"><div class="meta"><strong>'+esc(s.owner_name)+' · '+esc(s.media_type)+'</strong><small>Audience '+esc(s.audience)+' · '+new Date(s.created_at).toLocaleString()+' · expires '+new Date(s.expires_at).toLocaleString()+(s.shared_status_id?' · original post shared':'')+'</small></div></article>').join('')||'<div class="bc-admin-empty">No statuses found.</div>';
   }
   async function loadCalls(){
-    const {data,error}=await db().rpc('bc_admin_list_calls',{p_limit:100});
+    const {data,error}=await db().rpc('bc_admin_list_calls',{p_limit:200});
     if(error)throw error;
-    $('bc-admin-calls').innerHTML=(data||[]).map(c=>'<article class="bc-admin-user"><div class="meta"><strong>'+esc(c.call_type)+' · '+esc(c.status)+'</strong><small>'+esc(c.initiator_name)+' · '+new Date(c.created_at).toLocaleString()+'</small></div></article>').join('')||'<div class="bc-admin-empty">No calls found.</div>';
+    const rows=data||[];
+    $('bc-admin-calls').innerHTML=(rows.length?rows.map(c=>'<article class="bc-admin-user"><div class="meta"><strong>'+esc(c.call_type)+' call · '+esc(c.status)+'</strong><small>'+esc(c.initiator_name)+' · '+new Date(c.created_at).toLocaleString()+'</small></div><button type="button" class="danger" data-delete-call="'+esc(c.id)+'">Delete</button></article>').join(''):'<div class="bc-admin-empty">No calls found.</div>');
+    document.querySelectorAll('[data-delete-call]').forEach(button=>button.onclick=async()=>{
+      if(!confirm('Delete this call record permanently?'))return;
+      button.disabled=true;
+      const {error}=await db().rpc('bc_admin_delete_call',{p_call_id:button.dataset.deleteCall});
+      if(error){toast('Call could not be deleted: '+error.message);button.disabled=false;return}
+      toast('Call record deleted.');await loadCalls();await loadStats();
+    });
+    const bulk=$('bc-admin-delete-all-calls');
+    if(bulk){bulk.disabled=!rows.length;bulk.onclick=async()=>{
+      if(!rows.length||!confirm('Permanently delete ALL call history records? This cannot be undone.'))return;
+      bulk.disabled=true;
+      const {data:deleted,error}=await db().rpc('bc_admin_delete_all_calls');
+      if(error){toast('Call history could not be cleared: '+error.message);bulk.disabled=false;return}
+      toast(Number(deleted||0)+' call record(s) deleted.');await loadCalls();await loadStats();
+    };}
   }
   async function loadAll(){
     if(!enabled)return;
