@@ -55,12 +55,21 @@ async function loadSidebar() {
   const { data: all } = await db.from('bc_conversation_members')
     .select('conversation_id,user_id').in('conversation_id', ids);
   const others = [...new Set((all || []).filter(x => x.user_id !== user.id).map(x => x.user_id))];
-  const [{ data: profiles }, { data: contacts }] = await Promise.all([
-    others.length
-      ? db.from('bc_profiles').select('user_id,display_name,username').in('user_id', others)
-      : Promise.resolve({ data: [] }),
-    db.from('bc_contacts').select('contact_id').eq('user_id', user.id)
+  const [{ data: profiles }, { data: contacts }, { data: recentMessages }, { data: starredRows }] = await Promise.all([
+    others.length ? db.from('bc_profiles').select('user_id,display_name,username,avatar_path').in('user_id', others) : Promise.resolve({ data: [] }),
+    db.from('bc_contacts').select('contact_id').eq('user_id', user.id),
+    db.from('bc_messages').select('id,conversation_id,sender_id').in('conversation_id', ids).is('deleted_at',null).order('sent_at',{ascending:false}).limit(500),
+    db.from('bc_starred_messages').select('message_id').eq('user_id',user.id).limit(500)
   ]);
+  const mids=(recentMessages||[]).map(m=>m.id);
+  const {data: receipts}=mids.length?await db.from('bc_message_receipts').select('message_id,read_at').eq('user_id',user.id).in('message_id',mids):{data:[]};
+  const readMap=new Map((receipts||[]).map(r=>[r.message_id,r.read_at]));
+  const unreadByConversation=new Map();
+  (recentMessages||[]).forEach(m=>{if(m.sender_id!==user.id&&!readMap.get(m.id))unreadByConversation.set(m.conversation_id,(unreadByConversation.get(m.conversation_id)||0)+1)});
+  const starredIds=new Set((starredRows||[]).map(x=>x.message_id));
+  const favoriteConversations=new Set((recentMessages||[]).filter(m=>starredIds.has(m.id)).map(m=>m.conversation_id));
+  const avatarUrls=new Map();
+  await Promise.all((profiles||[]).filter(p=>p.avatar_path).map(async p=>{const {data}=await db.storage.from('bc-profile-media').createSignedUrl(p.avatar_path,3600);if(data?.signedUrl)avatarUrls.set(p.user_id,data.signedUrl)}));
   // Deduplicate direct chats by peer user id. Keep groups distinct.
   const seenDirectPeers = new Set();
   const visibleConvs = (convs || []).filter(c => {
@@ -77,12 +86,15 @@ async function loadSidebar() {
       (all || []).some(a => a.conversation_id === c.id && a.user_id === x.user_id)
     );
     const name = c.title || p?.display_name || 'Private chat';
+    const photo=c.kind==='direct'&&p?.avatar_path?avatarUrls.get(p.user_id):'';
+    const count=unreadByConversation.get(c.id)||0;
+    const favorite=favoriteConversations.has(c.id);
     return '<div class="person ' + (active?.id === c.id ? 'active' : '') +
-      '" data-conv="' + c.id + '"><div class="avatar">' +
-      escapeHTML(name[0] || 'C') + '</div><div class="details"><strong>' +
+      '" data-conv="' + c.id + '" data-favorite="'+(favorite?'1':'')+'"><div class="avatar">' +
+      (photo?'<img src="'+escapeHTML(photo)+'" alt="">':escapeHTML(name[0] || 'C')) + '</div><div class="details"><strong>' +
       escapeHTML(name) + '</strong><small>' +
       (c.kind === 'group' ? 'Group conversation' : 'Encrypted conversation') +
-      '</small></div></div>';
+      '</small></div>'+(count?'<span class="bc-unread-count">'+count+'</span>':'')+'</div>';
   }).join('') || '<div class="empty">No chats yet.</div>';
   document.querySelectorAll('[data-conv]').forEach(el => {
     el.onclick = () => openConversation(el.dataset.conv);
@@ -383,15 +395,16 @@ boot();
   const q=(search?.value||'').trim().toLowerCase();
   document.querySelectorAll('#side-list .person').forEach(row=>{
    const text=row.textContent.toLowerCase();
-   const isGroup=row.textContent.toLowerCase().includes('group conversation');
-   row.hidden=!!(q&&!text.includes(q))||(filter==='groups'&&!isGroup);
+   const isGroup=row.querySelector('small')?.textContent.toLowerCase().includes('group conversation')||false;
+   const unread=!!row.querySelector('.bc-unread-count');
+   const favorite=row.dataset.favorite==='1';
+   row.hidden=!!(q&&!text.includes(q))||(filter==='groups'&&!isGroup)||(filter==='unread'&&!unread)||(filter==='favorites'&&!favorite);
   });
  }
  search?.addEventListener('input',applyListFilter);
  document.querySelectorAll('[data-chat-filter]').forEach(btn=>btn.addEventListener('click',()=>{
   filter=btn.dataset.chatFilter;
   document.querySelectorAll('[data-chat-filter]').forEach(x=>x.classList.toggle('active',x===btn));
-  if(filter==='unread'||filter==='favorites') toast(filter==='unread'?'Unread filter will appear when read-receipt inbox is enabled.':'Starred messages are available inside each conversation.');
   applyListFilter();
  }));
  archived?.addEventListener('click',()=>{
