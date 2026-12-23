@@ -7095,13 +7095,7 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  locked?.classList.remove('bc-folder-open');archived?.classList.remove('bc-folder-open');
  const uid=()=>((typeof me!=='undefined'&&me)||window.me||null);
  function localLocks(){try{return JSON.parse(localStorage.getItem('bc_chat_locks_v1:'+(uid()?.id||'guest'))||'{}')}catch(_){return {}}}
- async function hideSpecialFromMain(){
-  const u=uid();if(!u?.id)return;
-  const locks=localLocks(),lockedKeys=new Set(Object.keys(locks));
-  let archivedKeys=new Set();
-  try{
-   const {data,error}=await window.db.from('chat_preferences').select('chat_type,chat_id').eq('user_id',u.id).eq('is_archived',true);
-   if(!error)archivedKeys=new Set((data||[]).map(x=>u.id+'|'+x.chat_type+'| function hideSpecialFromMain(){
+ function hideSpecialFromMain(){
   const u=uid();if(!u?.id)return;
   const locks=localLocks(),lockedKeys=new Set(Object.keys(locks));
   const archivedKeys=window.bcArchivedChatKeys||new Set();
@@ -7251,20 +7245,16 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
   hideSpecial();
  }
  let hideBusy=false;
- async function hideSpecial(){
-  if(hideBusy)return;hideBusy=true;
-  try{
+  function hideSpecial(){
    const u=(typeof me!=='undefined'&&me)||window.me;if(!u?.id)return;
    const locks=lockMap(),locked=new Set(Object.keys(locks));
-   const {data:prefs,error}=await window.db.from('chat_preferences').select('chat_type,chat_id').eq('user_id',u.id).eq('is_archived',true);
-   const archived=new Set(!error?(prefs||[]).map(p=>u.id+'|'+p.chat_type+'|    const archived=window.bcArchivedChatKeys||new Set();
+   const archived=window.bcArchivedChatKeys||new Set();
    host.querySelectorAll('.chat-row').forEach(row=>{
     const d=keyFor(row);if(!d)return;
     const full=u.id+'|'+d.kind+'|'+d.id;
     row.style.display=(locked.has(full)||archived.has(full))?'none':'';
    });
-  }catch(e){console.warn('Special chat filtering:',e);}finally{hideBusy=false;}
- }
+  }
  const oldRefresh=window.bcRefreshChatSections;
  window.bcRefreshChatSections=async function(){if(typeof oldRefresh==='function')await oldRefresh();await refreshFolders();};
  const oldLoad=window.loadChatList;
