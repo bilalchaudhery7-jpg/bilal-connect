@@ -315,13 +315,15 @@ async function searchPeople(){
  if(!q){root.innerHTML='<div class="empty">Enter the exact Gmail address, then tap Find account.</div>';return}
  if(!onlyGmail(q)){root.innerHTML='<div class="empty">Please enter a valid Gmail address ending in @gmail.com.</div>';return}
  root.innerHTML='<div class="empty">Checking your verified Gmail and searching the exact address…</div>';
- const result=await db.rpc('bc_find_user_by_email',{p_email:q});
+ let result;
+ try { result=await db.rpc('bc_find_user_by_email',{p_email:q}); }
+ catch(e){root.innerHTML='<div class="empty">Search failed: '+escapeHTML(e.message||'Please try again.')+'</div>';return}
  if(result.error){root.innerHTML='<div class="empty">Search failed: '+escapeHTML(result.error.message)+'</div>';return}
  const {data:contacts,error:contactsError}=await db.from('bc_contacts').select('contact_id').eq('user_id',user.id);
  if(contactsError){root.innerHTML='<div class="empty">'+escapeHTML(contactsError.message)+'</div>';return}
  const ids=new Set((contacts||[]).map(x=>x.contact_id));
  const data=(result.data||[]).filter(p=>!ids.has(p.user_id));
- root.innerHTML=data.map(p=>'<article class="bc-person-card"><button type="button" class="bc-profile-open" data-open-profile="'+p.user_id+'"><span class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</span><span class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small></span></button><div class="bc-person-actions"><button type="button" class="primary" data-start-chat="'+p.user_id+'" data-save-before-chat="1">Message</button><button type="button" class="ghost" data-add-contact="'+p.user_id+'">＋ Save contact</button></div></article>').join('')||'<div class="empty">No account found for this exact Gmail. Make sure the address is correct and the other account has completed Gmail verification.</div>';
+ root.innerHTML=data.map(p=>'<article class="bc-person-card"><button type="button" class="bc-profile-open" data-open-profile="'+p.user_id+'"><span class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</span><span class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small></span></button><div class="bc-person-actions"><button type="button" class="primary" data-start-chat="'+p.user_id+'" data-save-before-chat="1">Message</button><button type="button" class="ghost" data-add-contact="'+p.user_id+'">＋ Save contact</button></div></article>').join('')||'<div class="empty">No verified Bilal Connect account was found for this exact Gmail address.</div>';
 }
 async function loadMyContacts(){
  const root=$('people-results');root.innerHTML='<div class="empty">Loading your saved contacts…</div>';
@@ -331,15 +333,35 @@ async function loadMyContacts(){
  if(!ids.length){root.innerHTML='<div class="empty">No saved contacts yet. Choose Add contact to find someone.</div>';return}
  const {data:profiles,error:profileError}=await db.from('bc_profiles').select('user_id,display_name,username').in('user_id',ids);
  if(profileError){root.innerHTML='<div class="empty">'+escapeHTML(profileError.message)+'</div>';return}
- root.innerHTML=(profiles||[]).map(p=>'<article class="bc-person-card bc-saved-contact" data-contact-card="'+p.user_id+'" role="button" tabindex="0" aria-label="Open chat with '+escapeHTML(p.display_name||p.username)+'"><span class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</span><span class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small><small class="bc-contact-hint">Tap to open conversation</small></span><div class="bc-person-actions"><button type="button" class="primary" data-start-chat="'+p.user_id+'">Open chat</button><button type="button" class="ghost" data-remove-contact="'+p.user_id+'">Remove</button></div></article>').join('')||'<div class="empty">No saved contacts yet. Choose Add contact to find someone.</div>';
+ const phoneResult=await db.from('bc_phone_contacts').select('id,contact_name,phone_number').eq('user_id',user.id).order('created_at',{ascending:false}).limit(300);
+ if(phoneResult.error){root.innerHTML='<div class="empty">'+escapeHTML(phoneResult.error.message)+'</div>';return}
+ const accountCards=(profiles||[]).map(p=>'<article class="bc-person-card bc-saved-contact" data-contact-card="'+p.user_id+'" role="button" tabindex="0" aria-label="Open chat with '+escapeHTML(p.display_name||p.username)+'"><span class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</span><span class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small><small class="bc-contact-hint">Tap to open conversation</small></span><div class="bc-person-actions"><button type="button" class="primary" data-start-chat="'+p.user_id+'">Open chat</button><button type="button" class="ghost" data-remove-contact="'+p.user_id+'">Remove</button></div></article>').join('');
+ const phoneCards=(phoneResult.data||[]).map(p=>'<article class="bc-person-card"><span class="bc-person-avatar">'+escapeHTML((p.contact_name||'P')[0].toUpperCase())+'</span><span class="bc-person-details"><strong>'+escapeHTML(p.contact_name)+'</strong><small>'+escapeHTML(p.phone_number)+'</small><small class="bc-contact-hint">Phone contact · not a Bilal Connect account</small></span><div class="bc-person-actions"><button type="button" class="ghost" data-remove-phone-contact="'+p.id+'">Remove</button></div></article>').join('');
+ root.innerHTML=accountCards+phoneCards||'<div class="empty">No saved contacts yet. Choose Add contact to find someone.</div>';
 }
 $('people-results').addEventListener('click',async event=>{
- const add=event.target.closest('[data-add-contact]'),remove=event.target.closest('[data-remove-contact]'),message=event.target.closest('[data-start-chat]'),open=event.target.closest('[data-open-profile]');
+ const add=event.target.closest('[data-add-contact]'),remove=event.target.closest('[data-remove-contact]'),removePhone=event.target.closest('[data-remove-phone-contact]'),message=event.target.closest('[data-start-chat]'),open=event.target.closest('[data-open-profile]');
  if(add){add.disabled=true;const {error}=await db.from('bc_contacts').insert({user_id:user.id,contact_id:add.dataset.addContact});if(error&&error.code!=='23505'){toast(error.message);add.disabled=false;return}toast('Contact saved.');await loadPeopleDirectory('contacts');}
+ else if(removePhone){removePhone.disabled=true;const {error}=await db.from('bc_phone_contacts').delete().eq('user_id',user.id).eq('id',removePhone.dataset.removePhoneContact);if(error){toast(error.message);removePhone.disabled=false;return}toast('Phone contact removed.');await loadMyContacts();}
  else if(remove){remove.disabled=true;const {error}=await db.from('bc_contacts').delete().eq('user_id',user.id).eq('contact_id',remove.dataset.removeContact);if(error){toast(error.message);remove.disabled=false;return}toast('Contact removed.');await loadMyContacts();loadSidebar();}
  else if(message){await startChat(message.dataset.startChat,message.dataset.saveBeforeChat==='1');}
  else if(open){await openProfile(open.dataset.openProfile);}
  else {const card=event.target.closest('[data-contact-card]');if(card)await startChat(card.dataset.contactCard);}
+});
+$('phone-contact-form')?.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const name=$('phone-contact-name').value.trim();
+ const raw=$('phone-contact-number').value.trim();
+ const phone=raw.replace(/[\\s().-]/g,'');
+ if(!name||!/^\\+[1-9][0-9]{6,14}$/.test(phone)){toast('Enter a name and phone number with country code, e.g. +923001234567.');return}
+ const submit=$('phone-contact-save');submit.disabled=true;
+ try{
+  const {error}=await db.from('bc_phone_contacts').insert({user_id:user.id,contact_name:name,phone_number:phone});
+  if(error?.code==='23505'){toast('This phone number is already saved.');return}
+  if(error)throw error;
+  $('phone-contact-form').reset();toast('Phone contact saved.');await loadMyContacts();
+ }catch(e){toast(e.message||'Could not save contact.')}
+ finally{submit.disabled=false}
 });
 $('people-results').addEventListener('keydown',event=>{const card=event.target.closest('[data-contact-card]');if(card&&(event.key==='Enter'||event.key===' ')){event.preventDefault();void startChat(card.dataset.contactCard)}});
 $('people-search-button').addEventListener('click',()=>{if(peopleTab==='add')void searchPeople()});
