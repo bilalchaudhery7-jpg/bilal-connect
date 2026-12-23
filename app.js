@@ -203,7 +203,8 @@ async function loadMessages(){
     const mediaTag=type.startsWith('image/')?'<img class="bc-chat-media" data-preview-media alt="'+escapeHTML(meta.name||'Shared image')+'">':
       type.startsWith('video/')?'<video class="bc-chat-media" data-preview-media controls playsinline preload="metadata"></video>':
       (type.startsWith('audio/')||m.message_type==='voice')?'<audio class="bc-chat-audio" data-preview-media controls preload="metadata"></audio>':'';
-    bodyHTML='<div class="encrypted-attachment" data-attachment-preview>'+mediaTag+'<strong>'+escapeHTML(meta.name||'Attachment')+'</strong><small>'+escapeHTML(meta.type||'Encrypted file')+' · '+Math.ceil((meta.size||0)/1024)+' KB</small><button type="button" class="message-tool" data-download="1" data-path="'+escapeHTML(meta.path)+'" data-key="'+meta.key+'" data-iv="'+meta.iv+'" data-name="'+escapeHTML(meta.name||'attachment')+'" data-type="'+escapeHTML(meta.type||'application/octet-stream')+'">Download original</button></div>';
+    const mediaPrimary=!!mediaTag;
+    bodyHTML='<div class="encrypted-attachment '+(mediaPrimary?'has-inline-media':'')+'" data-attachment-preview>'+mediaTag+(mediaPrimary?'':'<strong>'+escapeHTML(meta.name||'Attachment')+'</strong><small>'+escapeHTML(meta.type||'Encrypted file')+' · '+Math.ceil((meta.size||0)/1024)+' KB</small>')+'<button type="button" class="message-tool" data-download="1" data-path="'+escapeHTML(meta.path)+'" data-key="'+meta.key+'" data-iv="'+meta.iv+'" data-name="'+escapeHTML(meta.name||'attachment')+'" data-type="'+escapeHTML(meta.type||'application/octet-stream')+'">Download original</button>';
    }
   }catch{}
   const rx=(reactions||[]).filter(x=>x.message_id===m.id);
