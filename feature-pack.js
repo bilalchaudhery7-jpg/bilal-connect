@@ -57,7 +57,16 @@
         $('bc-call-panel').appendChild(media);
       }
       media.srcObject = event.streams[0];
-      void media.play().catch(() => toast('Tap the call panel to enable call audio.'));
+      media.muted = false; media.volume = 1; media.autoplay = true; media.playsInline = true;
+      void media.play().catch(() => toast('Call connected. Tap the call screen once to enable sound.'));
+      const panel=$('bc-call-panel');
+      if(panel&&!panel.dataset.audioUnlockBound){
+        panel.dataset.audioUnlockBound='1';
+        panel.addEventListener('click',()=>{
+          const remote=panel.querySelector('#bc-remote-video,#bc-remote-audio');
+          if(remote){remote.muted=false;remote.volume=1;void remote.play().catch(e=>toast('Audio playback: '+e.message));}
+        });
+      }
     };
     pc.onconnectionstatechange = () => {
       const status = $('bc-call-state');
