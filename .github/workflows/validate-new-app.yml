@@ -50,4 +50,7 @@ jobs:
           grep -q 'persistSession:true' app.js
           grep -q 'bc_call_signals' feature-pack.js
           grep -q 'bc_create_conversation' feature-pack.js
+          grep -q 'reply_to' app.js
+          grep -q 'bc_message_receipts' message-controls.js
+          grep -q 'data-edit' message-controls.js || grep -q "textContent='Edit'" message-controls.js
           echo "Supabase auth, conversation, encrypted-envelope and session wiring found"
