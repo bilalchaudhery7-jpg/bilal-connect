@@ -183,8 +183,10 @@ async function loadMessages(){
    const {data:file,error:downloadError}=await db.storage.from('bc-encrypted-media').download(btn.dataset.path);if(downloadError)throw downloadError;
    const raw=await crypto.subtle.importKey('raw',un64(btn.dataset.key),{name:'AES-GCM'},false,['decrypt']);
    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(btn.dataset.iv)},raw,await file.arrayBuffer());
-   const url=URL.createObjectURL(new Blob([plain],{type:btn.dataset.type}));el.src=url;el.dataset.objectUrl=url;
-  }catch(e){console.warn('Inline media preview failed',e);el.replaceWith(Object.assign(document.createElement('small'),{textContent:'Preview unavailable on this device. Use Download original.'}));}
+   const url=URL.createObjectURL(new Blob([plain],{type:btn.dataset.type}));
+   el.controls=true;el.preload='metadata';el.src=url;el.dataset.objectUrl=url;el.load();
+   if(el.tagName==='AUDIO'){el.setAttribute('playsinline','');el.volume=1;}
+  }catch(e){console.warn('Inline media preview failed',e);const note=document.createElement('small');note.textContent='Preview could not load: '+(e.message||'media unavailable')+'. Use Download original.';el.replaceWith(note);}
  });
  document.querySelectorAll('[data-star]').forEach(b=>b.onclick=async()=>{const id=b.dataset.star;const existing=starredIds.has(id);const result=existing?await db.from('bc_starred_messages').delete().eq('message_id',id).eq('user_id',user.id):await db.from('bc_starred_messages').insert({message_id:id,user_id:user.id});if(result.error)toast(result.error.message);else await loadMessages()});
  document.querySelectorAll('[data-react]').forEach(b=>b.onclick=async()=>{const emoji=prompt('Reaction emoji?','👍');if(!emoji)return;const {error}=await db.from('bc_message_reactions').insert({message_id:b.dataset.react,user_id:user.id,reaction:emoji});if(error&&error.code!=='23505')toast(error.message);else await loadMessages()});
