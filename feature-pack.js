@@ -393,46 +393,31 @@
   const statusCache = new Map();
   const loadStatuses = async () => {
     if (!me) return;
-    const root = $('bc-status-list');
-    if (!root) return;
-    root.textContent = 'Loading updates…';
-    statusCache.clear();
-    const { data, error } = await db().from('bc_statuses')
-      .select('id,user_id,ciphertext,nonce,media_path,media_type,shared_status_id,audience,expires_at,created_at')
-      .gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(100);
-    if (error) { root.textContent = error.message; return; }
-    const rows = [];
-    for (const status of (data || [])) {
-      const content = await decryptStatus(status);
-      if (content.startsWith('[Status is not shared') || content.startsWith('[This device')) continue;
-      const parsed = parseStatusPayload(content);
-      statusCache.set(status.id, { status, content });
-      const { data: profile } = await db().from('bc_profiles').select('display_name,username').eq('user_id', status.user_id).maybeSingle();
-      let views = '';
-      if (status.user_id === me.id) {
-        const { count } = await db().from('bc_status_views').select('*', { count: 'exact', head: true }).eq('status_id', status.id);
-        views = '<small class="muted"> · ' + (count || 0) + ' views</small>';
-      } else {
-        await db().from('bc_status_views').upsert({ status_id: status.id, viewer_id: me.id }, { onConflict: 'status_id,viewer_id', ignoreDuplicates: true });
-      }
-      let mediaHtml = '';
-      if (parsed.kind === 'media' && parsed.media) {
-        try {
-          const blob = await downloadStatusMedia(parsed);
-          const objectUrl = URL.createObjectURL(blob);
-          const mime = mediaMime(new File([blob], parsed.media.name || 'status-media', { type: parsed.media.type || blob.type }));
-          mediaHtml = mime.startsWith('video/')
-            ? '<video class="bc-status-media" controls playsinline preload="metadata" src="' + objectUrl + '"></video>'
-            : mime.startsWith('image/') ? '<img class="bc-status-media" alt="Shared status photo" src="' + objectUrl + '">'
-            : '<a class="ghost" href="' + objectUrl + '" target="_blank" rel="noopener">Open original media</a>';
-        } catch (_) { mediaHtml = '<p class="muted">Media could not be opened on this device.</p>'; }
-      }
-      const owner = status.user_id === me.id ? 'Your update' : (profile?.display_name || profile?.username || 'Contact');
-      const shared = status.shared_status_id ? '<small class="bc-status-shared">↗ Shared original post</small>' : '';
-      const caption = parsed.caption || (parsed.kind === 'text' ? parsed.caption : '');
-      rows.push('<article class="bc-status-item"><div class="bc-status-head"><strong>' + escapeHTML(owner) + '</strong><small>' + new Date(status.created_at).toLocaleString() + '</small></div>' + shared + mediaHtml + (caption ? '<p>' + escapeHTML(caption) + '</p>' : '') + '<div class="bc-status-foot"><small class="muted">Expires ' + new Date(status.expires_at).toLocaleTimeString() + views + '</small><span class="bc-status-actions"><button type="button" class="ghost bc-share-status" data-share-status="' + status.id + '">↗ Share original post</button>' + (status.user_id === me.id ? '<button type="button" class="bc-delete-status" data-delete-status="' + status.id + '">Delete</button>' : '') + '</span></div></article>');
+    const root = $('bc-status-list'); if (!root) return;
+    root.textContent = 'Loading updates…'; statusCache.clear();
+    const {data,error} = await db().from('bc_statuses').select('id,user_id,ciphertext,nonce,media_path,media_type,shared_status_id,audience,expires_at,created_at').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(100);
+    if(error){root.textContent=error.message;return;}
+    const statuses=data||[], ids=statuses.map(s=>s.id);
+    const [lr,cr]=ids.length?await Promise.all([db().from('status_likes').select('status_id,user_id').in('status_id',ids),db().from('status_comments').select('id,status_id,user_id,comment,created_at').in('status_id',ids).order('created_at',{ascending:true})]):[{data:[]},{data:[]}];
+    if(lr.error||cr.error){root.textContent=(lr.error||cr.error).message;return;}
+    const likes=lr.data||[], comments=cr.data||[];
+    const pids=[...new Set([...statuses.map(s=>s.user_id),...comments.map(x=>x.user_id)])];
+    const {data:profiles}=pids.length?await db().from('bc_profiles').select('user_id,display_name,username').in('user_id',pids):{data:[]};
+    const names=new Map((profiles||[]).map(p=>[p.user_id,p.display_name||p.username||'Contact']));
+    const rows=[];
+    for(const status of statuses){
+      const content=await decryptStatus(status); if(content.startsWith('[Status is not shared')||content.startsWith('[This device'))continue;
+      const parsed=parseStatusPayload(content); statusCache.set(status.id,{status,content});
+      const profile=(profiles||[]).find(p=>p.user_id===status.user_id);
+      let views=''; if(status.user_id===me.id){const {count}=await db().from('bc_status_views').select('*',{count:'exact',head:true}).eq('status_id',status.id);views='<small class="muted"> · '+(count||0)+' views</small>';}else{await db().from('bc_status_views').upsert({status_id:status.id,viewer_id:me.id},{onConflict:'status_id,viewer_id',ignoreDuplicates:true});}
+      let mediaHtml=''; if(parsed.kind==='media'&&parsed.media){try{const blob=await downloadStatusMedia(parsed);const url=URL.createObjectURL(blob);const mime=mediaMime(new File([blob],parsed.media.name||'status-media',{type:parsed.media.type||blob.type}));mediaHtml=mime.startsWith('video/')?'<video class="bc-status-media" controls playsinline preload="metadata" src="'+url+'"></video>':mime.startsWith('image/')?'<img class="bc-status-media" alt="Shared status photo" src="'+url+'">':'<a class="ghost" href="'+url+'" target="_blank" rel="noopener">Open original media</a>';}catch(_){mediaHtml='<p class="muted">Media could not be opened on this device.</p>';}}
+      const owner=status.user_id===me.id?'Your update':(profile?.display_name||profile?.username||'Contact');
+      const caption=parsed.caption||(parsed.kind==='text'?parsed.caption:'');
+      const sl=likes.filter(x=>x.status_id===status.id), sc=comments.filter(x=>x.status_id===status.id), liked=sl.some(x=>x.user_id===me.id);
+      const commentHtml=sc.map(x=>'<div class="bc-status-comment"><strong>'+escapeHTML(names.get(x.user_id)||'Contact')+'</strong><p>'+escapeHTML(x.comment)+'</p><small>'+new Date(x.created_at).toLocaleString()+'</small></div>').join('');
+      rows.push('<article class="bc-status-item"><div class="bc-status-head"><strong>'+escapeHTML(owner)+'</strong><small>'+new Date(status.created_at).toLocaleString()+'</small></div>'+(status.shared_status_id?'<small class="bc-status-shared">↗ Shared original post</small>':'')+mediaHtml+(caption?'<p>'+escapeHTML(caption)+'</p>':'')+'<div class="bc-status-foot"><small class="muted">Expires '+new Date(status.expires_at).toLocaleTimeString()+views+'</small><span class="bc-status-actions"><button type="button" class="ghost" data-like-status="'+status.id+'">'+(liked?'♥ Liked':'♡ Like')+' · '+sl.length+'</button><button type="button" class="ghost" data-focus-status-comment="'+status.id+'">Comment · '+sc.length+'</button><button type="button" class="ghost bc-share-status" data-share-status="'+status.id+'">↗ Share original post</button>'+(status.user_id===me.id?'<button type="button" class="bc-delete-status" data-delete-status="'+status.id+'">Delete</button>':'')+'</span></div><div class="bc-status-comments">'+commentHtml+'</div><form class="bc-status-comment-form" data-status-comment-form="'+status.id+'"><input name="comment" maxlength="1000" placeholder="Write a comment…" required><button type="submit" class="primary">Send</button></form></article>');
     }
-    root.innerHTML = rows.join('') || '<p class="muted">No active updates yet. Share a text, photo or video update.</p>';
+    root.innerHTML=rows.join('')||'<p class="muted">No active updates yet. Share a text, photo or video update.</p>';
   };
 
   const uploadEncryptedFile = async (file, forcedType = null) => {
@@ -617,6 +602,15 @@
           toast(error.message || 'Could not delete status.');
         }
       });
+      if (!$('bc-status-list').dataset.interactionsBound) {
+        $('bc-status-list').dataset.interactionsBound='1';
+        $('bc-status-list').addEventListener('click',async event=>{
+          const like=event.target.closest('[data-like-status]');
+          if(like){const id=like.dataset.likeStatus;like.disabled=true;try{const existing=await db().from('status_likes').select('id').eq('status_id',id).eq('user_id',me.id).maybeSingle();if(existing.error)throw existing.error;const result=existing.data?await db().from('status_likes').delete().eq('status_id',id).eq('user_id',me.id):await db().from('status_likes').insert({status_id:id,user_id:me.id});if(result.error)throw result.error;await loadStatuses();}catch(e){toast(e.message||'Could not update status like.');like.disabled=false;}return;}
+          const focus=event.target.closest('[data-focus-status-comment]');if(focus)$('bc-status-list').querySelector('[data-status-comment-form="'+focus.dataset.focusStatusComment+'"] input')?.focus();
+        });
+        $('bc-status-list').addEventListener('submit',async event=>{const form=event.target.closest('[data-status-comment-form]');if(!form)return;event.preventDefault();const input=form.querySelector('input[name="comment"]'),comment=input?.value.trim();if(!comment)return;const submit=form.querySelector('button[type="submit"]');submit.disabled=true;try{const {error}=await db().from('status_comments').insert({status_id:form.dataset.statusCommentForm,user_id:me.id,comment});if(error)throw error;await loadStatuses();}catch(e){toast(e.message||'Could not send status comment.');submit.disabled=false;}});
+      }
       const statusNav = document.querySelector('[data-view="status"]');
       statusNav?.addEventListener('click', () => void loadStatuses());
     }
