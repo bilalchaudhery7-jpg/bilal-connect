@@ -803,3 +803,24 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
  #side-list .bc-row-action{width:27px;height:34px;min-width:27px;font-size:17px}
  #side-list .bc-unread-count{min-width:18px;height:18px;padding:0 4px;font-size:10px}
 }
+
+/* Final WhatsApp header placement: avatar/name, favorite, video, voice, overflow. */
+#side-list .bc-row-actions{display:none!important}
+.chat-head{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:8px!important}
+.chat-head .chat-back{flex:0 0 38px}
+.chat-head #peer-avatar{flex:0 0 43px}
+.chat-head>.grow{flex:1 1 auto!important;min-width:0!important}
+#bc-chat-actions{display:flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:flex-end!important;gap:2px!important;margin-left:auto!important;padding:0!important;border:0!important;flex-wrap:nowrap!important}
+#bc-chat-actions .bc-chat-favorite-button{display:grid!important;place-items:center;width:38px;height:40px;flex:0 0 38px;padding:0;border:0;border-radius:50%;background:transparent;color:#e4bd58;font-size:21px;white-space:nowrap}
+#bc-chat-actions .bc-chat-call-button,#bc-chat-actions .bc-chat-more{display:grid!important;place-items:center;width:38px;height:40px;flex:0 0 38px;padding:0}
+.chat-head>#clear-current-chat,.chat-head>#refresh-chat{display:none!important}
+@media(max-width:760px){
+ .chat-head{flex-wrap:nowrap!important;gap:5px!important;padding:8px 7px!important;min-height:62px!important}
+ .chat-head .chat-back{width:32px;flex-basis:32px}
+ .chat-head #peer-avatar{width:40px;height:40px;flex-basis:40px}
+ .chat-head>.grow{flex:1 1 0!important;min-width:0!important}
+ .chat-head>.grow strong{font-size:14px!important;max-width:none!important}
+ #bc-chat-actions{flex:0 0 auto!important;gap:0!important}
+ #bc-chat-actions .bc-chat-favorite-button,#bc-chat-actions .bc-chat-call-button,#bc-chat-actions .bc-chat-more{width:34px;height:38px;flex-basis:34px;font-size:19px;padding:0}
+ #bc-chat-menu{right:0;top:calc(100% + 5px)}
+}
