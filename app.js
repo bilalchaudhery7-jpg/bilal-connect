@@ -3,6 +3,20 @@ const SUPABASE_URL=window.BC_CONFIG.url, SUPABASE_KEY=window.BC_CONFIG.key;
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce',storage:window.localStorage}});window.db=db;
 const $=id=>document.getElementById(id);let user=null,profile=null,view='chats',active=null,channel=null,device=null,identity=null,authMode='login',authInProgress=false;
 const enc=new TextEncoder(),dec=new TextDecoder();
+function applyAppearance(mode){
+ const theme=mode==='light'?'light':'dark';
+ document.documentElement.dataset.theme=theme;
+ try{localStorage.setItem('bc-appearance',theme)}catch{}
+ document.querySelectorAll('[data-theme-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeChoice===theme)));
+}
+let savedAppearance='dark';try{savedAppearance=localStorage.getItem('bc-appearance')||'dark'}catch{}
+applyAppearance(savedAppearance);
+document.addEventListener('click',e=>{
+ const choice=e.target.closest('[data-theme-choice]');if(!choice)return;
+ applyAppearance(choice.dataset.themeChoice);
+ toast(choice.dataset.themeChoice==='light'?'White mode enabled.':'Dark mode enabled.');
+});
+
 function toast(t){const n=$('toast');n.textContent=t;n.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>n.classList.remove('show'),2800)}
 function b64(a){return btoa(String.fromCharCode(...new Uint8Array(a)))}
 function un64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
