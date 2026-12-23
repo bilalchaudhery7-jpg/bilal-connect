@@ -4,7 +4,7 @@ const style=document.createElement('style');style.textContent='.bcx-overlay{posi
 const user=async()=>{const{data}=await db().auth.getUser();me=data?.user||null;return me};
 const modal=(title,html)=>{document.getElementById('bcx-overlay')?.remove();const n=document.createElement('div');n.id='bcx-overlay';n.className='bcx-overlay';n.innerHTML='<section class="bcx-modal" role="dialog" aria-modal="true"><h2>'+esc(title)+'</h2>'+html+'</section>';n.onclick=e=>{if(e.target===n)n.remove()};document.body.appendChild(n);n.querySelector('[data-close]')?.addEventListener('click',()=>n.remove());return n};
 const contacts=async()=>{const{data,error}=await db().from('bc_contacts').select('contact_id').eq('user_id',me.id).limit(300);if(error)throw error;const ids=(data||[]).map(x=>x.contact_id);if(!ids.length)return[];const r=await db().from('bc_profiles').select('user_id,display_name,username').in('user_id',ids);if(r.error)throw r.error;return r.data||[]};
-const picker=ps=>ps.length?'<label class="bcx-field">Search contacts<input type="search" data-picker-search placeholder="Name or username"></label><p class="muted" data-picker-count>0 selected</p><div class="bcx-contacts">'+ps.map(p=>'<label class="bcx-contact"><input type="checkbox" data-pick value="'+p.user_id+'"><span><strong>'+esc(p.display_name||p.username||'User')+'</strong><small>@'+esc(p.username||'member')+'</small></span></label>').join('')+'</div>':'<p class="muted">No saved contacts. Add contacts from People first.</p>';
+const picker=ps=>'<label class="bcx-field">Search contacts<input type="search" data-picker-search placeholder="Name or username"></label><p class="muted" data-picker-count>0 selected</p><div class="bcx-contacts">'+(ps.length?ps.map(p=>'<label class="bcx-contact"><input type="checkbox" data-pick value="'+esc(p.user_id)+'"><span><strong>'+esc(p.display_name||p.username||'User')+'</strong><small>@'+esc(p.username||'member')+'</small></span></label>').join(''):'<p class="muted" data-picker-empty>No saved contacts yet. Search by registered Gmail below.</p>')+'</div>';
 const bindPicker=root=>{const search=root.querySelector('[data-picker-search]'),count=root.querySelector('[data-picker-count]'),list=root.querySelector('.bcx-contacts');const update=()=>{const q=(search?.value||'').trim().toLowerCase();list?.querySelectorAll('.bcx-contact').forEach(row=>{row.hidden=!row.textContent.toLowerCase().includes(q)});if(count)count.textContent=picked(root).length+' selected';};search?.addEventListener('input',update);root.querySelectorAll('[data-pick]').forEach(box=>box.addEventListener('change',update));update();};
 const picked=root=>[...root.querySelectorAll('[data-pick]:checked')].map(x=>x.value);
 const avatar=async (file,prefix)=>{if(!file)return null;if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)throw Error('Choose JPG, PNG or WebP up to 5 MB.');const path=me.id+'/'+prefix+'-'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const r=await db().storage.from('bc-profile-media').upload(path,file,{contentType:file.type});if(r.error)throw r.error;return path};
@@ -84,9 +84,26 @@ const openGroupManager=async()=>{
    let ps;try{ps=await contacts()}catch(e){return toast(e.message)}
    const existing=new Set(ids);
    ps=ps.filter(p=>!existing.has(p.user_id)&&p.user_id!==me.id);
-   const add=modal('Add group members',picker(ps)+'<div class="bcx-actions"><button class="bcx-secondary" data-close>Cancel</button><button class="bcx-primary" id="bcx-group-add-go">Add selected</button></div>');
-   bindPicker(add);
-   add.querySelector('#bcx-group-add-go').onclick=async()=>{
+   const add=modal('Add group members',picker(ps)+'<label class="bcx-field">Find another registered user by Gmail<input id="bcx-member-email" type="email" autocomplete="email" placeholder="name@gmail.com"></label><div class="bcx-actions" style="justify-content:flex-start"><button class="bcx-secondary" type="button" id="bcx-member-find">Find user</button></div><div class="bcx-actions"><button class="bcx-secondary" data-close>Cancel</button><button class="bcx-primary" id="bcx-group-add-go">Add selected</button></div>');
+    bindPicker(add);
+    add.querySelector('#bcx-member-find').onclick=async()=>{
+      const button=add.querySelector('#bcx-member-find'),email=add.querySelector('#bcx-member-email').value.trim().toLowerCase();
+      if(!/^[^\\s@]+@gmail\\.com$/.test(email))return toast('Enter a valid Gmail address.');
+      button.disabled=true;
+      try{
+        const found=await db().rpc('bc_find_user_by_email',{p_email:email});
+        if(found.error)throw found.error;
+        const person=Array.isArray(found.data)?found.data[0]:found.data;
+        if(!person?.user_id)return toast('User not found or Gmail discovery is disabled.');
+        if(person.user_id===me.id||existing.has(person.user_id))return toast('This user is already in the group.');
+        const list=add.querySelector('.bcx-contacts');
+        if([...list.querySelectorAll('[data-pick]')].some(x=>x.value===person.user_id))return toast('User is already listed.');
+        const row=document.createElement('label');row.className='bcx-contact';row.innerHTML='<input type="checkbox" data-pick value="'+esc(person.user_id)+'"><span><strong>'+esc(person.display_name||person.username||'User')+'</strong><small>@'+esc(person.username||'member')+' · Gmail result</small></span>';
+        list.appendChild(row);row.querySelector('[data-pick]').addEventListener('change',()=>{const count=add.querySelector('[data-picker-count]');if(count)count.textContent=picked(add).length+' selected';});
+        add.querySelector('[data-picker-empty]')?.remove();toast('User found. Select the checkbox to add.');
+      }catch(e){toast(e.message||'Could not find user.')}finally{button.disabled=false}
+    };
+    add.querySelector('#bcx-group-add-go').onclick=async()=>{
      const b=add.querySelector('#bcx-group-add-go'),selected=picked(add);
      if(!selected.length)return toast('Select at least one contact.');
      b.disabled=true;
