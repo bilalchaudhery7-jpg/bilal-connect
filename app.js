@@ -353,14 +353,16 @@ async function openProfile(profileId=user.id){
  const {data,error}=await db.rpc('bc_get_profile',{p_user_id:profileId});
  if(error){root.innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';return}
  const p=Array.isArray(data)?data[0]:data;
- if(!p){root.innerHTML='<div class="empty">This profile is private or unavailable.</div>';return}
+ if(!p){root.innerHTML='<div class="empty">Profile is unavailable.</div>';return}
+ const emailResult=await db.rpc('bc_get_profile_email',{p_user_id:profileId});
+ const visibleEmail=emailResult.error?'':(emailResult.data||'');
  let avatarUrl='';
  if(p.avatar_path&&p.photo_visible){
   const signed=await db.storage.from('bc-profile-media').createSignedUrl(p.avatar_path,3600);
   avatarUrl=signed.data?.signedUrl||'';
  }
  const avatarMarkup=avatarUrl?'<img src="'+escapeHTML(avatarUrl)+'" alt="Profile photo">':escapeHTML((p.display_name||p.username||'U')[0].toUpperCase());
- root.innerHTML='<div class="bc-profile-page"><button type="button" class="ghost" id="profile-back">← Back</button><div class="bc-profile-hero"><div class="bc-profile-avatar">'+avatarMarkup+'</div><div><h2>'+escapeHTML(p.display_name||'User')+'</h2><p>@'+escapeHTML(p.username||'member')+'</p></div></div><section class="bc-profile-section"><h3>About</h3><p>'+(p.about_visible&&p.about?escapeHTML(p.about):'<span class="muted">About is hidden by privacy settings.</span>')+'</p></section><section class="bc-profile-section"><h3>Account</h3>'+'<p>'+escapeHTML(p.email|| (own?user.email:'Email unavailable'))+'</p>'+'</section>'+(p.admin_view?'<p class="bc-admin-view-note">Administrator view: full profile visibility.</p>':'')+(own?'<div class="bc-profile-photo-actions"><input id="profile-photo-file" type="file" accept="image/jpeg,image/png,image/webp" hidden><button type="button" class="ghost" id="profile-photo-upload">Change profile photo</button></div><button type="button" class="primary" id="profile-edit">Edit profile & privacy</button>':'<button type="button" class="primary" id="profile-message">Message</button>')+'</div>';
+ root.innerHTML='<div class="bc-profile-page"><button type="button" class="ghost" id="profile-back">← Back</button><div class="bc-profile-hero"><div class="bc-profile-avatar">'+avatarMarkup+'</div><div><h2>'+escapeHTML(p.display_name||'User')+'</h2><p>@'+escapeHTML(p.username||'member')+'</p></div></div><section class="bc-profile-section"><h3>About</h3><p>'+(p.about_visible&&p.about?escapeHTML(p.about):'<span class="muted">About is hidden by privacy settings.</span>')+'</p></section><section class="bc-profile-section"><h3>Account</h3>'+'<p>'+escapeHTML(visibleEmail|| (own?user.email:'Email unavailable'))+'</p>'+'</section>'+(p.admin_view?'<p class="bc-admin-view-note">Administrator view: full profile visibility.</p>':'')+(own?'<div class="bc-profile-photo-actions"><input id="profile-photo-file" type="file" accept="image/jpeg,image/png,image/webp" hidden><button type="button" class="ghost" id="profile-photo-upload">Change profile photo</button></div><button type="button" class="primary" id="profile-edit">Edit profile & privacy</button>':'<button type="button" class="primary" id="profile-message">Message</button>')+'</div>';
  $('profile-back').onclick=()=>showPeople();
  $('profile-edit')?.addEventListener('click',()=>document.querySelector('[data-view="settings"]').click());
  $('profile-photo-upload')?.addEventListener('click',()=>$('profile-photo-file').click());
