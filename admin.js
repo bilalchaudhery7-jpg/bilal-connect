@@ -23,7 +23,7 @@
   async function loadStats(){
     const {data,error}=await db().rpc('bc_admin_overview');
     if(error)throw error;
-    const labels=[['users','Users'],['devices','Active devices'],['conversations','Chats'],['groups','Communities'],['messages','Encrypted messages'],['calls','Calls'],['open_reports','Open reports'],['resolved_reports','Resolved']];
+    const labels=[['users','Users'],['devices','Online devices'],['conversations','Chats (last 24h)'],['groups','Communities'],['messages','Encrypted messages (last 24h)'],['statuses','Active statuses'],['calls','Calls'],['open_reports','Open reports'],['resolved_reports','Resolved']];
     $('bc-admin-stats').innerHTML=labels.map(([k,label])=>'<div class="bc-admin-stat"><strong>'+Number(data?.[k]||0).toLocaleString()+'</strong><small>'+label+'</small></div>').join('');
   }
   async function loadReports(){
