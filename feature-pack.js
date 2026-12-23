@@ -402,6 +402,42 @@
     toast('Recording voice note…');
   };
 
+  const loadCommunities = async () => {
+    if (!me || !$('bc-community-list')) return;
+    const root = $('bc-community-list'); root.textContent = 'Loading communities…';
+    const { data: memberships, error } = await db().from('bc_conversation_members').select('conversation_id,member_role,joined_at').eq('user_id', me.id).limit(200);
+    if (error) { root.textContent = error.message; return; }
+    const ids = (memberships || []).map(x => x.conversation_id);
+    if (!ids.length) { root.innerHTML = '<p class="muted">No communities yet. Create your first group.</p>'; return; }
+    const { data: groups, error: groupError } = await db().from('bc_conversations').select('id,title,description,created_at,updated_at').in('id', ids).eq('kind','group').order('updated_at',{ascending:false});
+    if (groupError) { root.textContent = groupError.message; return; }
+    const rows = [];
+    for (const group of (groups || [])) {
+      const { count } = await db().from('bc_conversation_members').select('*',{count:'exact',head:true}).eq('conversation_id',group.id);
+      rows.push('<button type="button" class="bc-community-card" data-community-conv="'+group.id+'"><strong>'+escapeHTML(group.title || 'Community')+'</strong><small>'+Number(count || 0)+' members · '+new Date(group.updated_at).toLocaleDateString()+'</small><p>'+escapeHTML(group.description || 'Open community chat')+'</p></button>');
+    }
+    root.innerHTML = rows.join('') || '<p class="muted">No communities yet. Create your first group.</p>';
+    root.querySelectorAll('[data-community-conv]').forEach(button => button.addEventListener('click', () => {
+      const row = document.querySelector('[data-conv="'+button.dataset.communityConv+'"]');
+      if (row) row.click(); else { document.querySelector('[data-view="chats"]')?.click(); toast('Open this community from your Chats list.'); }
+    }));
+  };
+  const loadCallHistory = async () => {
+    if (!me || !$('bc-call-history')) return;
+    const root = $('bc-call-history'); root.textContent = 'Loading call history…';
+    const { data: memberships, error } = await db().from('bc_conversation_members').select('conversation_id').eq('user_id',me.id).limit(200);
+    if (error) { root.textContent = error.message; return; }
+    const ids = (memberships || []).map(x => x.conversation_id);
+    if (!ids.length) { root.innerHTML = '<p class="muted">No calls yet. Start an audio or video call from a chat.</p>'; return; }
+    const { data: calls, error: callError } = await db().from('bc_call_sessions').select('id,conversation_id,call_type,status,created_at,started_at,ended_at').in('conversation_id',ids).order('created_at',{ascending:false}).limit(100);
+    if (callError) { root.textContent = callError.message; return; }
+    const convIds = [...new Set((calls || []).map(x => x.conversation_id))];
+    const { data: conversations } = convIds.length ? await db().from('bc_conversations').select('id,title,kind').in('id',convIds) : {data:[]};
+    const titles = new Map((conversations || []).map(x => [x.id,x.title || (x.kind==='group'?'Community call':'Direct call')]));
+    root.innerHTML = (calls || []).map(c => '<article class="bc-call-history-item"><strong>'+escapeHTML(c.call_type)+' call</strong><small>'+escapeHTML(titles.get(c.conversation_id) || 'Conversation')+' · '+escapeHTML(c.status)+' · '+new Date(c.created_at).toLocaleString()+'</small></article>').join('') || '<p class="muted">No calls yet. Start an audio or video call from a chat.</p>';
+  };
+  window.BC_LOAD_COMMUNITIES = loadCommunities;
+  window.BC_LOAD_CALLS = loadCallHistory;
   const addControls = () => {
     const sideHeading = document.querySelector('.side-heading');
     if (sideHeading && !$('bc-new-group')) {
@@ -447,6 +483,7 @@
       composer.insertBefore(picker, composer.lastElementChild);
       composer.insertBefore(voice, composer.lastElementChild);
     }
+    $('bc-create-community')?.addEventListener('click', () => void createGroup().catch(e => toast(e.message || e)));
     const statusView = $('status-view');
     if (statusView && !$('bc-status-form')) {
       statusView.innerHTML = '<h2>Updates</h2><p class="muted">Share text, original posts, photos and videos. Updates are encrypted for recipient devices and expire after 24 hours.</p><form id="bc-status-form" class="bc-status-form"><textarea id="bc-status-text" maxlength="700" placeholder="What is happening? Add a caption…"></textarea><label class="bc-status-upload">＋ Add photo or video<input id="bc-status-file" type="file" accept="image/*,video/*"></label><small id="bc-status-file-name" class="muted">No photo or video selected</small><label>Who can see it?<select id="bc-status-audience"><option value="contacts">My contacts</option><option value="all">Everyone</option><option value="selected">Selected usernames</option></select></label><input id="bc-status-selected" class="hidden" placeholder="user1, user2"><button class="primary" type="submit">Share update</button></form><div id="bc-status-list"></div>';
