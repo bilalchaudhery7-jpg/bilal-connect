@@ -34,8 +34,36 @@ jobs:
 
       - name: Prepare Website
         run: |
-          mkdir -p www
+          mkdir -p www/push/onesignal
           cp index.html www/index.html
+          cp manifest.webmanifest sw.js onesignal-client.js onesignal-native.js www/
+          cp push/onesignal/OneSignalSDKWorker.js www/push/onesignal/OneSignalSDKWorker.js
+          test -s www/index.html
+          test -s www/manifest.webmanifest
+          test -s www/sw.js
+          test -s www/onesignal-client.js
+          test -s www/onesignal-native.js
+          test -s www/push/onesignal/OneSignalSDKWorker.js
+          echo "All local web, offline, and OneSignal assets are included in the APK web bundle."
+
+      - name: Verify packaged local web assets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          required = [
+              "www/index.html", "www/manifest.webmanifest", "www/sw.js",
+              "www/onesignal-client.js", "www/onesignal-native.js",
+              "www/push/onesignal/OneSignalSDKWorker.js"
+          ]
+          missing = [p for p in required if not Path(p).is_file() or Path(p).stat().st_size == 0]
+          if missing:
+              raise SystemExit("Missing APK web assets: " + ", ".join(missing))
+          html = Path("www/index.html").read_text(encoding="utf-8")
+          for asset in ("./onesignal-client.js", "./onesignal-native.js", "./sw.js", "./manifest.webmanifest"):
+              if asset not in html:
+                  raise SystemExit("HTML reference missing: " + asset)
+          print("PASS: all local web, offline and native OneSignal bridge files are packaged.")
+          PY
 
       - name: Validate embedded JavaScript
         run: |
