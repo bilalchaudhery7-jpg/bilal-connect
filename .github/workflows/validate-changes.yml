@@ -82,6 +82,8 @@ jobs:
             ['no recursive chat-section database observer remains',!html.includes('new MutationObserver(()=>{if(!busy)refreshSections();})')],
             ['no locked-chat database polling loop remains',!html.includes('setInterval(hideSpecialFromMain,2500)')],
             ['website session is not forcibly cleared on reload',!html.includes('Browser session cleared; login required.')],
+            ['auth refresh does not start a second startup restore',html.includes("event!=='SIGNED_IN'&&event!=='SIGNED_OUT'")],
+            ['receipt startup initialization is idempotent',html.includes('window.__bcReceiptStartupUser===uid')],
             ['native and web OneSignal entrypoints are both wired',html.includes('onesignal-native.js')&&html.includes('onesignal-client.js')]
           ];
           for(const [name,ok] of runtimeChecks){console.log((ok?'PASS ':'FAIL ')+name);if(!ok)process.exitCode=1;}
