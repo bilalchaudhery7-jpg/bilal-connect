@@ -136,21 +136,18 @@ async function loadPeopleDirectory(tab='contacts'){
  return loadMyContacts();
 }
 async function searchPeople(){
- const q=$('people-query').value.trim().replace(/^@/,'');
+ const q=$('people-query').value.trim().toLowerCase();
  const root=$('people-results');
- if(!q){root.innerHTML='<div class="empty">Enter a username or an exact Gmail address to find someone to add.</div>';return}
- root.innerHTML='<div class="empty">Searching people…</div>';
- let data=[],error=null;
- if(q.includes('@')){
-  const result=await db.rpc('bc_find_user_by_email',{p_email:q});data=result.data||[];error=result.error;
- }else{
-  const result=await db.from('bc_profiles').select('user_id,display_name,username').neq('user_id',user.id).ilike('username','%'+q+'%').order('display_name').limit(30);
-  data=result.data||[];error=result.error;
- }
+ if(!q){root.innerHTML='<div class="empty">Enter the exact Gmail address, then tap Find account.</div>';return}
+ if(!onlyGmail(q)){root.innerHTML='<div class="empty">Please enter a valid Gmail address ending in @gmail.com.</div>';return}
+ root.innerHTML='<div class="empty">Checking verified Gmail account and discovery privacy…</div>';
+ const result=await db.rpc('bc_find_user_by_email',{p_email:q});
+ if(result.error){root.innerHTML='<div class="empty">Search failed: '+escapeHTML(result.error.message)+'</div>';return}
  const {data:contacts,error:contactsError}=await db.from('bc_contacts').select('contact_id').eq('user_id',user.id);
- if(error||contactsError){root.innerHTML='<div class="empty">'+escapeHTML((error||contactsError).message)+'</div>';return}
- const ids=new Set((contacts||[]).map(x=>x.contact_id));data=data.filter(p=>!ids.has(p.user_id));
- root.innerHTML=data.map(p=>'<article class="bc-person-card"><button type="button" class="bc-profile-open" data-open-profile="'+p.user_id+'"><span class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</span><span class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small></span></button><div class="bc-person-actions"><button type="button" class="primary" data-add-contact="'+p.user_id+'">＋ Save contact</button></div></article>').join('')||'<div class="empty">'+(q.includes('@')?'No account found, or this user has not enabled Gmail discovery.':'No new people found.')+'</div>';
+ if(contactsError){root.innerHTML='<div class="empty">'+escapeHTML(contactsError.message)+'</div>';return}
+ const ids=new Set((contacts||[]).map(x=>x.contact_id));
+ const data=(result.data||[]).filter(p=>!ids.has(p.user_id));
+ root.innerHTML=data.map(p=>'<article class="bc-person-card"><button type="button" class="bc-profile-open" data-open-profile="'+p.user_id+'"><span class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</span><span class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small></span></button><div class="bc-person-actions"><button type="button" class="primary" data-add-contact="'+p.user_id+'">＋ Add to saved contacts</button></div></article>').join('')||'<div class="empty">No discoverable account found for this Gmail. Ask the person to sign in, open Settings → Contact discovery, turn on “Find me by Gmail”, and save their settings. Then search again.</div>';
 }
 async function loadMyContacts(){
  const root=$('people-results');root.innerHTML='<div class="empty">Loading your saved contacts…</div>';
@@ -171,7 +168,8 @@ $('people-results').addEventListener('click',async event=>{
  else {const card=event.target.closest('[data-contact-card]');if(card)await startChat(card.dataset.contactCard);}
 });
 $('people-results').addEventListener('keydown',event=>{const card=event.target.closest('[data-contact-card]');if(card&&(event.key==='Enter'||event.key===' ')){event.preventDefault();void startChat(card.dataset.contactCard)}});
-$('people-query').addEventListener('input',()=>{clearTimeout(searchPeople.timer);searchPeople.timer=setTimeout(()=>{if(peopleTab==='add')void searchPeople()},250)});
+$('people-search-button').addEventListener('click',()=>{if(peopleTab==='add')void searchPeople()});
+$('people-query').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();if(peopleTab==='add')void searchPeople()}});
 document.querySelectorAll('[data-people-tab]').forEach(b=>b.addEventListener('click',()=>void loadPeopleDirectory(b.dataset.peopleTab)));
 async function openProfile(profileId=user.id){
  const own=profileId===user.id,root=$('profile-view');
