@@ -22,17 +22,35 @@ function b64(a){return btoa(String.fromCharCode(...new Uint8Array(a)))}
 function un64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
 function uuid(){return crypto.randomUUID()}
 function setAuthMessage(t,error=false){$('auth-message').textContent=t;$('auth-message').classList.toggle('error',error)}
-async function requestPushOnSignup(){try{if(window.Capacitor?.isNativePlatform?.())await window.bcRequestNativePushOnSignup?.();else{await window.BCOneSignalReady;await window.bcEnablePushNotifications?.()}}catch(e){console.warn('Signup push permission was not enabled:',e)}}
+let bcPushLoadPromise=null;
+function loadScriptOnce(id,src){return new Promise((resolve,reject)=>{if(document.getElementById(id))return resolve();const s=document.createElement('script');s.id=id;s.src=src;s.async=true;s.onload=resolve;s.onerror=()=>reject(new Error('Could not load '+src));document.head.appendChild(s)})}
+function ensurePushIntegration(){
+ if(bcPushLoadPromise)return bcPushLoadPromise;
+ bcPushLoadPromise=(async()=>{
+  if(window.Capacitor?.isNativePlatform?.()){
+   await loadScriptOnce('bc-onesignal-native','./onesignal-native.js');
+   const until=Date.now()+12000;
+   while(!window.bcRequestNativePushOnSignup&&Date.now()<until)await new Promise(r=>setTimeout(r,100));
+   return window.BilalConnectOneSignal||null;
+  }
+  window.OneSignalDeferred=window.OneSignalDeferred||[];
+  await loadScriptOnce('bc-onesignal-web-sdk','https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js');
+  await loadScriptOnce('bc-onesignal-web-client','./onesignal-client.js');
+  return window.BCOneSignalReady||null;
+ })().catch(error=>{bcPushLoadPromise=null;console.warn('[Bilal Connect] Push integration deferred:',error);return null});
+ return bcPushLoadPromise;
+}
+async function requestPushOnSignup(){try{await ensurePushIntegration();if(window.Capacitor?.isNativePlatform?.())await window.bcRequestNativePushOnSignup?.();else{await window.BCOneSignalReady;await window.bcEnablePushNotifications?.()}}catch(e){console.warn('Signup push permission was not enabled:',e)}}
 function onlyGmail(v){return /^[a-z0-9._%+-]+@gmail\.com$/i.test(v)}
 function showAuth(){user=null;window.BC_USER=null;window.BC_ACTIVE_CONVERSATION=null;$('app').classList.add('hidden');$('auth').classList.remove('hidden')}
-function showApp(){ window.BC_USER=user;window.BC_REFRESH_SIDEBAR=loadSidebar;$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('my-email').textContent=user.email||'';loadSidebar();window.dispatchEvent(new Event('bc:authenticated')); }
+function showApp(){ window.BC_USER=user;window.BC_REFRESH_SIDEBAR=loadSidebar;$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('my-email').textContent=user.email||'';loadSidebar();window.dispatchEvent(new Event('bc:authenticated'));void ensurePushIntegration(); }
 async function ensureProfile(){const {data,error}=await db.rpc('bc_get_profile',{p_user_id:user.id});if(error)throw error;const existing=Array.isArray(data)?data[0]:data;if(existing){profile=existing;return}
  const base=(user.user_metadata?.full_name||user.email.split('@')[0]).replace(/[^a-z0-9_]/gi,'').slice(0,18)||'member';
  const row={user_id:user.id,display_name:user.user_metadata?.full_name||user.email.split('@')[0],username:base+'_'+user.id.slice(0,5).toLowerCase(),about:''};
  const r=await db.from('bc_profiles').upsert(row,{onConflict:'user_id'});if(r.error)throw r.error;profile={...row};}
 function authTabs(){document.querySelectorAll('[data-auth-tab]').forEach(b=>b.onclick=()=>{authMode=b.dataset.authTab;document.querySelectorAll('[data-auth-tab]').forEach(x=>x.classList.toggle('active',x===b));$('name-wrap').classList.toggle('hidden',authMode!=='signup');$('auth-submit').textContent=authMode==='signup'?'Create account':'Login';$('password').autocomplete=authMode==='signup'?'new-password':'current-password';setAuthMessage('')})}
 window.BC_AUTH_HANDLER_READY=true;
-$('auth-form').addEventListener('submit',async e=>{e.preventDefault();const email=$('email').value.trim().toLowerCase(),password=$('password').value;if(!onlyGmail(email))return setAuthMessage('Please use a Gmail address ending in @gmail.com.',true);$('auth-submit').disabled=true;authInProgress=true;setAuthMessage('Please wait…');try{if(authMode==='signup'){const {data,error}=await db.auth.signUp({email,password,options:{data:{full_name:$('display-name').value.trim()},emailRedirectTo:location.origin+location.pathname}});if(error)throw error;if(data.session){user=data.user;await ensureProfile();await setupDevice();await requestPushOnSignup();showApp()}else setAuthMessage('Account created. Verify your Gmail inbox, then log in.')}else{const {data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;user=data.user;window.BC_USER=user;try{await ensureProfile()}catch(profileError){console.error('[Bilal Connect] Profile setup:',profileError)}showApp();try{await setupDevice()}catch(deviceError){console.error('[Bilal Connect] Device setup:',deviceError);toast('Login successful. Encryption device setup needs attention: '+(deviceError.message||'unknown error'))}}}catch(err){setAuthMessage(err.message||'Authentication failed',true)}finally{authInProgress=false;$('auth-submit').disabled=false}});
+$('auth-form').addEventListener('submit',async e=>{e.preventDefault();const email=$('email').value.trim().toLowerCase(),password=$('password').value;if(!onlyGmail(email))return setAuthMessage('Please use a Gmail address ending in @gmail.com.',true);$('auth-submit').disabled=true;authInProgress=true;setAuthMessage('Please wait…');try{if(authMode==='signup'){const {data,error}=await db.auth.signUp({email,password,options:{data:{full_name:$('display-name').value.trim()},emailRedirectTo:location.origin+location.pathname}});if(error)throw error;if(data.session){user=data.user;await ensureProfile();await setupDevice();await requestPushOnSignup();showApp()}else setAuthMessage('Account created. Verify your Gmail inbox, then log in.')}else{const loginResult=await Promise.race([db.auth.signInWithPassword({email,password}),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Login server did not respond in 25 seconds. Check your internet connection and try again.')),25000))]);const {data,error}=loginResult;if(error)throw error;user=data.user;window.BC_USER=user;try{await ensureProfile()}catch(profileError){console.error('[Bilal Connect] Profile setup:',profileError)}showApp();try{await setupDevice()}catch(deviceError){console.error('[Bilal Connect] Device setup:',deviceError);toast('Login successful. Encryption device setup needs attention: '+(deviceError.message||'unknown error'))}}}catch(err){setAuthMessage(err.message||'Authentication failed',true)}finally{authInProgress=false;$('auth-submit').disabled=false}});
 $('google-login').onclick=async()=>{try{setAuthMessage('Opening Google…');const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:'select_account'}}});if(error)throw error}catch(e){setAuthMessage(e.message,true)}};
 $('signout').onclick=async()=>{await db.auth.signOut();showAuth()};
 $('top-settings')?.addEventListener('click',()=>document.querySelector('[data-view="settings"]')?.click());
