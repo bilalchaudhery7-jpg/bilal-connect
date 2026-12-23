@@ -49,7 +49,7 @@ async function loadPrivacySettings(){
  $('online-visibility').value=s?.online_visibility||'contacts';
  $('last-seen').value=s?.last_seen_visibility||'contacts';
  $('photo-visibility').value=s?.profile_photo_visibility||'contacts';
- $('about-visibility').value=s?.about_visibility||'contacts';
+ $('about-visibility').value=s?.about_visibility||'contacts';$('allow-email-discovery').checked=s?.allow_email_discovery??false;
  $('notifications-enabled').checked=s?.notifications_enabled??true;
  $('chat-wallpaper').value=s?.chat_wallpaper||'default';
  $('lock-pin-state').textContent=s?.lock_pin_hash?'A screen lock PIN is currently set.':'No screen lock PIN is set.';$('settings-account-email').textContent=user.email||'';
@@ -67,7 +67,7 @@ $('privacy-form').addEventListener('submit',async e=>{
  try{
   const profileUpdate=await db.from('bc_profiles').update({display_name:$('settings-display-name').value.trim(),about:$('settings-about').value.trim(),updated_at:new Date().toISOString()}).eq('user_id',user.id);
   if(profileUpdate.error)throw profileUpdate.error;
-  const row={user_id:user.id,read_receipts_enabled:$('read-receipts').checked,online_visibility:$('online-visibility').value,last_seen_visibility:$('last-seen').value,profile_photo_visibility:$('photo-visibility').value,about_visibility:$('about-visibility').value,notifications_enabled:$('notifications-enabled').checked,chat_wallpaper:$('chat-wallpaper').value,updated_at:new Date().toISOString()};
+  const row={user_id:user.id,read_receipts_enabled:$('read-receipts').checked,online_visibility:$('online-visibility').value,last_seen_visibility:$('last-seen').value,profile_photo_visibility:$('photo-visibility').value,about_visibility:$('about-visibility').value,allow_email_discovery:$('allow-email-discovery').checked,notifications_enabled:$('notifications-enabled').checked,chat_wallpaper:$('chat-wallpaper').value,updated_at:new Date().toISOString()};
   const pin=$('lock-pin').value.trim();
   if(pin){
    if(!/^\d{4,8}$/.test(pin))throw new Error('PIN must contain 4 to 8 digits.');
@@ -114,14 +114,19 @@ async function loadPeopleDirectory(tab='find'){
 async function searchPeople(){
  const q=$('people-query').value.trim().replace(/^@/,'');
  const root=$('people-results');root.innerHTML='<div class="empty">Searching people…</div>';
- let query=db.from('bc_profiles').select('user_id,display_name,username,about').neq('user_id',user.id).order('display_name').limit(50);
- if(q) query=query.ilike('username','%'+q+'%');
- const [{data,error},{data:contacts}] = await Promise.all([
-  query,db.from('bc_contacts').select('contact_id').eq('user_id',user.id)
- ]);
- if(error){root.innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';return}
+ let data=[],error=null;
+ if(q.includes('@')){
+  const result=await db.rpc('bc_find_user_by_email',{p_email:q});
+  data=result.data||[];error=result.error;
+ }else{
+  let query=db.from('bc_profiles').select('user_id,display_name,username,about').neq('user_id',user.id).order('display_name').limit(50);
+  if(q) query=query.ilike('username','%'+q+'%');
+  const result=await query;data=result.data||[];error=result.error;
+ }
+ const {data:contacts,error:contactsError}=await db.from('bc_contacts').select('contact_id').eq('user_id',user.id);
+ if(error||contactsError){root.innerHTML='<div class="empty">'+escapeHTML((error||contactsError).message)+'</div>';return}
  const ids=new Set((contacts||[]).map(x=>x.contact_id));
- root.innerHTML=(data||[]).map(p=>'<article class="bc-person-card"><div class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</div><div class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small><p>'+escapeHTML(p.about||'')+'</p></div><div class="bc-person-actions">'+(ids.has(p.user_id)?'<button type="button" class="ghost" disabled>✓ Contact</button>':'<button type="button" class="primary" data-add-contact="'+p.user_id+'">＋ Add contact</button>')+'<button type="button" class="ghost" data-start-chat="'+p.user_id+'">Message</button></div></article>').join('')||'<div class="empty">'+(q?'No people found.':'No other members yet.')+'</div>';
+ root.innerHTML=data.map(p=>'<article class="bc-person-card"><div class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</div><div class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small><p>'+escapeHTML(p.about||'')+'</p></div><div class="bc-person-actions">'+(ids.has(p.user_id)?'<button type="button" class="ghost" disabled>✓ Saved contact</button>':'<button type="button" class="primary" data-add-contact="'+p.user_id+'">＋ Save contact</button>')+'<button type="button" class="ghost" data-start-chat="'+p.user_id+'">Message</button></div></article>').join('')||'<div class="empty">'+(q.includes('@')?'No account found, or this user has not enabled Gmail discovery.':'No people found.')+'</div>';
 }
 async function loadMyContacts(){
  const root=$('people-results');root.innerHTML='<div class="empty">Loading your contacts…</div>';
