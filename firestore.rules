@@ -7,8 +7,31 @@ service cloud.firestore {
         && request.auth.token.email.matches('^[^@]+@gmail\\.com$')
         && request.auth.token.email_verified == true;
     }
+
     function admin() {
       return gmail() && request.auth.token.email == 'bilalchaudhery7@gmail.com';
+    }
+
+    function userExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function validMember(uid, email) {
+      return userExists(uid)
+        && get(/databases/$(database)/documents/users/$(uid)).data.email == email;
+    }
+
+    function chatMembersValid(data) {
+      return data.members is list
+        && data.members.size() == 2
+        && data.members.toSet().size() == 2
+        && request.auth.uid in data.members
+        && data.memberEmails is map
+        && data.memberEmails.keys().hasAll(data.members)
+        && data.memberEmails.keys().hasOnly(data.members)
+        && validMember(data.members[0], data.memberEmails[data.members[0]])
+        && validMember(data.members[1], data.memberEmails[data.members[1]])
+        && data.memberEmails[request.auth.uid] == request.auth.token.email;
     }
 
     match /users/{uid} {
@@ -24,11 +47,11 @@ service cloud.firestore {
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.email == resource.data.email
         && request.resource.data.role == resource.data.role;
-      allow delete: if admin();
+      allow delete: if admin() && uid != request.auth.uid;
     }
 
-    // Temporary contact lookup: exact document reads only; enumeration is denied.
-    // Replace with a rate-limited authenticated lookup function before public launch.
+    // Exact hashed-email lookups only; directory listing is never allowed.
+    // A trusted, rate-limited server lookup is still required to prevent email probing.
     match /contactDirectory/{emailHash} {
       allow get: if gmail();
       allow list: if false;
@@ -47,21 +70,19 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'members', 'memberEmails', 'memberNames', 'createdAt', 'updatedAt'
         ])
-        && request.resource.data.members is list
-        && request.resource.data.members.size() == 2
-        && request.resource.data.members.toSet().size() == 2
-        && request.auth.uid in request.resource.data.members;
-      allow read: if gmail() && request.auth.uid in resource.data.members;
-      // Chat metadata updates stay disabled until the E2EE message protocol is implemented.
-      allow update: if false;
-      allow delete: if admin();
+        && chatMembersValid(request.resource.data);
+      allow get, list: if gmail()
+        && request.auth.uid in resource.data.members;
+      // No participant or admin can alter membership or chat metadata through the client.
+      allow update, delete: if false;
 
       match /messages/{messageId} {
         function parent() {
           return get(/databases/$(database)/documents/chats/$(chatId));
         }
-        allow read: if gmail() && request.auth.uid in parent().data.members;
-        // Fail closed: no plaintext message writes until vetted E2EE is implemented.
+        allow get, list: if gmail()
+          && request.auth.uid in parent().data.members;
+        // Fail closed until the client-side E2EE protocol is implemented and tested.
         allow create, update, delete: if false;
       }
     }
