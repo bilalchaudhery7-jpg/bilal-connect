@@ -6647,7 +6647,8 @@ window.adminLoadUsers=async function(){
   if(groupIds.length){const r=await window.db.from('groups').select('id,name').in('id',groupIds);if(r.error){host.innerHTML='<p class="error">Could not load archived groups: '+escText(r.error.message)+'</p>';return}groups=r.data||[]}
   host.innerHTML=prefs.map(function(p){
    const name=p.chat_type==='group'?(groups.find(g=>String(g.id)===String(p.chat_id))?.name||'Group'):(users.find(u=>String(u.id)===String(p.chat_id))?.full_name||users.find(u=>String(u.id)===String(p.chat_id))?.username||'Contact');
-   return '<div class="bc-archive-row"><div class="bc-archive-info"><strong>'+escText(name)+'</strong><div class="small muted">'+(p.chat_type==='group'?'Group chat':'Private chat')+' · Archived</div></div><div class="bc-archive-actions"><button class="secondary" onclick="restoreArchivedChat(\''+escText(p.chat_type)+'\',\''+escText(p.chat_id)+'\')">Restore</button><button class="secondary" onclick="openArchivedChat(\''+escText(p.chat_type)+'\',\''+escText(p.chat_id)+'\',\''+escText(name).replace(/'/g,'&#39;')+'\')">Open</button></div></div>';
+   const safeName=encodeURIComponent(name).replace(/'/g,'%27');
+   return '<div class="bc-archive-row"><div class="bc-archive-info"><strong>'+escText(name)+'</strong><div class="small muted">'+(p.chat_type==='group'?'Group chat':'Private chat')+' · Archived</div></div><div class="bc-archive-actions"><button class="secondary" onclick="restoreArchivedChat(\\''+escText(p.chat_type)+'\\',\\''+escText(p.chat_id)+'\\')">Restore</button><button class="secondary" onclick="openArchivedChat(\\''+escText(p.chat_type)+'\\',\\''+escText(p.chat_id)+'\\',decodeURIComponent(\\''+safeName+'\\'))">Open</button></div></div>';
   }).join('');
  };
  window.restoreArchivedChat=async function(kind,id){
