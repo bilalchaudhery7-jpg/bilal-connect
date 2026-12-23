@@ -107,12 +107,12 @@ jobs:
             return result;
           }
           function collectTagAttributes(source,tagName,attribute){
-            const lower=source.toLowerCase(),token='<'+tagName,values=[];
+            const lower=source.toLowerCase(),token=tagName?'<'+tagName:'<',values=[];
             let cursor=0;
             while(true){
               const a=lower.indexOf(token,cursor);if(a<0)break;
               const boundary=lower[a+token.length];
-              if(boundary&&boundary!==' '&&boundary!=='\\t'&&boundary!=='\\n'&&boundary!=='>'){cursor=a+token.length;continue;}
+              if(tagName&&boundary&&boundary!==' '&&boundary!=='\\t'&&boundary!=='\\n'&&boundary!=='>'){cursor=a+token.length;continue;}
               const end=source.indexOf('>',a);if(end<0)break;
               const head=source.slice(a,end+1),h=head.toLowerCase(),key=attribute.toLowerCase()+'=';
               let p=h.indexOf(key);
