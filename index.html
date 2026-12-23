@@ -792,11 +792,18 @@ async function loadFeed(){
   const profiles={};(profilesResult.data||[]).forEach(p=>profiles[p.id]=p);
   const likes={};(likesResult.data||[]).forEach(x=>likes[x.post_id]=x);
   const summaries={};
-  await Promise.all(authorIds.map(async id=>{
-    const result=await window.db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
-    if(result.error){console.warn('Profile totals error:',id,result.error.message);summaries[id]={};}
-    else summaries[id]=result.data?.[0]||{};
-  }));
+  let summaryIndex=0;
+    const summaryWorkers=Array.from({length:Math.min(4,authorIds.length)},async()=>{
+      while(summaryIndex<authorIds.length){
+        const id=authorIds[summaryIndex++];
+        try{
+          const result=await window.db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
+          if(result.error)console.warn('Profile summary unavailable:',id,result.error.message);
+          summaries[id]=result.data?.[0]||{};
+        }catch(error){console.warn('Profile summary request failed:',id,error);summaries[id]={};}
+      }
+    });
+    await Promise.all(summaryWorkers);
   $('feedList').innerHTML=list.map(p=>{
     const profile=profiles[p.auth_user_id]||{};
     const summary=summaries[p.auth_user_id]||{};
@@ -1870,11 +1877,18 @@ body.dark-mode .chat-compose{background:#111b21}
     likes.forEach(x=>{likeCounts[x.post_id]=(likeCounts[x.post_id]||0)+1;if(x.user_id===me.id)liked[x.post_id]=true;});
     comments.forEach(x=>commentCounts[x.post_id]=(commentCounts[x.post_id]||0)+1);
     const summaries={};
-    await Promise.all(authorIds.map(async id=>{
-      const {data,error}=await window.db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
-      if(error){console.error('Author stats load failed:',id,error);summaries[id]={};}
-      else summaries[id]=data?.[0]||{};
-    }));
+    let summaryIndex=0;
+    const summaryWorkers=Array.from({length:Math.min(4,authorIds.length)},async()=>{
+      while(summaryIndex<authorIds.length){
+        const id=authorIds[summaryIndex++];
+        try{
+          const result=await window.db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
+          if(result.error)console.warn('Profile summary unavailable:',id,result.error.message);
+          summaries[id]=result.data?.[0]||{};
+        }catch(error){console.warn('Profile summary request failed:',id,error);summaries[id]={};}
+      }
+    });
+    await Promise.all(summaryWorkers);
     box.innerHTML=list.map(p=>{
       const author=p.profiles||p.users||{};
       const name=author.full_name||author.display_name||author.username||'Bilal Connect member';
@@ -5009,10 +5023,18 @@ window.adminLoadUsers=async function(){
     (likesRes.data||[]).forEach(x=>{likeCounts[x.post_id]=(likeCounts[x.post_id]||0)+1;if(x.user_id===window.me.id)liked[x.post_id]=true;});
     (commentsRes.data||[]).forEach(x=>commentCounts[x.post_id]=(commentCounts[x.post_id]||0)+1);
     const summaries={};
-    await Promise.all(authorIds.map(async id=>{
-      const r=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
-      summaries[id]=r.error?{}:(r.data?.[0]||{});
-    }));
+    let summaryIndex=0;
+    const summaryWorkers=Array.from({length:Math.min(4,authorIds.length)},async()=>{
+      while(summaryIndex<authorIds.length){
+        const id=authorIds[summaryIndex++];
+        try{
+          const result=await window.db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
+          if(result.error)console.warn('Profile summary unavailable:',id,result.error.message);
+          summaries[id]=result.data?.[0]||{};
+        }catch(error){console.warn('Profile summary request failed:',id,error);summaries[id]={};}
+      }
+    });
+    await Promise.all(summaryWorkers);
     const renderMedia = (p) => {
       const items = mediaByPost[p.id] || [];
       if (!items.length && p.media_url) items.push({media_url:p.media_url,media_type:p.media_type||'image'});
@@ -6720,7 +6742,7 @@ startReceiptRealtime();
  }
  const oldLoad=window.loadChatList;
  if(typeof oldLoad==='function')window.loadChatList=async function(){const result=await oldLoad.apply(this,arguments);decorate();return result;};
- if(chatList&&window.MutationObserver)new MutationObserver(decorate).observe(chatList,{childList:true,subtree:true});
+ if(chatList&&window.MutationObserver){let queued=false;const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;decorate();});};new MutationObserver(schedule).observe(chatList,{childList:true,subtree:true});}
  function ensureBar(){
   if($('bcChatBulkBar'))return;
   const heading=document.querySelector('#chatListPane .chat-list-heading');if(!heading)return;
@@ -6787,7 +6809,7 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
    actions.append(lock,archive);row.appendChild(actions);
   });
  }
- new MutationObserver(decorateRows).observe(host,{childList:true,subtree:true});
+ let decorateQueued=false;const scheduleDecorate=()=>{if(decorateQueued)return;decorateQueued=true;requestAnimationFrame(()=>{decorateQueued=false;decorateRows();});};new MutationObserver(scheduleDecorate).observe(host,{childList:true,subtree:true});
  decorateRows();
  window.addEventListener('load',decorateRows);
 })();
@@ -6914,7 +6936,8 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
   if(archived)archived.querySelectorAll('[data-open]').forEach(b=>{b.textContent='Open Chat';});
   if(archived)archived.querySelectorAll('[data-restore]').forEach(b=>{b.textContent='Move to Chats';});
  }
- const mo=new MutationObserver(addManageActions);
+ let manageQueued=false;const scheduleManage=()=>{if(manageQueued)return;manageQueued=true;requestAnimationFrame(()=>{manageQueued=false;addManageActions();});};
+ const mo=new MutationObserver(scheduleManage);
  ['bcLockedRows','bcArchivedRows'].forEach(id=>{const el=document.getElementById(id);if(el)mo.observe(el,{childList:true,subtree:true});});
  addManageActions();window.addEventListener('load',addManageActions);
 })();
