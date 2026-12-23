@@ -698,6 +698,21 @@
     const button=$('bc-add-group-members');
     if(button)button.hidden=event.detail?.kind!=='group';
   });
+  // The main app announces successful auth after restoring its session.
+  // Re-run feature initialization here so the Updates composer is always mounted.
+  window.addEventListener('bc:authenticated', async () => {
+    try {
+      const sessionUser = window.BC_USER || await getUser();
+      if (sessionUser) me = sessionUser;
+      if (!me) return;
+      addControls();
+      await loadStatuses();
+    } catch (error) {
+      console.warn('[BC status restore]', error);
+      const root = $('bc-status-list');
+      if (root) root.textContent = 'Updates could not load. Please refresh and try again.';
+    }
+  });
   const init = async () => {
     await getUser();
     if (me) {
