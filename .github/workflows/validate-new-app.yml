@@ -17,6 +17,7 @@ jobs:
       - name: Syntax checks
         run: |
           node --check app.js
+          node --check feature-pack.js
           node --check sw.js
       - name: HTML and asset checks
         run: |
@@ -46,4 +47,6 @@ jobs:
           grep -q 'signed_prekey_signature' app.js
           grep -q 'signInWithOAuth' app.js
           grep -q 'persistSession:true' app.js
+          grep -q 'bc_call_signals' feature-pack.js
+          grep -q 'bc_create_conversation' feature-pack.js
           echo "Supabase auth, conversation, encrypted-envelope and session wiring found"
