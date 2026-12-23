@@ -588,3 +588,44 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 @media(max-width:760px){
   #peer-avatar{width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important;max-width:48px!important;max-height:48px!important;flex:0 0 48px!important}
 }
+
+
+/* Keep chat-list profile photos perfectly circular on desktop and mobile */
+#side-list .person .avatar{
+  box-sizing:border-box!important;
+  display:block!important;
+  position:relative!important;
+  width:56px!important;
+  height:56px!important;
+  min-width:56px!important;
+  min-height:56px!important;
+  max-width:56px!important;
+  max-height:56px!important;
+  flex:0 0 56px!important;
+  aspect-ratio:1/1!important;
+  padding:0!important;
+  overflow:hidden!important;
+  border-radius:50%!important;
+}
+#side-list .person .avatar img{
+  position:absolute!important;
+  inset:0!important;
+  display:block!important;
+  width:100%!important;
+  height:100%!important;
+  min-width:100%!important;
+  min-height:100%!important;
+  max-width:none!important;
+  max-height:none!important;
+  object-fit:cover!important;
+  object-position:center!important;
+  border-radius:50%!important;
+}
+@media(max-width:760px){
+  #side-list .person .avatar{
+    width:56px!important;height:56px!important;
+    min-width:56px!important;min-height:56px!important;
+    max-width:56px!important;max-height:56px!important;
+    flex:0 0 56px!important;
+  }
+}
