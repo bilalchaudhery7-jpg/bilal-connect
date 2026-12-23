@@ -133,11 +133,40 @@ async function loadSidebar() {
       (photo?'<img src="'+escapeHTML(photo)+'" alt="">':escapeHTML(name[0] || 'C')) + '</div><div class="details"><strong>' +
       escapeHTML(name) + '</strong><small>' +
       (c.kind === 'group' ? 'Group conversation' : 'Encrypted conversation') +
-      '</small></div>'+(count?'<span class="bc-unread-count">'+count+'</span>':'')+'</div>';
+      '</small></div><div class="bc-row-actions">'+
+      '<button type="button" class="bc-row-action bc-row-favorite" data-row-action="favorite" aria-label="'+(favorite?'Remove favorite':'Add favorite')+'" aria-pressed="'+(favorite?'true':'false')+'" title="'+(favorite?'Remove favorite':'Add favorite')+'">'+(favorite?'★':'☆')+'</button>'+
+      '<button type="button" class="bc-row-action" data-row-action="video" aria-label="Video call" title="Video call">▣</button>'+
+      '<button type="button" class="bc-row-action" data-row-action="audio" aria-label="Voice call" title="Voice call">☎</button>'+
+      '<button type="button" class="bc-row-action" data-row-action="more" aria-label="More chat options" title="More options">⋮</button>'+
+      '</div>'+(count?'<span class="bc-unread-count">'+count+'</span>':'')+'</div>';
   }).join('') || '<div class="empty">No chats yet.</div>';
   const sideList=$('side-list');if(sideList.innerHTML!==nextSidebarHTML)sideList.innerHTML=nextSidebarHTML;
   document.querySelectorAll('[data-conv]').forEach(el => {
-    el.onclick = () => openConversation(el.dataset.conv);
+    el.onclick = event => {
+      if(event.target.closest('[data-row-action]'))return;
+      void openConversation(el.dataset.conv);
+    };
+    el.querySelectorAll('[data-row-action]').forEach(button=>{
+      button.onclick=async event=>{
+        event.preventDefault();event.stopPropagation();
+        const id=el.dataset.conv,action=button.dataset.rowAction;
+        button.disabled=true;
+        try{
+          if(action==='favorite'){
+            const makeFavorite=button.getAttribute('aria-pressed')!=='true';
+            const {data,error}=await db.from('bc_conversation_members').update({favorite_at:makeFavorite?new Date().toISOString():null}).eq('conversation_id',id).eq('user_id',user.id).select('conversation_id').maybeSingle();
+            if(error)throw error;if(!data)throw new Error('Could not update favorite. Check chat membership permissions.');
+            await loadSidebar();
+          }else{
+            await openConversation(id);
+            if(action==='video')document.querySelector('#bc-chat-actions .bc-chat-video-call')?.click();
+            if(action==='audio')document.querySelector('#bc-chat-actions .bc-chat-voice-call')?.click();
+            if(action==='more')document.querySelector('#bc-chat-menu-toggle')?.click();
+          }
+        }catch(error){toast(error.message||'Chat action failed.');}
+        finally{button.disabled=false;}
+      };
+    });
   });
   window.BC_APPLY_CHAT_FILTER?.();
 }
