@@ -674,3 +674,10 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 .bc-voice-track small{font-size:11px;color:var(--muted,#91a5a0);font-variant-numeric:tabular-nums}
 .bc-chat-audio{display:none!important}
 @media(max-width:760px){.bc-voice-player{width:min(300px,70vw);padding:7px 9px}.bc-voice-wave{gap:1.5px}.bc-voice-wave i{width:2.5px}}
+
+/* WhatsApp-style sender identity on received messages */
+.bc-incoming-message{position:relative}
+.bc-message-sender{display:flex;align-items:center;gap:8px;margin:0 0 7px;color:#53bdeb;font-size:12px;line-height:1.2;min-width:0}
+.bc-message-sender strong{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bc-message-avatar{width:27px;height:27px;flex:0 0 27px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#35534f;color:#d9fdd3;font-size:12px;font-weight:700}
+.bc-message-avatar img{width:100%;height:100%;object-fit:cover;display:block}
