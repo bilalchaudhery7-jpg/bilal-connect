@@ -78,7 +78,7 @@ $('privacy-form').addEventListener('submit',async e=>{
   if(error)throw error;
   profile={...(profile||{}),display_name:row.display_name,about:row.about};
   $('my-name').textContent=row.display_name||user.email.split('@')[0];
-  $('my-avatar').textContent=($('my-name').textContent[0]||'B').toUpperCase();
+  $('my-avatar').textContent=($('my-name').textContent[0]||'B').toUpperCase();$('top-profile-name').textContent=$('my-name').textContent;$('top-profile-handle').textContent='@'+(profile?.username||'member');
   $('lock-pin').value='';await loadPrivacySettings();msgToast('Settings saved successfully.');
  }catch(error){$('settings-message').textContent=error.message||'Settings could not be saved.'}
  finally{button.disabled=false}
