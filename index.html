@@ -5170,6 +5170,7 @@ window.adminLoadUsers=async function(){
     if(!window.me)return toast('Pehle login karein.');
     const caption=$('postText')?.value.trim()||'';
     const raw=$('postMedia')?.value.trim()||'';
+    const privacy=$('postPrivacy')?.value||'public';
     if(!caption&&!raw)return toast('Post ke liye text ya photo/video select karein.');
     let media=[];
     try{media=raw?JSON.parse(raw):[];}catch{media=[{url:raw,type:/\.(mp4|webm|ogg|mov)(\?|$)/i.test(raw)?'video':'image'}];}
@@ -5178,7 +5179,7 @@ window.adminLoadUsers=async function(){
     const {data:postId,error}=await db.rpc('create_social_post',{
       p_caption:caption,p_media_url:first?.url||null,
       p_media_type:media.length>1?'gallery':(first?.type||'text'),
-      p_privacy:'public',p_media:media
+      p_privacy:privacy,p_media:media
     });
     if(error)return toast('Post publish nahi hui: '+error.message);
     if(!postId)return toast('Post ID return nahi hui.');
