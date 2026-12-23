@@ -11,7 +11,7 @@ function setAuthMessage(t,error=false){$('auth-message').textContent=t;$('auth-m
 async function requestPushOnSignup(){try{if(window.Capacitor?.isNativePlatform?.())await window.bcRequestNativePushOnSignup?.();else{await window.BCOneSignalReady;await window.bcEnablePushNotifications?.()}}catch(e){console.warn('Signup push permission was not enabled:',e)}}
 function onlyGmail(v){return /^[a-z0-9._%+-]+@gmail\.com$/i.test(v)}
 function showAuth(){user=null;window.BC_USER=null;window.BC_ACTIVE_CONVERSATION=null;$('app').classList.add('hidden');$('auth').classList.remove('hidden')}
-function showApp(){ window.BC_USER=user;window.BC_REFRESH_SIDEBAR=loadSidebar;$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('my-email').textContent=user.email||'';$('my-name').textContent=profile?.display_name||user.email.split('@')[0];$('my-handle').textContent='@'+(profile?.username||'member');$('my-avatar').textContent=($('my-name').textContent[0]||'B').toUpperCase();$('top-profile-name').textContent=$('my-name').textContent;$('top-profile-handle').textContent=$('my-handle').textContent;$('top-profile-avatar').textContent=$('my-avatar').textContent;if(profile?.avatar_path){db.storage.from('bc-profile-media').createSignedUrl(profile.avatar_path,3600).then(({data})=>{if(!data?.signedUrl)return;['top-profile-avatar','my-avatar'].forEach(id=>{const el=$(id);if(!el)return;const img=document.createElement('img');img.src=data.signedUrl;img.alt='';el.replaceChildren(img)})}).catch(e=>console.warn('Profile photo preview:',e))}loadSidebar();window.dispatchEvent(new Event('bc:authenticated')); }
+function showApp(){ window.BC_USER=user;window.BC_REFRESH_SIDEBAR=loadSidebar;$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('my-email').textContent=user.email||'';loadSidebar();window.dispatchEvent(new Event('bc:authenticated')); }
 async function ensureProfile(){const {data,error}=await db.rpc('bc_get_profile',{p_user_id:user.id});if(error)throw error;const existing=Array.isArray(data)?data[0]:data;if(existing){profile=existing;return}
  const base=(user.user_metadata?.full_name||user.email.split('@')[0]).replace(/[^a-z0-9_]/gi,'').slice(0,18)||'member';
  const row={user_id:user.id,display_name:user.user_metadata?.full_name||user.email.split('@')[0],username:base+'_'+user.id.slice(0,5).toLowerCase(),about:''};
@@ -51,7 +51,6 @@ async function loadPrivacySettings(){
  let ownPhotoUrl='';
  if(ownProfile?.avatar_path){const photo=await db.storage.from('bc-profile-media').createSignedUrl(ownProfile.avatar_path,3600);ownPhotoUrl=photo.data?.signedUrl||'';}
  $('settings-profile-avatar').innerHTML=ownPhotoUrl?'<img src="'+escapeHTML(ownPhotoUrl)+'" alt="Your profile photo">':escapeHTML((ownProfile?.display_name||user.email||'U')[0].toUpperCase());
- $('top-profile-avatar').innerHTML=ownPhotoUrl?'<img src="'+escapeHTML(ownPhotoUrl)+'" alt="">':escapeHTML((ownProfile?.display_name||user.email||'U')[0].toUpperCase());
  $('my-avatar').innerHTML=ownPhotoUrl?'<img src="'+escapeHTML(ownPhotoUrl)+'" alt="">':escapeHTML((ownProfile?.display_name||user.email||'U')[0].toUpperCase());
  $('settings-about').value=ownProfile?.about||'';
  $('read-receipts').checked=s?.read_receipts_enabled??true;
@@ -88,7 +87,6 @@ $('privacy-form').addEventListener('submit',async e=>{
   if(error)throw error;
   profile={...(profile||{}),...profileChanges};
   $('my-name').textContent=profileChanges.display_name||user.email.split('@')[0];
-  $('my-avatar').textContent=($('my-name').textContent[0]||'B').toUpperCase();$('top-profile-name').textContent=$('my-name').textContent;$('top-profile-handle').textContent='@'+(profile?.username||'member');
   $('lock-pin').value='';await loadPrivacySettings();msgToast('Settings saved successfully.');
  }catch(error){$('settings-message').textContent=error.message||'Settings could not be saved.'}
  finally{button.disabled=false}
@@ -207,7 +205,7 @@ async function openProfile(profileId=user.id){
 }
 async function startChat(peerId){try{const {data:contact,error:contactError}=await db.from('bc_contacts').select('contact_id').eq('user_id',user.id).eq('contact_id',peerId).maybeSingle();if(contactError)throw contactError;if(!contact)throw new Error('Save this person to your contacts before starting a chat.');const id=await db.rpc('bc_create_conversation',{p_kind:'direct',p_title:null,p_member_ids:[peerId]});if(id.error)throw id.error;await loadSidebar();await openConversation(id.data)}catch(e){toast(e.message||'Could not start chat')}}
 $('new-chat').onclick=showPeople;
-$('top-profile').onclick=()=>{document.querySelector('[data-view="settings"]')?.click();setTimeout(()=>$('settings-profile-section')?.scrollIntoView({behavior:'smooth',block:'start'}),120)};
+
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
  const v=b.dataset.view;
  if(v==='people'){void showPeople();return}
