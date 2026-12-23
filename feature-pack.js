@@ -483,8 +483,21 @@
           const actions = {
             audio: () => startCall('audio'),
             video: () => startCall('video'),
-            pin: () => updateMembership({ pinned_at: new Date().toISOString() }),
-            mute: () => updateMembership({ muted_until: new Date(Date.now()+7*86400000).toISOString() }),
+            pin: async () => {
+              const id=currentConversation();
+              const {data:membership,error}=await db().from('bc_conversation_members').select('pinned_at').eq('conversation_id',id).eq('user_id',me.id).single();
+              if(error)throw error;
+              await updateMembership({pinned_at:membership.pinned_at?null:new Date().toISOString()});
+              toast(membership.pinned_at?'Chat unpinned.':'Chat pinned.');
+            },
+            mute: async () => {
+              const id=currentConversation();
+              const {data:membership,error}=await db().from('bc_conversation_members').select('muted_until').eq('conversation_id',id).eq('user_id',me.id).single();
+              if(error)throw error;
+              const isMuted=membership.muted_until&&new Date(membership.muted_until)>new Date();
+              await updateMembership({muted_until:isMuted?null:new Date(Date.now()+7*86400000).toISOString()});
+              toast(isMuted?'Chat notifications unmuted.':'Chat muted for 7 days.');
+            },
             archive: () => updateMembership({ archived_at: new Date().toISOString() })
           };
           Promise.resolve(actions[action]()).catch(e => toast(e.message || 'Action failed'));
