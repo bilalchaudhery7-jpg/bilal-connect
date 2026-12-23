@@ -724,3 +724,24 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 .bc-app-lock-row span{font-size:23px!important;color:#aebac1!important}
 .bc-app-lock-row strong{flex:0 0 auto!important;color:inherit!important}
 .bc-app-lock-row small{margin-left:auto!important;color:#8696a0!important}
+
+/* Restore full chat toolbar and composer controls. */
+#bc-chat-actions{display:flex!important;visibility:visible!important;opacity:1!important}
+#bc-chat-actions .bc-chat-call-button,#bc-chat-menu-toggle{display:grid!important;visibility:visible!important}
+#bc-attach,#bc-voice-note{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;min-width:42px}
+#composer{display:flex;align-items:center;gap:8px;min-width:0}
+#composer #message-input{min-width:0;flex:1 1 auto}
+@media(max-width:760px){
+ .chat-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px}
+ .chat-head>.avatar{order:0}
+ .chat-head>.grow{order:0;flex:1 1 calc(100% - 60px);min-width:0}
+ .chat-head>#favorite-current-chat,.chat-head>#clear-current-chat{display:inline-flex!important;align-items:center;justify-content:center;order:2;flex:0 0 auto;padding:6px 9px;font-size:11px;white-space:nowrap}
+ .chat-head>#refresh-chat{display:none!important}
+ .chat-head>#bc-chat-actions{order:3;display:flex!important;flex:1 1 100%;justify-content:flex-end;max-width:none!important;gap:5px;padding-top:2px;border-top:1px solid var(--line,#2a3942)}
+ #bc-chat-actions .bc-chat-call-button,#bc-chat-actions .bc-chat-more{display:grid!important;width:40px;height:40px;padding:5px;font-size:21px}
+ #bc-chat-menu{right:0;top:calc(100% + 5px)}
+ #composer{gap:5px;padding:8px 7px}
+ #composer #bc-attach,#composer #bc-voice-note{display:inline-flex!important;min-width:38px;padding:7px 8px;font-size:12px;white-space:nowrap}
+ #composer #message-input{width:1%;padding:11px 10px;font-size:14px}
+ #composer button[type="submit"]{min-width:52px;padding:9px 11px}
+}
