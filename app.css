@@ -328,3 +328,25 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 .settings-account-actions{max-width:620px;margin:25px 0 30px;padding:20px 0 calc(24px + env(safe-area-inset-bottom));border-top:1px solid #2a3942}
 .settings-account-actions .danger{background:#b42318;color:#fff;padding:12px 22px;border-radius:10px;font-weight:700}
 @media(max-width:600px){.bc-person-card{align-items:flex-start;flex-wrap:wrap}.bc-person-actions{width:100%;padding-left:59px}.bc-person-actions button{flex:1}.settings-form{padding-bottom:10px}}
+
+.topbar{justify-content:flex-start}
+.top-profile-button{display:flex;align-items:center;gap:11px;padding:5px 12px 5px 5px;background:transparent;color:var(--ink);border-radius:14px;text-align:left}
+.top-profile-button:hover{background:#eff7f5}
+.top-profile-button .avatar{width:42px;height:42px}
+.top-profile-copy{display:grid;gap:1px}
+.top-profile-copy small{color:var(--muted);font-size:12px}
+.top-profile-chevron{color:var(--muted);font-size:20px;margin-left:4px}
+.bc-profile-open{display:flex;align-items:center;gap:12px;min-width:0;flex:1;background:transparent;padding:0;text-align:left;color:inherit}
+.bc-profile-open .bc-person-details{display:grid;gap:3px}
+.bc-profile-page{max-width:680px;margin:0 auto;padding:24px}
+.bc-profile-hero{display:flex;align-items:center;gap:18px;padding:28px 0}
+.bc-profile-avatar{width:88px;height:88px;display:grid;place-items:center;border-radius:50%;background:#d9eee8;color:var(--green);font-size:34px;font-weight:800}
+.bc-profile-hero h2{margin:0 0 4px}
+.bc-profile-hero p{margin:0;color:var(--muted)}
+.bc-profile-section{padding:18px 0;border-top:1px solid var(--line)}
+.bc-profile-section h3{margin:0 0 10px;font-size:14px;color:var(--muted)}
+.bc-profile-section p{margin:0;overflow-wrap:anywhere}
+.bc-admin-view-note{padding:10px 12px;border-radius:9px;background:#e8f4f1;color:var(--green);font-size:13px}
+.bc-profile-loading{padding:30px;color:var(--muted)}
+#chat-title,#peer-avatar{cursor:pointer}
+@media(max-width:600px){.topbar{height:58px;padding:0 12px}.workspace{height:calc(100dvh - 58px)}.bc-profile-page{padding:16px}.bc-profile-avatar{width:72px;height:72px}}
