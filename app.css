@@ -425,3 +425,12 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 .bc-chat-call-log time{margin-left:8px;align-self:flex-end}
 .bc-call-panel{position:relative;z-index:2}
 @media(max-width:760px){.bc-chat-media{width:min(260px,72vw);max-height:300px}.bc-chat-audio{width:min(260px,72vw)}}
+
+/* WhatsApp-style clear-chat controls */
+.settings-chat-actions{margin:18px 0;padding:16px;border:1px solid var(--border,#29423b);border-radius:14px;background:var(--panel,#10201c)}
+.settings-chat-actions h3{margin:0 0 8px}
+.settings-chat-actions p{margin:0 0 12px;line-height:1.5}
+.settings-chat-actions .danger{min-height:42px;padding:9px 16px;border:1px solid #a33a3a;border-radius:10px;background:transparent;color:#e16b6b;font-weight:650;cursor:pointer}
+#clear-current-chat{white-space:nowrap;min-height:36px;padding:6px 10px;font-size:12px}
+#clear-current-chat:disabled,#clear-all-chats:disabled{opacity:.55;cursor:wait}
+@media(max-width:760px){#clear-current-chat{font-size:11px;padding:5px 7px}.settings-chat-actions{padding:13px}}
