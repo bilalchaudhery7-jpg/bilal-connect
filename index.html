@@ -152,6 +152,26 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
 </head>
 <body>
 <header class="topbar"><div class="brand"><div class="logo">B</div>Bilal Connect</div><div class="row"><span id="topUser" class="muted small"></span><button id="themeToggle" class="secondary" type="button" onclick="toggleDarkMode()" aria-label="Toggle dark mode">🌙 Dark</button><button id="settingsTopBtn" class="secondary hidden" type="button" onclick="go('settings')">⚙️ Settings</button></div></header>
+
+<style id="bc-web-apk-download-style">
+#bcWebApkDownload{display:none!important}
+body.bc-browser-web #bcWebApkDownload{display:inline-flex!important;align-items:center;gap:7px}
+</style>
+<a id="bcWebApkDownload" class="secondary" href="https://github.com/bilalchaudhery7-jpg/bilal-connect/actions/runs/51242810472" target="_blank" rel="noopener" aria-label="Download Bilal Connect Android APK">⬇️ Download Android App</a>
+<script id="bc-web-apk-download-visibility">
+(function(){
+ function setVisibility(){
+  const native=!!(window.Capacitor&&typeof window.Capacitor.isNativePlatform==='function'&&window.Capacitor.isNativePlatform());
+  document.body.classList.toggle('bc-browser-web',!native);
+  const link=document.getElementById('bcWebApkDownload');
+  if(link)link.hidden=native;
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setVisibility,{once:true});
+ else setVisibility();
+ window.addEventListener('load',setVisibility,{once:true});
+})();
+</script>
+
 <div id="authView" class="auth-wrap panel hidden">
 <h1>Welcome to Bilal Connect</h1><p class="muted">Connect, chat and share with people.</p>
 <div class="notice">Bilal Connect mein apne Gmail address aur password se login ya account create karein.</div>
