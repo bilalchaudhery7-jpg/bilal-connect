@@ -210,7 +210,7 @@ async function loadMessages(){
     const inferredAudio=type.startsWith('audio/')||(!hasMime&&['audio','voice'].includes(messageType))||(!hasMime&&!messageType&&(/\.(mp3|m4a|ogg|opus|wav)$/i.test(name)||name.startsWith('voice-note-')));
     const mediaTag=inferredImage?'<img class="bc-chat-media" data-preview-media alt="'+escapeHTML(meta.name||'Shared image')+'">':
       inferredVideo?'<video class="bc-chat-media" data-preview-media controls playsinline preload="metadata"></video>':
-      inferredAudio?'<audio class="bc-chat-audio" data-preview-media controls playsinline preload="metadata"></audio>':'';
+      inferredAudio?'<div class="bc-voice-player" data-voice-player><button type="button" class="bc-voice-play" data-voice-play aria-label="Play voice message">▶</button><div class="bc-voice-track"><div class="bc-voice-wave" data-voice-wave>'+Array.from({length: 32},(_,i)=>'<i style="--h:'+([8,13,19,11,24,16,29,14,21,31,17,25,12,28,18,32,15,23,11,27,19,30,14,22,9,26,17,31,13,24,18,10][i])+'px"></i>').join('')+'</div><small data-voice-time>0:00</small></div><audio class="bc-chat-audio" data-preview-media preload="metadata"></audio></div>':'';
     const mediaPrimary=!!mediaTag;
     bodyHTML='<div class="encrypted-attachment '+(mediaPrimary?'has-inline-media':'')+'" data-attachment-preview>'+mediaTag+(mediaPrimary?'':'<strong>'+escapeHTML(meta.name||'Attachment')+'</strong><small>'+escapeHTML(meta.type||'Encrypted file')+' · '+Math.ceil((meta.size||0)/1024)+' KB</small>')+'<button type="button" class="message-tool" data-download="1" data-path="'+escapeHTML(meta.path)+'" data-key="'+meta.key+'" data-iv="'+meta.iv+'" data-name="'+escapeHTML(meta.name||'attachment')+'" data-type="'+escapeHTML(meta.type||'application/octet-stream')+'">Download original</button>';
    }
@@ -243,6 +243,12 @@ async function loadMessages(){
    el.controls=el.tagName!=='IMG';el.preload='metadata';
    el.addEventListener('error',()=>{btn.hidden=false;},{once:true});
    el.src=url;el.dataset.objectUrl=url;el.load();
+   if(el.tagName==='AUDIO'){
+    const player=wrap.querySelector('[data-voice-player]'),play=player?.querySelector('[data-voice-play]'),time=player?.querySelector('[data-voice-time]'),wave=player?.querySelector('[data-voice-wave]');
+    const clock=value=>{const n=Math.max(0,Math.floor(Number(value)||0));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')};
+    const paint=()=>{if(time)time.textContent=clock(el.duration&&Number.isFinite(el.duration)?el.duration:el.currentTime);if(wave){const ratio=el.duration&&Number.isFinite(el.duration)?el.currentTime/el.duration:0;[...wave.children].forEach((bar,i)=>bar.classList.toggle('played',i<Math.round(ratio*wave.children.length)));}};
+    if(play&&!play.dataset.bound){play.dataset.bound='1';play.addEventListener('click',()=>{if(el.paused){void el.play().catch(()=>toast('Could not play this voice message.'));}else el.pause();});el.addEventListener('play',()=>{play.textContent='Ⅱ';play.setAttribute('aria-label','Pause voice message')});el.addEventListener('pause',()=>{play.textContent='▶';play.setAttribute('aria-label','Play voice message')});el.addEventListener('ended',()=>{el.currentTime=0;paint()});el.addEventListener('timeupdate',paint);el.addEventListener('loadedmetadata',paint);el.addEventListener('durationchange',paint);paint();}
+   }
    // Keep the original download as a fallback only; normal media plays inline like WhatsApp.
    btn.hidden=true;
    el.classList.remove('bc-media-loading');
