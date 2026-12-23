@@ -6777,7 +6777,7 @@ window.adminLoadUsers=async function(){
    if(!/^[^\s@]+@gmail\.com$/i.test(String(user.email||''))||!user.email_confirmed_at){
     await window.db.auth.signOut();window.me=null;window.myProfile=null;revealAuth();return;
    }
-   window.me=user;await window.ensureProfile();
+   me=user;await window.ensureProfile();
    if(!window.myProfile&&typeof window.loadProfile==='function')await window.loadProfile();
    if(!window.myProfile)throw new Error('Profile restore failed');
    window.showApp();
@@ -6825,7 +6825,7 @@ window.adminLoadUsers=async function(){
  }
  async function runBulk(action){
   if(!selected.size)return toast('Pehle chat select karein.');
-  const uid=window.me;if(!uid?.id)return toast('Login session nahi mili.');
+  const uid=(typeof me!=='undefined'&&me)||window.me;if(!uid?.id)return toast('Login session nahi mili.');
   const items=[...selected.values()];
   if(action==='archive'){
    const now=new Date().toISOString(),payload=items.map(x=>({user_id:uid.id,chat_type:x.kind,chat_id:String(x.id),is_archived:true,updated_at:now}));
