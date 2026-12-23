@@ -199,10 +199,13 @@ async function loadMessages(){
    const meta=JSON.parse(plain);
    if(meta?.kind==='attachment'&&meta.path&&meta.key&&meta.iv){
     mediaMeta=meta;
-    const type=String(meta.type||'').toLowerCase(),name=String(meta.name||'').toLowerCase();
-    const inferredImage=type.startsWith('image/')||m.message_type==='image'||/\\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name);
-    const inferredVideo=type.startsWith('video/')||m.message_type==='video'||/\\.(mp4|m4v|webm|mov|ogv)$/i.test(name);
-    const inferredAudio=type.startsWith('audio/')||['audio','voice'].includes(m.message_type)||/\\.(mp3|m4a|ogg|opus|wav|webm)$/i.test(name);
+    const type=String(meta.type||'').toLowerCase(),name=String(meta.name||'').toLowerCase(),messageType=String(m.message_type||'').toLowerCase();
+    // Trust the recorded MIME type first. The .webm extension is shared by
+    // audio and video, so it must never override audio/webm voice notes.
+    const hasMime=!!type&&type!=='application/octet-stream';
+    const inferredImage=type.startsWith('image/')||(!hasMime&&messageType==='image')||(!hasMime&&!messageType&&/\\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name));
+    const inferredVideo=type.startsWith('video/')||(!hasMime&&messageType==='video')||(!hasMime&&!messageType&&!name.startsWith('voice-note-')&&/\\.(mp4|m4v|webm|mov|ogv)$/i.test(name));
+    const inferredAudio=type.startsWith('audio/')||(!hasMime&&['audio','voice'].includes(messageType))||(!hasMime&&!messageType&&(/\\.(mp3|m4a|ogg|opus|wav)$/i.test(name)||name.startsWith('voice-note-')));
     const mediaTag=inferredImage?'<img class="bc-chat-media" data-preview-media alt="'+escapeHTML(meta.name||'Shared image')+'">':
       inferredVideo?'<video class="bc-chat-media" data-preview-media controls playsinline preload="metadata"></video>':
       inferredAudio?'<audio class="bc-chat-audio" data-preview-media controls playsinline preload="metadata"></audio>':'';
