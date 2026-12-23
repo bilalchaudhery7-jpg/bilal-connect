@@ -1,25 +1,70 @@
 rules_version = '2';
 service cloud.firestore {
- match /databases/{database}/documents {
-  function gmail() { return request.auth != null && request.auth.token.email != null && request.auth.token.email.matches('.*@gmail\\.com$'); }
-  function admin() { return gmail() && request.auth.token.email == 'bilalchaudhery7@gmail.com'; }
-  match /users/{uid} {
-   allow create: if gmail() && request.auth.uid == uid && request.resource.data.email == request.auth.token.email && request.resource.data.role == (admin() ? 'admin' : 'user');
-   allow read: if gmail();
-   allow update: if gmail() && request.auth.uid == uid && request.resource.data.email == resource.data.email && request.resource.data.role == resource.data.role;
-   allow delete: if admin();
+  match /databases/{database}/documents {
+    function gmail() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email.matches('^[^@]+@gmail\\.com$')
+        && request.auth.token.email_verified == true;
+    }
+    function admin() {
+      return gmail() && request.auth.token.email == 'bilalchaudhery7@gmail.com';
+    }
+
+    match /users/{uid} {
+      allow get: if gmail() && (request.auth.uid == uid || admin());
+      allow list: if admin();
+      allow create: if gmail()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == (admin() ? 'admin' : 'user');
+      allow update: if gmail()
+        && request.auth.uid == uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.role == resource.data.role;
+      allow delete: if admin();
+    }
+
+    // Exact hashed-email lookup only. Directory documents expose no email address
+    // and cannot be enumerated by ordinary users.
+    match /contactDirectory/{emailHash} {
+      allow get: if gmail();
+      allow list: if false;
+      allow create: if gmail()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'updatedAt']);
+      allow update: if gmail()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'updatedAt']);
+      allow delete: if gmail() && resource.data.uid == request.auth.uid;
+    }
+
+    match /chats/{chatId} {
+      allow create: if gmail()
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.members.size() == 2;
+      allow read: if gmail() && request.auth.uid in resource.data.members;
+      allow update: if gmail()
+        && request.auth.uid in resource.data.members
+        && request.resource.data.members == resource.data.members;
+      allow delete: if admin();
+
+      match /messages/{messageId} {
+        function parent() {
+          return get(/databases/$(database)/documents/chats/$(chatId));
+        }
+        allow read: if gmail() && request.auth.uid in parent().data.members;
+        allow create: if gmail()
+          && request.auth.uid in parent().data.members
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 4000;
+        allow update, delete: if gmail() && request.auth.uid == resource.data.senderId;
+      }
+    }
   }
-  match /chats/{chatId} {
-   allow create: if gmail() && request.auth.uid in request.resource.data.members && request.resource.data.members.size() == 2;
-   allow read: if gmail() && request.auth.uid in resource.data.members;
-   allow update: if gmail() && request.auth.uid in resource.data.members && request.resource.data.members == resource.data.members;
-   allow delete: if admin();
-   match /messages/{messageId} {
-    function parent() { return get(/databases/$(database)/documents/chats/$(chatId)); }
-    allow read: if gmail() && request.auth.uid in parent().data.members;
-    allow create: if gmail() && request.auth.uid in parent().data.members && request.resource.data.senderId == request.auth.uid && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 4000;
-    allow update, delete: if gmail() && request.auth.uid == resource.data.senderId;
-   }
-  }
- }
 }
