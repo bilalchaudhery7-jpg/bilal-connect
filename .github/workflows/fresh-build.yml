@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [fresh-start]
-    paths: ['index.html','app.js','styles.css','package.json','capacitor.config.json','firestore.rules','scripts/**','.github/workflows/fresh-build.yml']
+    paths: ['functions/**','index.html','app.js','styles.css','package.json','capacitor.config.json','firestore.rules','scripts/**','.github/workflows/fresh-build.yml']
 permissions:
   contents: read
 jobs:
