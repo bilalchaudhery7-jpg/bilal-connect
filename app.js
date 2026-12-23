@@ -1,8 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, addDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-const firebaseConfig={apiKey:"AIzaSyBWhfEvNJ-S9ogq_Kmyn77YgddGbQP3EcI",authDomain:"bilal-connect.firebaseapp.com",projectId:"bilal-connect",storageBucket:"bilal-connect.firebasestorage.app",messagingSenderId:"957149305836",appId:"1:957149305836:android:02c7e8195a805af39cfec9"};
-delete firebaseConfig.appId; // Android app ID is not a Web App ID; Firebase Auth uses the existing project credentials.
+const firebaseConfig={apiKey:"AIzaSyA1cPK-7iSgqbv6lcNmUAv7T8uOlQbjxcw",authDomain:"bilal-connect.firebaseapp.com",projectId:"bilal-connect",storageBucket:"bilal-connect.firebasestorage.app",messagingSenderId:"957149305836",appId:"1:957149305836:web:ec4546d493abc7dc9cfec9",measurementId:"G-28DY6114HR"};
 const ADMIN_EMAIL="bilalchaudhery7@gmail.com",app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
 let oneSignal=null;
 const PUSH_APP_ID="1616c016-50f8-4d54-92d0-0fdfaac0ddf0";
