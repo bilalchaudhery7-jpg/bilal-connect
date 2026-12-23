@@ -33,11 +33,45 @@ async function decryptMessage(m){try{const {data:env,error}=await db.from('bc_me
 async function loadSidebar(){if(!user)return;const {data:members,error}=await db.from('bc_conversation_members').select('conversation_id,pinned_at,archived_at,muted_until').eq('user_id',user.id).limit(100);if(error){$('side-list').innerHTML='<div class="empty">Could not load chats: '+escapeHTML(error.message)+'</div>';return}const visibleMembers=(members||[]).filter(x=>window.BC_SHOW_ARCHIVED?!!x.archived_at:!x.archived_at).sort((a,b)=>Number(!!b.pinned_at)-Number(!!a.pinned_at));const ids=visibleMembers.map(x=>x.conversation_id);if(!ids.length){$('side-list').innerHTML='<div class="empty">No chats yet. Tap ＋ to choose a saved contact.</div>';return}const {data:convs}=await db.from('bc_conversations').select('id,kind,title,updated_at').in('id',ids).order('updated_at',{ascending:false}).limit(100);(convs||[]).sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id));const {data:all}=await db.from('bc_conversation_members').select('conversation_id,user_id').in('conversation_id',ids);const others=[...new Set((all||[]).filter(x=>x.user_id!==user.id).map(x=>x.user_id))];const [{data:profiles},{data:contacts}]=await Promise.all([others.length?db.from('bc_profiles').select('user_id,display_name,username').in('user_id',others):Promise.resolve({data:[]}),db.from('bc_contacts').select('contact_id').eq('user_id',user.id)]);const saved=new Set((contacts||[]).map(x=>x.contact_id));const visibleConvs=(convs||[]).filter(c=>c.kind!=='direct'||(all||[]).some(m=>m.conversation_id===c.id&&m.user_id!==user.id&&saved.has(m.user_id)));$('side-list').innerHTML=visibleConvs.map(c=>{const p=(profiles||[]).find(x=>(all||[]).some(a=>a.conversation_id===c.id&&a.user_id===x.user_id));const name=c.title||p?.display_name||'Private chat';return '<div class="person '+(active?.id===c.id?'active':'')+'" data-conv="'+c.id+'"><div class="avatar">'+escapeHTML(name[0]||'C')+'</div><div class="details"><strong>'+escapeHTML(name)+'</strong><small>'+(c.kind==='group'?'Group conversation':'Encrypted conversation')+'</small></div></div>'}).join('')||'<div class="empty">No chats with saved contacts yet.</div>';document.querySelectorAll('[data-conv]').forEach(el=>el.onclick=()=>openConversation(el.dataset.conv))}
 function escapeHTML(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function openConversation(id){window.BC_ACTIVE_CONVERSATION=id;const {data:c,error}=await db.from('bc_conversations').select('*').eq('id',id).single();if(error)return toast(error.message);active=c;$('welcome').classList.add('hidden');$('people-view').classList.add('hidden');$('profile-view')?.classList.add('hidden');$('status-view').classList.add('hidden');$('settings-view').classList.add('hidden');$('chat').classList.remove('hidden');document.querySelector('.workspace').classList.add('chat-open');const {data:members}=await db.from('bc_conversation_members').select('user_id').eq('conversation_id',id);const peer=(members||[]).find(x=>x.user_id!==user.id);const {data:p}=peer?await db.from('bc_profiles').select('display_name,username').eq('user_id',peer.user_id).maybeSingle():{data:null};$('chat-title').textContent=c.title||p?.display_name||'Private chat';$('peer-avatar').textContent=($('chat-title').textContent[0]||'?').toUpperCase();$('chat-title').onclick=()=>peer&&openProfile(peer.user_id);$('peer-avatar').onclick=()=>peer&&openProfile(peer.user_id);await loadMessages();if(channel)await db.removeChannel(channel);channel=db.channel('bc-chat-'+id).on('postgres_changes',{event:'*',schema:'public',table:'bc_messages',filter:'conversation_id=eq.'+id},()=>loadMessages()).subscribe();loadSidebar()}
+
+async function clearOneChat(conversationId, quiet=false){
+ if(!user||!conversationId)throw new Error('Open a chat first.');
+ const now=new Date().toISOString();
+ const {error}=await db.from('bc_chat_clears').upsert({user_id:user.id,conversation_id:conversationId,cleared_at:now},{onConflict:'user_id,conversation_id'});
+ if(error)throw error;
+ if(active?.id===conversationId)await loadMessages();
+ await loadSidebar();
+ if(!quiet)toast('Chat cleared for you. Other participants still have their messages.');
+}
+$('clear-current-chat')?.addEventListener('click',async()=>{
+ if(!active)return;
+ if(!confirm('Clear all messages and call entries from this chat for you? Other participants will keep their chat. This cannot be undone here.'))return;
+ const button=$('clear-current-chat');button.disabled=true;
+ try{await clearOneChat(active.id)}catch(e){toast(e.message||'Could not clear chat')}finally{button.disabled=false}
+});
+$('clear-all-chats')?.addEventListener('click',async()=>{
+ if(!user)return;
+ if(!confirm('Clear all messages and call entries from all your chats? This affects only your view. Other users’ chats and group memberships will not change. This cannot be undone here.'))return;
+ const button=$('clear-all-chats');button.disabled=true;
+ try{
+  const {data:members,error}=await db.from('bc_conversation_members').select('conversation_id').eq('user_id',user.id);
+  if(error)throw error;
+  const now=new Date().toISOString();
+  const rows=(members||[]).map(x=>({user_id:user.id,conversation_id:x.conversation_id,cleared_at:now}));
+  if(rows.length){const {error:saveError}=await db.from('bc_chat_clears').upsert(rows,{onConflict:'user_id,conversation_id'});if(saveError)throw saveError;}
+  if(active)await loadMessages();
+  await loadSidebar();
+  toast('All chats cleared for you. Other participants are not affected.');
+ }catch(e){toast(e.message||'Could not clear chats')}finally{button.disabled=false}
+});
 async function loadMessages(){
  if(!active)return;
+ const {data:clearMarker,error:clearError}=await db.from('bc_chat_clears').select('cleared_at').eq('user_id',user.id).eq('conversation_id',active.id).maybeSingle();
+ if(clearError){$('messages').innerHTML='<div class="empty">'+escapeHTML(clearError.message)+'</div>';return}
+ const clearedAt=clearMarker?.cleared_at||'1970-01-01T00:00:00.000Z';
  const [{data,error},{data:calls,error:callError}]=await Promise.all([
-  db.from('bc_messages').select('id,conversation_id,sender_id,ciphertext,nonce,sent_at,message_type,edited_at,reply_to').eq('conversation_id',active.id).is('deleted_at',null).order('sent_at',{ascending:false}).limit(50),
-  db.from('bc_call_sessions').select('id,initiated_by,call_type,status,created_at,started_at,ended_at').eq('conversation_id',active.id).order('created_at',{ascending:false}).limit(30)
+  db.from('bc_messages').select('id,conversation_id,sender_id,ciphertext,nonce,sent_at,message_type,edited_at,reply_to').eq('conversation_id',active.id).is('deleted_at',null).gt('sent_at',clearedAt).order('sent_at',{ascending:false}).limit(50),
+  db.from('bc_call_sessions').select('id,initiated_by,call_type,status,created_at,started_at,ended_at').eq('conversation_id',active.id).gt('created_at',clearedAt).order('created_at',{ascending:false}).limit(30)
  ]);
  if(error){$('messages').innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';return}
  const messages=(data||[]).reverse();
