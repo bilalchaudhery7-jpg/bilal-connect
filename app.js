@@ -70,7 +70,7 @@ $('privacy-form').addEventListener('submit',async e=>{
   const row={user_id:user.id,read_receipts_enabled:$('read-receipts').checked,online_visibility:$('online-visibility').value,last_seen_visibility:$('last-seen').value,profile_photo_visibility:$('photo-visibility').value,about_visibility:$('about-visibility').value,notifications_enabled:$('notifications-enabled').checked,chat_wallpaper:$('chat-wallpaper').value,updated_at:new Date().toISOString()};
   const pin=$('lock-pin').value.trim();
   if(pin){
-   if(!/^\\d{4,8}$/.test(pin))throw new Error('PIN must contain 4 to 8 digits.');
+   if(!/^\d{4,8}$/.test(pin))throw new Error('PIN must contain 4 to 8 digits.');
    const salt=crypto.getRandomValues(new Uint8Array(16));
    row.lock_pin_salt=b64(salt);row.lock_pin_hash=await deriveSettingsPin(pin,salt);
   }
