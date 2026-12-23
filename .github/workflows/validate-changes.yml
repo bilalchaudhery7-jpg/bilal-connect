@@ -81,6 +81,8 @@ jobs:
             ['startup loads are staggered once per user',html.includes('window.__bcInitialLoadsUser===uid')],
             ['feed author RPC concurrency is limited',html.includes('Math.min(4,authorIds.length)')],
             ['chat section observer no longer re-queries on DOM mutations',!html.includes('new MutationObserver(()=>{if(!busy)refreshSections();})')],
+            ['video observer is scoped to feed and status containers',html.includes('videoObserver.observe(root')&&!html.includes('.observe(document.documentElement')],
+            ['post privacy SQL migration is tracked',require('fs').existsSync('supabase/migrations/20261223050640_repair_post_privacy_and_remove_duplicate_role_guards.sql')],
             ['chat polling loop removed',!html.includes('setInterval(hideSpecialFromMain,2500)')],
             ['fresh website load does not force-sign-out',!html.includes('Browser session cleared; login required.')],
             ['OneSignal native/web scripts are both referenced',html.includes('onesignal-native.js')&&html.includes('onesignal-client.js')]
