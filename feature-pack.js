@@ -513,10 +513,26 @@
     if (!ids.length) { root.innerHTML = '<p class="muted">No calls yet. Start an audio or video call from a chat.</p>'; return; }
     const { data: calls, error: callError } = await db().from('bc_call_sessions').select('id,conversation_id,call_type,status,created_at,started_at,ended_at').in('conversation_id',ids).order('created_at',{ascending:false}).limit(100);
     if (callError) { root.textContent = callError.message; return; }
-    const convIds = [...new Set((calls || []).map(x => x.conversation_id))];
+    const rows=calls||[];
+    const convIds = [...new Set(rows.map(x => x.conversation_id))];
     const { data: conversations } = convIds.length ? await db().from('bc_conversations').select('id,title,kind').in('id',convIds) : {data:[]};
     const titles = new Map((conversations || []).map(x => [x.id,x.title || (x.kind==='group'?'Community call':'Direct call')]));
-    root.innerHTML = (calls || []).map(c => '<article class="bc-call-history-item"><strong>'+escapeHTML(c.call_type)+' call</strong><small>'+escapeHTML(titles.get(c.conversation_id) || 'Conversation')+' · '+escapeHTML(c.status)+' · '+new Date(c.created_at).toLocaleString()+'</small></article>').join('') || '<p class="muted">No calls yet. Start an audio or video call from a chat.</p>';
+    if(!rows.length){root.innerHTML='<p class="muted">No calls yet. Start an audio or video call from a chat.</p>';return;}
+    root.innerHTML='<div class="bc-call-bulkbar"><label><input type="checkbox" id="bc-call-select-all"> Select all</label><button type="button" class="danger" id="bc-call-delete-selected" disabled>Delete selected (0)</button></div><div class="bc-call-select-list">'+rows.map(c=>'<article class="bc-call-history-item"><label class="bc-call-select-row"><input type="checkbox" data-user-call-select value="'+escapeHTML(c.id)+'"><span><strong>'+escapeHTML(c.call_type)+' call</strong><small>'+escapeHTML(titles.get(c.conversation_id)||'Conversation')+' · '+escapeHTML(c.status)+' · '+new Date(c.created_at).toLocaleString()+'</small></span></label></article>').join('')+'</div>';
+    const selectAll=root.querySelector('#bc-call-select-all'),del=root.querySelector('#bc-call-delete-selected'),checks=[...root.querySelectorAll('[data-user-call-select]')];
+    const update=()=>{const n=checks.filter(x=>x.checked).length;del.disabled=!n;del.textContent='Delete selected ('+n+')';selectAll.checked=n===checks.length;selectAll.indeterminate=n>0&&n<checks.length;};
+    checks.forEach(x=>x.addEventListener('change',update));
+    selectAll.addEventListener('change',()=>{checks.forEach(x=>x.checked=selectAll.checked);update();});
+    del.addEventListener('click',async()=>{
+      const selected=checks.filter(x=>x.checked).map(x=>x.value);
+      if(!selected.length)return;
+      if(!confirm('Delete '+selected.length+' selected call record(s) from your call history? Other participants will keep their history.'))return;
+      del.disabled=true;
+      const {data,error}=await db().rpc('bc_user_delete_calls',{p_call_ids:selected});
+      if(error){toast('Calls could not be deleted: '+error.message);del.disabled=false;return;}
+      toast(Number(data||0)+' call record(s) deleted from your history.');
+      await loadCallHistory();
+    });
   };
   window.BC_LOAD_COMMUNITIES = loadCommunities;
   window.BC_LOAD_CALLS = loadCallHistory;
