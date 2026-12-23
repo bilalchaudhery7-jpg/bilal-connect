@@ -5545,12 +5545,8 @@ window.adminLoadUsers=async function(){
   if(!document.getElementById('bc-unread-live-style')){
     const st=document.createElement('style');st.id='bc-unread-live-style';st.textContent='.bc-profile-unread{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;margin-left:6px;border-radius:20px;background:#16a34a;color:white;font-size:11px;font-weight:800}.bc-profile-unread[hidden]{display:none}';document.head.appendChild(st);
   }
-  let timer=null;
-  const start=()=>{if(timer)clearInterval(timer);if(window.me)timer=setInterval(()=>{if(document.visibilityState==='visible')window.loadProfileIncomingMessages?.();},5000);};
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')window.loadProfileIncomingMessages?.();});
-  const old=window.showApp;
-  if(typeof old==='function')window.showApp=function(){const r=old.apply(this,arguments);start();return r;};
-  start();
+  // The legacy profile inbox is hidden by the active unread UI; do not poll hundreds of messages.
+  // It is refreshed only when explicitly opened through its existing manual action.
 })();
 </script>
 
@@ -6471,6 +6467,8 @@ window.adminLoadUsers=async function(){
       ]);
       if(profiles.error)throw profiles.error;
       const preferences=prefs.error?[]:(prefs.data||[]);
+      // Cache archived chat keys from this single list request; folder filters must not poll Supabase.
+      window.bcArchivedChatKeys=new Set(preferences.filter(x=>x.is_archived).map(x=>uid+'|'+x.chat_type+'|'+String(x.chat_id)));
       const pref=(kind,id)=>preferences.find(x=>x.chat_type===kind&&String(x.chat_id)===String(id));
       const users=profiles.data||[],entries=[];
       for(const u of users){const m=direct.get(u.id),p=pref('direct',u.id);if(p?.is_archived)continue;if(m||contactRows.some(c=>c.contact_profile_id===u.id))entries.push({kind:'direct',id:u.id,name:u.full_name||u.display_name||u.username||'Member',user:u,message:m,pinned:!!p?.is_pinned,muted:!!p?.is_muted});}
@@ -7103,8 +7101,10 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
   let archivedKeys=new Set();
   try{
    const {data,error}=await window.db.from('chat_preferences').select('chat_type,chat_id').eq('user_id',u.id).eq('is_archived',true);
-   if(!error)archivedKeys=new Set((data||[]).map(x=>u.id+'|'+x.chat_type+'|'+String(x.chat_id)));
-  }catch(e){console.warn('Archived filter:',e);}
+   if(!error)archivedKeys=new Set((data||[]).map(x=>u.id+'|'+x.chat_type+'| function hideSpecialFromMain(){
+  const u=uid();if(!u?.id)return;
+  const locks=localLocks(),lockedKeys=new Set(Object.keys(locks));
+  const archivedKeys=window.bcArchivedChatKeys||new Set();
   host.querySelectorAll('.chat-row').forEach(row=>{
    const kind=row.dataset.bcChatKind,id=row.dataset.bcChatId;
    if(!kind||!id)return;
@@ -7117,7 +7117,7 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  const originalLoad=window.loadChatList;
  if(typeof originalLoad==='function')window.loadChatList=async function(){const result=await originalLoad.apply(this,arguments);await window.bcRefreshChatSections();return result;};
  new MutationObserver(()=>{hideSpecialFromMain();}).observe(host,{childList:true,subtree:true});
- hideSpecialFromMain();setInterval(hideSpecialFromMain,2500);
+ hideSpecialFromMain();
 })();
 </script>
 
@@ -7257,7 +7257,7 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
    const u=(typeof me!=='undefined'&&me)||window.me;if(!u?.id)return;
    const locks=lockMap(),locked=new Set(Object.keys(locks));
    const {data:prefs,error}=await window.db.from('chat_preferences').select('chat_type,chat_id').eq('user_id',u.id).eq('is_archived',true);
-   const archived=new Set(!error?(prefs||[]).map(p=>u.id+'|'+p.chat_type+'|'+String(p.chat_id)):[]);
+   const archived=new Set(!error?(prefs||[]).map(p=>u.id+'|'+p.chat_type+'|    const archived=window.bcArchivedChatKeys||new Set();
    host.querySelectorAll('.chat-row').forEach(row=>{
     const d=keyFor(row);if(!d)return;
     const full=u.id+'|'+d.kind+'|'+d.id;
@@ -7313,58 +7313,7 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
 </script>
 
 
-<script id="bc-web-fresh-login-native-persistent-v1">
-(function(){
- 'use strict';
- const native=()=>!!(window.Capacitor&&typeof window.Capacitor.isNativePlatform==='function'&&window.Capacitor.isNativePlatform());
- // Native APK deliberately keeps the existing Supabase persistent session.
- if(native()){
-   console.info('[Bilal Connect] Native app: persistent login retained.');
-   return;
- }
- // A real OAuth callback must be allowed to finish creating its new session.
- const params=new URLSearchParams(window.location.search);
- const hash=window.location.hash||'';
- const oauthCallback=params.has('code')||/access_token=|error_description=/.test(hash);
- if(oauthCallback){
-   console.info('[Bilal Connect] OAuth callback: preserving callback session.');
-   return;
- }
- // Browser website: require sign-in on every fresh page load.
- // This is local to the browser origin and does not touch the APK WebView storage.
- const auth=document.getElementById('authView');
- const app=document.getElementById('appView');
- const gate=document.getElementById('bcStartupGate');
- function requireLoginView(){
-   auth?.classList.remove('hidden');
-   app?.classList.add('hidden');
-   document.getElementById('settingsTopBtn')?.classList.add('hidden');
-   if(gate)gate.hidden=true;
- }
- async function clearBrowserSession(){
-   requireLoginView();
-   try{
-     if(window.db?.auth){
-       const {error}=await window.db.auth.signOut({scope:'local'});
-       if(error)throw error;
-     }
-   }catch(error){
-     console.error('[Bilal Connect] Could not clear browser-only session:',error);
-     // Never reveal an old authenticated browser session if local sign-out failed.
-     requireLoginView();
-   }
-   window.me=null;
-   window.myProfile=null;
-   requireLoginView();
-   console.info('[Bilal Connect] Browser session cleared; login required.');
- }
- if(document.readyState==='loading'){
-   document.addEventListener('DOMContentLoaded',clearBrowserSession,{once:true});
- }else{
-   clearBrowserSession();
- }
-})();
-</script>
+<!-- Removed forced browser sign-out: persistent Supabase sessions are retained for existing users. -->
 
 
 <script id="bc-native-startup-watchdog-v1">
