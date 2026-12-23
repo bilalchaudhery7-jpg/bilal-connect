@@ -202,7 +202,7 @@
   };
   const downloadStatusMedia = async payload => {
     if (!payload?.media?.path || !payload.media.key || !payload.media.iv) throw new Error('Original media metadata is missing.');
-    const { data, error } = await db().storage.from('bc-encrypted-media').download(payload.media.path);
+    const { data, error } = await db().storage.from('bc-status-media').download(payload.media.path);
     if (error) throw error;
     const key = await crypto.subtle.importKey('raw', un64(payload.media.key), { name: 'AES-GCM' }, false, ['decrypt']);
     const clear = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(payload.media.iv) }, key, await data.arrayBuffer());
@@ -252,7 +252,7 @@
       const rawMediaKey = await crypto.subtle.exportKey('raw', mediaKey);
       const mediaIv = crypto.getRandomValues(new Uint8Array(12));
       encryptedMedia = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: mediaIv }, mediaKey, await file.arrayBuffer());
-      mediaPath = 'status/' + me.id + '/' + statusId + '.bin';
+      mediaPath = me.id + '/' + statusId + '.bin';
       mediaPayload = { path: mediaPath, name: file.name, type: file.type, size: file.size, key: b64(rawMediaKey), iv: b64(mediaIv) };
     }
     const payload = file ? JSON.stringify({ kind: 'media', caption, media: mediaPayload }) : caption;
@@ -266,7 +266,7 @@
     if (insertError) throw insertError;
     try {
       if (file && encryptedMedia) {
-        const { error: uploadError } = await db().storage.from('bc-encrypted-media').upload(mediaPath, new Blob([encryptedMedia], { type: 'application/octet-stream' }), { contentType: 'application/octet-stream', upsert: false });
+        const { error: uploadError } = await db().storage.from('bc-status-media').upload(mediaPath, new Blob([encryptedMedia], { type: 'application/octet-stream' }), { contentType: 'application/octet-stream', upsert: false });
         if (uploadError) throw uploadError;
       }
       if (audience === 'selected') {
@@ -286,7 +286,7 @@
       const { error: envError } = await db().from('bc_status_envelopes').insert(envelopes);
       if (envError) throw envError;
     } catch (error) {
-      if (mediaPath) await db().storage.from('bc-encrypted-media').remove([mediaPath]);
+      if (mediaPath) await db().storage.from('bc-status-media').remove([mediaPath]);
       await db().from('bc_statuses').delete().eq('id', statusId);
       throw error;
     }
