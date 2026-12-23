@@ -8,6 +8,7 @@
   const un64 = s => Uint8Array.from(atob(s),c=>c.charCodeAt(0));
   let busy = false;
   async function refreshControls() {
+    if (!window.BC_REPLY_TO) $('bc-reply-composer-preview')?.remove();
     if (busy || !window.BC_ACTIVE_USER?.() || !window.BC_ACTIVE_CONVERSATION) return;
     busy = true;
     try {
@@ -18,7 +19,7 @@
         bubble.dataset.controlsReady='1';
         const id=bubble.dataset.messageId, tools=bubble.querySelector('.message-tools');
         if(!tools) continue;
-        const reply=document.createElement('button'); reply.className='message-tool'; reply.type='button'; reply.textContent='↩'; reply.title='Reply'; reply.onclick=()=>{window.BC_REPLY_TO=id;$('message-input').placeholder='Replying to selected message…';$('message-input').focus();toast('Reply selected. Send your message.')}; tools.append(reply);
+        const reply=document.createElement('button'); reply.className='message-tool'; reply.type='button'; reply.textContent='↩'; reply.title='Reply / comment'; reply.onclick=async()=>{window.BC_REPLY_TO=id;const input=$('message-input'),form=input?.closest('form');if(form){let bar=$('bc-reply-composer-preview');if(!bar){bar=document.createElement('div');bar.id='bc-reply-composer-preview';bar.className='bc-reply-composer-preview';form.parentNode.insertBefore(bar,form);}bar.textContent='Loading message…';try{const {data:msg,error}=await db().from('bc_messages').select('id,conversation_id,sender_id,ciphertext,nonce').eq('id',id).single();if(error)throw error;const plain=await decrypt(msg);const {data:profile}=await db().from('bc_profiles').select('display_name,username').eq('user_id',msg.sender_id).maybeSingle();bar.replaceChildren();const label=document.createElement('strong');label.textContent='Replying to '+(profile?.display_name||profile?.username||'message');const preview=document.createElement('span');preview.textContent=plain.slice(0,160);const cancel=document.createElement('button');cancel.type='button';cancel.textContent='×';cancel.title='Cancel reply';cancel.onclick=()=>{window.BC_REPLY_TO=null;bar.remove();input.placeholder='Write an encrypted message…';};bar.append(label,preview,cancel);}catch(e){bar.textContent='Reply selected · '+(e.message||'Preview unavailable');}input.placeholder='Write your reply…';input.focus();}}; tools.append(reply);
         if(bubble.classList.contains('mine')) {
           const edit=document.createElement('button'); edit.className='message-tool'; edit.type='button'; edit.textContent='Edit'; edit.onclick=async()=>{
             try {
@@ -85,6 +86,6 @@
   }
   const target=$('messages');
   if(target) new MutationObserver(()=>refreshControls()).observe(target,{childList:true,subtree:true});
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&window.BC_REPLY_TO){window.BC_REPLY_TO=null;$('message-input').placeholder='Write an encrypted message…';}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&window.BC_REPLY_TO){window.BC_REPLY_TO=null;$('bc-reply-composer-preview')?.remove();$('message-input').placeholder='Write an encrypted message…';}});
   setInterval(()=>{if($('chat')&&!$('chat').classList.contains('hidden'))refreshControls()},4000);
 })();
