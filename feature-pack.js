@@ -276,6 +276,54 @@
     root.innerHTML = rows.join('') || '<p class="muted">No active statuses yet.</p>';
   };
 
+
+  const uploadEncryptedFile = async (file, forcedType = null) => {
+    const conversationId = window.BC_ACTIVE_CONVERSATION;
+    if (!conversationId || !me) throw new Error('Open a chat first.');
+    if (file.size > 48 * 1024 * 1024) throw new Error('File limit is 48 MB.');
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt','decrypt']);
+    const rawKey = await crypto.subtle.exportKey('raw', key);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await file.arrayBuffer());
+    const path = conversationId + '/' + me.id + '/' + crypto.randomUUID() + '.bin';
+    const { error: uploadError } = await db().storage.from('bc-encrypted-media').upload(path, new Blob([cipher], { type: 'application/octet-stream' }), { contentType: 'application/octet-stream', upsert: false });
+    if (uploadError) throw uploadError;
+    const type = forcedType || (file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'file');
+    const metadata = JSON.stringify({ kind: 'attachment', path, name: file.name, type: file.type || 'application/octet-stream', size: file.size, key: b64(rawKey), iv: b64(iv) });
+    try {
+      const messageId = await window.BC_SEND_ENCRYPTED(metadata, type);
+      const { error: recordError } = await db().from('bc_attachments').insert({
+        conversation_id: conversationId, message_id: messageId, uploader_id: me.id,
+        object_path: path, encrypted_file_key: 'key-is-inside-e2ee-message-envelope',
+        mime_type: file.type || 'application/octet-stream', byte_size: file.size
+      });
+      if (recordError) throw recordError;
+      toast('Encrypted file sent.');
+    } catch (error) {
+      await db().storage.from('bc-encrypted-media').remove([path]);
+      throw error;
+    }
+  };
+  let recorder = null, recordingStream = null, voiceChunks = [];
+  const toggleVoiceRecording = async button => {
+    if (recorder?.state === 'recording') { recorder.stop(); button.textContent = '🎙 Voice note'; return; }
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('Voice recording is not supported on this device.');
+    recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    voiceChunks = [];
+    recorder = new MediaRecorder(recordingStream);
+    recorder.ondataavailable = event => { if (event.data.size) voiceChunks.push(event.data); };
+    recorder.onstop = async () => {
+      recordingStream?.getTracks().forEach(track => track.stop());
+      const blob = new Blob(voiceChunks, { type: recorder.mimeType || 'audio/webm' });
+      const file = new File([blob], 'voice-note-' + Date.now() + '.webm', { type: blob.type });
+      try { await uploadEncryptedFile(file, 'voice'); } catch (error) { toast(error.message || error); }
+      button.textContent = '🎙 Voice note';
+    };
+    recorder.start();
+    button.textContent = '■ Stop recording';
+    toast('Recording voice note…');
+  };
+
   const addControls = () => {
     const sideHeading = document.querySelector('.side-heading');
     if (sideHeading && !$('bc-new-group')) {
@@ -308,6 +356,18 @@
         box.appendChild(button);
       });
       header.appendChild(box);
+    }
+    const composer = $('composer');
+    if (composer && !$('bc-attach')) {
+      const attach = document.createElement('button'); attach.id = 'bc-attach'; attach.type = 'button'; attach.className = 'ghost'; attach.textContent = '＋'; attach.title = 'Attach encrypted photo, video, audio or file';
+      const picker = document.createElement('input'); picker.id = 'bc-file-picker'; picker.type = 'file'; picker.accept = 'image/*,video/*,audio/*,application/pdf,text/plain'; picker.className = 'hidden';
+      attach.addEventListener('click', () => picker.click());
+      picker.addEventListener('change', async () => { const file = picker.files?.[0]; if (!file) return; attach.disabled = true; try { await uploadEncryptedFile(file); } catch (error) { toast(error.message || error); } finally { attach.disabled = false; picker.value = ''; } });
+      const voice = document.createElement('button'); voice.id = 'bc-voice-note'; voice.type = 'button'; voice.className = 'ghost'; voice.textContent = '🎙 Voice note';
+      voice.addEventListener('click', () => void toggleVoiceRecording(voice).catch(error => toast(error.message || error)));
+      composer.insertBefore(attach, composer.lastElementChild);
+      composer.insertBefore(picker, composer.lastElementChild);
+      composer.insertBefore(voice, composer.lastElementChild);
     }
     const statusView = $('status-view');
     if (statusView && !$('bc-status-form')) {
