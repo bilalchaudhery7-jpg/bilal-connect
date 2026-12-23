@@ -6,7 +6,7 @@
   const db=()=>window.db;
   const toast=t=>{const n=$('toast');if(n){n.textContent=t;n.classList.add('show');setTimeout(()=>n.classList.remove('show'),2600)}};
   function showPanel(){
-    ['welcome','chat','people-view','status-view','settings-view'].forEach(id=>$(id)?.classList.add('hidden'));
+    ['welcome','chat','people-view','status-view','settings-view','communities-view','calls-view'].forEach(id=>$(id)?.classList.add('hidden'));
     $('admin-view')?.classList.remove('hidden');
     document.querySelector('.workspace')?.classList.remove('chat-open');
     document.querySelectorAll('[data-view]').forEach(b=>b.classList.remove('active'));$('bc-admin-nav')?.classList.add('active');
