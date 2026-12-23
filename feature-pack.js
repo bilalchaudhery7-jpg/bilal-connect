@@ -856,17 +856,28 @@
     }
   });
   const init = async () => {
-    await getUser();
-    if (me) {
-      window.BC_ENSURE_CHAT_CONTROLS?.();
-      await ensureCallSubscription();
-      await loadStatuses();
-    }
-    const observer = new MutationObserver(() => { if (me) window.BC_ENSURE_CHAT_CONTROLS?.(); });
+    // Mount the chat UI immediately; do not wait for Supabase auth/network.
+    // The previous ordering left the WhatsApp controls absent whenever getUser()
+    // was slow or rejected on a mobile connection.
+    window.BC_ENSURE_CHAT_CONTROLS?.();
+    const observer = new MutationObserver(() => window.BC_ENSURE_CHAT_CONTROLS?.());
     observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('bc:conversation-opened', () => window.BC_ENSURE_CHAT_CONTROLS?.());
     window.addEventListener('online', () => {
       if (me && !window.BC_ACTIVE_CALL_CHANNEL) void ensureCallSubscription();
     });
+    try {
+      await getUser();
+      if (me) {
+        window.BC_ENSURE_CHAT_CONTROLS?.();
+        await ensureCallSubscription();
+        await loadStatuses();
+      }
+    } catch (error) {
+      console.warn('[BC feature pack auth init]', error);
+      // UI controls remain available; authenticated actions will show their own
+      // sign-in/network error rather than silently disappearing.
+    }
     db().auth.onAuthStateChange(async (_event, session) => {
       me = session?.user || null;
       if (me) {
