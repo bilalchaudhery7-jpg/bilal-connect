@@ -10,7 +10,7 @@
     const supplied = String(file?.type || '').toLowerCase();
     if (supplied && supplied !== 'application/octet-stream') return supplied;
     const ext = String(file?.name || '').toLowerCase().split('.').pop();
-    return ({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',avif:'image/avif',mp4:'video/mp4',m4v:'video/mp4',webm:'video/webm',mov:'video/quicktime',ogv:'video/ogg',mp3:'audio/mpeg',m4a:'audio/mp4',ogg:'audio/ogg',opus:'audio/ogg',wav:'audio/wav',pdf:'application/pdf',txt:'text/plain'})[ext] || supplied || 'application/octet-stream';
+    return ({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',avif:'image/avif',heic:'image/heic',heif:'image/heif',mp4:'video/mp4',m4v:'video/mp4',webm:'video/webm',mov:'video/quicktime',ogv:'video/ogg',3gp:'video/3gpp',mkv:'video/x-matroska',mp3:'audio/mpeg',m4a:'audio/mp4',ogg:'audio/ogg',opus:'audio/ogg',wav:'audio/wav',pdf:'application/pdf',txt:'text/plain'})[ext] || supplied || 'application/octet-stream';
   };
 
   const toast = message => {
@@ -346,7 +346,7 @@
     if (file) { const mime = mediaMime(file); if (mime !== file.type) file = new File([file], file.name, { type: mime, lastModified: file.lastModified }); }
     const caption = String(text || '').trim();
     if (!caption && !file && !sharedStatusId) throw new Error('Write a status or choose a photo/video.');
-    if (file && file.size > 20 * 1024 * 1024) throw new Error('For reliable browser uploads, status photos/videos must be 20 MB or smaller. The original file is uploaded without quality conversion.');
+    if (file && file.size > 48 * 1024 * 1024) throw new Error('Status photos/videos must be 48 MB or smaller. The original file is uploaded without quality conversion.');
     if (file && !(mediaMime(file).startsWith('image/') || mediaMime(file).startsWith('video/'))) throw new Error('Choose a supported photo or video file.');
     const ids = await statusAudienceIds(audience, selected);
     const { data: devices, error } = await db().from('bc_devices').select('id,user_id,identity_key_public,signed_prekey_public,signed_prekey_signature').in('user_id', ids).is('revoked_at', null);
