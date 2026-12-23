@@ -36,7 +36,7 @@ function isSupabaseDataRequest(url) {
 
 async function respondToRange(response, rangeHeader) {
   if (!rangeHeader || !response || response.status !== 200) return response;
-  const match = /^bytes=(\\d*)-(\\d*)$/i.exec(rangeHeader.trim());
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
   if (!match) return response;
   const blob = await response.blob();
   const buffer = await blob.arrayBuffer();
