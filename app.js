@@ -191,6 +191,19 @@ async function loadMessages(){
  if(error){$('messages').innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';return}
  const messages=(data||[]).reverse();
  const recentCalls=(calls||[]).reverse();
+ // Resolve sender identity once per chat so incoming messages can show the
+ // sender's real profile photo and display name, like WhatsApp.
+ const senderIds=[...new Set(messages.map(m=>m.sender_id).filter(Boolean))];
+ const senderProfiles=new Map();
+ if(senderIds.length){
+  const {data:senderRows,error:senderProfileError}=await db.from('bc_profiles').select('user_id,display_name,username,avatar_path').in('user_id',senderIds);
+  if(senderProfileError)console.warn('[BC message sender profiles]',senderProfileError.message);
+  await Promise.all((senderRows||[]).map(async p=>{
+   let avatarUrl='';
+   if(p.avatar_path){const {data:photo,error:photoError}=await db.storage.from('bc-profile-media').createSignedUrl(p.avatar_path,3600);if(!photoError)avatarUrl=photo?.signedUrl||'';}
+   senderProfiles.set(p.user_id,{name:p.display_name||p.username||'Bilal Connect user',avatarUrl});
+  }));
+ }
  const {data:starred}=messages.length?await db.from('bc_starred_messages').select('message_id').eq('user_id',user.id).in('message_id',messages.map(m=>m.id)):{data:[]};
  const starredIds=new Set((starred||[]).map(x=>x.message_id));
  const {data:reactions}=messages.length?await db.from('bc_message_reactions').select('message_id,reaction,user_id').in('message_id',messages.map(m=>m.id)):{data:[]};
@@ -217,7 +230,11 @@ async function loadMessages(){
   }catch{}
   const rx=(reactions||[]).filter(x=>x.message_id===m.id);
   const summary=[...new Set(rx.map(x=>x.reaction))].map(e=>e+' '+rx.filter(x=>x.reaction===e).length).join(' · ');
-  const html='<div class="bubble '+(m.sender_id===user.id?'mine':'')+'" data-message-id="'+m.id+'">'+bodyHTML+'<div class="message-tools"><button type="button" class="message-tool" data-star="'+m.id+'">'+(starredIds.has(m.id)?'★':'☆')+'</button><button type="button" class="message-tool" data-react="'+m.id+'">☺</button></div>'+(summary?'<small class="reaction-summary">'+escapeHTML(summary)+'</small>':'')+'<time>'+new Date(m.sent_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'</time></div>';
+  const mine=m.sender_id===user.id;
+  const sender=senderProfiles.get(m.sender_id)||{name:'Bilal Connect user',avatarUrl:''};
+  const senderAvatar=sender.avatarUrl?'<img src="'+escapeHTML(sender.avatarUrl)+'" alt="" loading="lazy">':escapeHTML((sender.name||'B').trim().charAt(0).toUpperCase());
+  const senderHeader=!mine?'<div class="bc-message-sender"><span class="bc-message-avatar">'+senderAvatar+'</span><strong>'+escapeHTML(sender.name)+'</strong></div>':'';
+  const html='<div class="bubble '+(mine?'mine':'')+(!mine?' bc-incoming-message':'')+'" data-message-id="'+m.id+'">'+senderHeader+bodyHTML+'<div class="message-tools"><button type="button" class="message-tool" data-star="'+m.id+'">'+(starredIds.has(m.id)?'★':'☆')+'</button><button type="button" class="message-tool" data-react="'+m.id+'">☺</button></div>'+(summary?'<small class="reaction-summary">'+escapeHTML(summary)+'</small>':'')+'<time>'+new Date(m.sent_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'</time></div>';
   timeline.push({at:new Date(m.sent_at).getTime(),html});
  }
  if(!callError)for(const c of recentCalls){
