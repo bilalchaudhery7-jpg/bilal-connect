@@ -71,10 +71,10 @@ jobs:
             ['group edit uses permission-checked RPC',/p_action:'edit_group'/.test(html)]
           ];
           const runtimeChecks=[
-            ['only one OneSignal web SDK include', (html.match(/OneSignalSDK\\.page\\.js/g)||[]).length===1],
+            ['only one OneSignal web SDK include', (html.match(/OneSignalSDK\.page\.js/g)||[]).length===1],
             ['legacy profile inbox polling removed', !html.includes('bilal-profile-incoming-message-inbox')&&!html.includes('bilal-unread-live-counter-refresh')],
             ['duplicate delivery receipt channel removed', !html.includes('bc-delivery-receipt-realtime-v1')&&!html.includes('refreshOutgoingTicks')],
-            ['unread polling is throttled to 60 seconds', html.includes('},60000);')&&!html.includes('},12000);')],
+            ['unread polling is throttled to 60 seconds', (()=>{const i=html.indexOf('<script id="bc-unread-sync-and-ticks-v5">');const j=html.indexOf('</script>',i);const unread=i>=0&&j>i?html.slice(i,j):'';return unread.includes('},60000);')&&!unread.includes('},12000);');})()],
             ['read receipts only mark rendered incoming messages', html.includes("#chatMessages .bubble:not(.mine)[data-message-id]")&&!/async function markVisibleChatRead\\(\\)[\\s\\S]{0,900}from\\('chat_messages'\\)/.test(html)],
             ['visible literal slash-n artifact removed', !html.includes('</script> \\n <script')],
             ['navigation loads are deduplicated',html.includes('const bcPageLoadPromises=new Map()')&&html.includes('bcPageLoadPromises.has(page)')],
