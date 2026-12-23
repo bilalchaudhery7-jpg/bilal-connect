@@ -163,6 +163,119 @@
     toast('Chat setting updated.');
     if (typeof window.BC_REFRESH_SIDEBAR === 'function') await window.BC_REFRESH_SIDEBAR();
   };
+
+  const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+  const un64 = value => Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
+  const statusWrapKey = async (privateKey, publicJwk, statusId) => {
+    const peer = await crypto.subtle.importKey('jwk', JSON.parse(publicJwk), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: peer }, privateKey, 256);
+    const material = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new TextEncoder().encode(statusId), info: new TextEncoder().encode('bilal-connect-status-envelope-v1') }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt','decrypt']);
+  };
+  const makeStatusEnvelope = async (rawKey, recipient, statusId) => {
+    const signer = await crypto.subtle.importKey('jwk', JSON.parse(recipient.identity_key_public), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    const valid = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, signer, un64(recipient.signed_prekey_signature), new TextEncoder().encode(recipient.signed_prekey_public));
+    if (!valid) return null;
+    const ephemeral = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const wrap = await statusWrapKey(ephemeral.privateKey, recipient.signed_prekey_public, statusId);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrap, rawKey);
+    return { status_id: statusId, recipient_device_id: recipient.id, envelope_ciphertext: JSON.stringify({ v: 1, epk: await crypto.subtle.exportKey('jwk', ephemeral.publicKey), iv: b64(iv), ct: b64(ciphertext) }) };
+  };
+  const decryptStatus = async status => {
+    const local = window.BC_GET_CRYPTO?.();
+    if (!local?.identity?.prekeyPair?.privateKey || !local.device) return '[This device has no status key]';
+    const { data: envelope, error } = await db().from('bc_status_envelopes').select('envelope_ciphertext').eq('status_id', status.id).eq('recipient_device_id', local.device).maybeSingle();
+    if (error || !envelope) return '[Status is not shared with this device]';
+    const e = JSON.parse(envelope.envelope_ciphertext);
+    const wrap = await statusWrapKey(local.identity.prekeyPair.privateKey, JSON.stringify(e.epk), status.id);
+    const raw = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(e.iv) }, wrap, un64(e.ct));
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(status.nonce), additionalData: new TextEncoder().encode(status.id) }, await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['decrypt']), un64(status.ciphertext));
+    return new TextDecoder().decode(plain);
+  };
+  const statusAudienceIds = async (audience, usernames) => {
+    if (audience === 'all') {
+      const { data, error } = await db().from('bc_profiles').select('user_id').limit(1000);
+      if (error) throw error;
+      return [...new Set([me.id, ...(data || []).map(x => x.user_id)])];
+    }
+    if (audience === 'selected') {
+      const names = [...new Set(usernames.split(',').map(x => x.trim().replace(/^@/, '').toLowerCase()).filter(Boolean))];
+      if (!names.length) throw new Error('Selected audience ke liye usernames likhein.');
+      const { data, error } = await db().from('bc_profiles').select('user_id,username').in('username', names);
+      if (error) throw error;
+      const ids = (data || []).map(x => x.user_id);
+      if (!ids.length) throw new Error('Koi selected username nahi mila.');
+      return [...new Set([me.id, ...ids])];
+    }
+    const { data: memberships, error } = await db().from('bc_conversation_members').select('conversation_id').eq('user_id', me.id);
+    if (error) throw error;
+    const convIds = (memberships || []).map(x => x.conversation_id);
+    if (!convIds.length) return [me.id];
+    const { data: direct } = await db().from('bc_conversations').select('id').in('id', convIds).eq('kind', 'direct');
+    const directIds = (direct || []).map(x => x.id);
+    const { data: members, error: memberError } = await db().from('bc_conversation_members').select('user_id').in('conversation_id', directIds);
+    if (memberError) throw memberError;
+    return [...new Set([me.id, ...(members || []).map(x => x.user_id)])];
+  };
+  const publishTextStatus = async () => {
+    const text = $('bc-status-text')?.value.trim();
+    const audience = $('bc-status-audience')?.value || 'contacts';
+    if (!text) return toast('Status text likhein.');
+    const ids = await statusAudienceIds(audience, $('bc-status-selected')?.value || '');
+    const { data: devices, error } = await db().from('bc_devices').select('id,user_id,identity_key_public,signed_prekey_public,signed_prekey_signature').in('user_id', ids).is('revoked_at', null);
+    if (error) throw error;
+    if (!devices?.some(d => d.user_id === me.id && d.id === window.BC_GET_CRYPTO?.()?.device)) throw new Error('Apna encryption device dobara login karke register karein.');
+    const statusId = crypto.randomUUID(), iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt','decrypt']);
+    const raw = await crypto.subtle.exportKey('raw', key);
+    const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(statusId) }, key, new TextEncoder().encode(text));
+    const { error: insertError } = await db().from('bc_statuses').insert({ id: statusId, user_id: me.id, ciphertext: b64(cipher), nonce: b64(iv), audience, expires_at: new Date(Date.now()+24*60*60*1000).toISOString() });
+    if (insertError) throw insertError;
+    if (audience === 'selected') {
+      const selectedIds = ids.filter(id => id !== me.id);
+      if (selectedIds.length) {
+        const { error: audienceError } = await db().from('bc_status_audience').insert(selectedIds.map(viewer_id => ({ status_id: statusId, viewer_id })));
+        if (audienceError) throw audienceError;
+      }
+    }
+    const envelopes = [];
+    for (const recipient of (devices || [])) {
+      if (!recipient.identity_key_public || !recipient.signed_prekey_public || !recipient.signed_prekey_signature) continue;
+      const envelope = await makeStatusEnvelope(raw, recipient, statusId);
+      if (envelope) envelopes.push(envelope);
+    }
+    if (!envelopes.length) throw new Error('Recipient device keys missing; status was saved but could not be shared yet.');
+    const { error: envError } = await db().from('bc_status_envelopes').insert(envelopes);
+    if (envError) throw envError;
+    $('bc-status-text').value = '';
+    toast('Encrypted status shared. It expires in 24 hours.');
+    await loadStatuses();
+  };
+  const loadStatuses = async () => {
+    if (!me) return;
+    const root = $('bc-status-list');
+    if (!root) return;
+    root.textContent = 'Loading statuses…';
+    const { data, error } = await db().from('bc_statuses').select('id,user_id,ciphertext,nonce,audience,expires_at,created_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(100);
+    if (error) { root.textContent = error.message; return; }
+    const rows = [];
+    for (const status of (data || [])) {
+      const content = await decryptStatus(status);
+      const { data: profile } = await db().from('bc_profiles').select('display_name,username').eq('user_id', status.user_id).maybeSingle();
+      if (status.user_id !== me.id) {
+        await db().from('bc_status_views').upsert({ status_id: status.id, viewer_id: me.id }, { onConflict: 'status_id,viewer_id', ignoreDuplicates: true });
+      }
+      let views = '';
+      if (status.user_id === me.id) {
+        const { count } = await db().from('bc_status_views').select('*', { count: 'exact', head: true }).eq('status_id', status.id);
+        views = '<small class="muted"> · ' + (count || 0) + ' views</small>';
+      }
+      rows.push('<article class="bc-status-item"><strong>' + (status.user_id === me.id ? 'Your status' : (profile?.display_name || profile?.username || 'Contact')) + '</strong><p>' + escapeHTML(content) + '</p><small class="muted">' + new Date(status.created_at).toLocaleString() + ' · expires ' + new Date(status.expires_at).toLocaleTimeString() + '</small>' + views + '</article>');
+    }
+    root.innerHTML = rows.join('') || '<p class="muted">No active statuses yet.</p>';
+  };
+
   const addControls = () => {
     const sideHeading = document.querySelector('.side-heading');
     if (sideHeading && !$('bc-new-group')) {
@@ -189,6 +302,14 @@
       });
       header.appendChild(box);
     }
+    const statusView = $('status-view');
+    if (statusView && !$('bc-status-form')) {
+      statusView.innerHTML = '<h2>Status</h2><p class="muted">Text statuses are encrypted for recipient devices and expire after 24 hours.</p><form id="bc-status-form" class="bc-status-form"><textarea id="bc-status-text" maxlength="700" placeholder="Write a status update…" required></textarea><label>Who can see it?<select id="bc-status-audience"><option value="contacts">My contacts</option><option value="all">Everyone</option><option value="selected">Selected usernames</option></select></label><input id="bc-status-selected" class="hidden" placeholder="user1, user2"><button class="primary" type="submit">Share encrypted status</button></form><div id="bc-status-list"></div>';
+      $('bc-status-audience').addEventListener('change', () => $('bc-status-selected').classList.toggle('hidden', $('bc-status-audience').value !== 'selected'));
+      $('bc-status-form').addEventListener('submit', event => { event.preventDefault(); void publishTextStatus().catch(e => toast(e.message || e)); });
+      const statusNav = document.querySelector('[data-view="status"]');
+      statusNav?.addEventListener('click', () => void loadStatuses());
+    }
     const chat = $('chat');
     if (chat && !$('bc-call-panel')) {
       const panel = document.createElement('div'); panel.id = 'bc-call-panel'; panel.className = 'bc-call-panel hidden';
@@ -202,6 +323,7 @@
     if (me) {
       addControls();
       await ensureCallSubscription();
+      await loadStatuses();
     }
     const observer = new MutationObserver(() => { if (me) addControls(); });
     observer.observe(document.body, { childList: true, subtree: true });
