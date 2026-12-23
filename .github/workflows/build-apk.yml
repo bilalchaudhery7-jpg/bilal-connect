@@ -7,6 +7,7 @@ on:
     branches:
       - main
       - fix/full-post-share-and-user-groups
+      - fix/full-site-performance-and-auth
   workflow_dispatch:
 
 permissions:
@@ -33,8 +34,35 @@ jobs:
 
       - name: Prepare Website
         run: |
-          mkdir -p www
+          mkdir -p www/push/onesignal
           cp index.html www/index.html
+          cp manifest.webmanifest sw.js onesignal-client.js onesignal-native.js www/
+          cp push/onesignal/OneSignalSDKWorker.js www/push/onesignal/OneSignalSDKWorker.js
+          test -s www/index.html
+          test -s www/manifest.webmanifest
+          test -s www/sw.js
+          test -s www/onesignal-client.js
+          test -s www/onesignal-native.js
+          test -s www/push/onesignal/OneSignalSDKWorker.js
+
+      - name: Verify APK website assets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          required = [
+              "www/index.html", "www/manifest.webmanifest", "www/sw.js",
+              "www/onesignal-client.js", "www/onesignal-native.js",
+              "www/push/onesignal/OneSignalSDKWorker.js"
+          ]
+          missing = [p for p in required if not Path(p).is_file() or Path(p).stat().st_size == 0]
+          if missing:
+              raise SystemExit("Missing APK web assets: " + ", ".join(missing))
+          html = Path("www/index.html").read_text(encoding="utf-8")
+          for asset in ("./onesignal-client.js", "./onesignal-native.js", "./sw.js", "./manifest.webmanifest"):
+              if asset not in html:
+                  raise SystemExit("HTML reference missing: " + asset)
+          print("PASS: all local app, offline, and push assets are packaged.")
+          PY
 
       - name: Validate embedded JavaScript
         run: |
@@ -283,15 +311,6 @@ jobs:
       - name: Verify Android Permissions
         run: |
           grep -E 'RECORD_AUDIO|CAMERA|MODIFY_AUDIO_SETTINGS|INTERNET' android/app/src/main/AndroidManifest.xml
-
-      - name: Retry Maven dependencies on rate limits
-        run: |
-          mkdir -p "$HOME/.gradle"
-          cat >> "$HOME/.gradle/gradle.properties" <<'PROPS'
-          org.gradle.parallel=false
-          org.gradle.workers.max=2
-          org.gradle.daemon=false
-          PROPS
 
       - name: Configure Gradle retries and lower concurrency
         run: |
