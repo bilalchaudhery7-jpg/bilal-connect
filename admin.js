@@ -23,7 +23,7 @@
   async function loadStats(){
     const {data,error}=await db().rpc('bc_admin_overview');
     if(error)throw error;
-    const labels=[['users','Users'],['devices','Active devices'],['conversations','Chats'],['groups','Communities'],['messages','Encrypted messages'],['statuses','Active statuses'],['calls','Calls'],['open_reports','Open reports'],['resolved_reports','Resolved']];
+    const labels=[['users','Users'],['devices','Active devices'],['conversations','Chats'],['groups','Communities'],['messages','Encrypted messages'],['calls','Calls'],['open_reports','Open reports'],['resolved_reports','Resolved']];
     $('bc-admin-stats').innerHTML=labels.map(([k,label])=>'<div class="bc-admin-stat"><strong>'+Number(data?.[k]||0).toLocaleString()+'</strong><small>'+label+'</small></div>').join('');
   }
   async function loadReports(){
@@ -75,7 +75,7 @@
   }
   async function loadAll(){
     if(!enabled)return;
-    try{await Promise.all([loadStats(),loadReports(),loadUsers($('bc-admin-user-search')?.value||''),loadGroups(),loadStatuses(),loadCalls()])}
+    try{await Promise.all([loadStats(),loadReports(),loadUsers($('bc-admin-user-search')?.value||''),loadGroups(),loadCalls()])}
     catch(e){toast('Admin data could not load: '+e.message)}
   }
   function init(){
