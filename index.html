@@ -148,7 +148,7 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
 </style>
 
 <link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#075e54"><script>window.OneSignalDeferred = window.OneSignalDeferred || [];</script>
-<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+
 </head>
 <body>
 <header class="topbar"><div class="brand"><div class="logo">B</div>Bilal Connect</div><div class="row"><span id="topUser" class="muted small"></span><button id="themeToggle" class="secondary" type="button" onclick="toggleDarkMode()" aria-label="Toggle dark mode">🌙 Dark</button><button id="settingsTopBtn" class="secondary hidden" type="button" onclick="go('settings')">⚙️ Settings</button></div></header>
@@ -4099,9 +4099,9 @@ const priorShowApp=window.showApp;
 })();
 </script>
 
-<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-<script src="./onesignal-client.js" defer></script>
-<script src="./onesignal-native.js" defer></script>
+
+
+
 
 
 <script id="bc-status-permission-controls-fix">
@@ -7412,5 +7412,59 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
   window.go(button.dataset.page);
  },true);
  console.info('[Bilal Connect] Navigation hardening active.');
+})();
+</script>
+
+
+<style id="bc-minimal-login-home-chat">
+  #appView{grid-template-columns:190px minmax(0,1fr)!important}
+  #appView>.rightcol{display:none!important}
+  #appView .sidebar{position:sticky;top:82px;height:max-content}
+  #appView .sidebar .navbtn:not([data-page="home"]):not([data-page="chats"]){display:none!important}
+  #appView .main>.section:not(#page-home):not(#page-chats){display:none!important}
+  #page-home .bc-minimal-home{padding:30px 22px;text-align:center}
+  #page-home .bc-minimal-home h2{margin:0 0 10px}
+  #page-home .bc-minimal-home p{color:var(--muted)}
+  #page-chats .chat-conversation-header button[onclick*="startCall"],
+  #page-chats .chat-conversation-header button[onclick*="bcRequestDevicePermissions"],
+  #page-chats #bcChatControlsButton,#page-chats #bcChatControlsMenu,
+  #page-chats #chatAttachment,#page-chats #voiceRecordBtn,#page-chats #replyingTo{display:none!important}
+  @media(max-width:700px){#appView .sidebar{position:fixed;top:auto;bottom:0;left:0;right:0;display:flex;z-index:20}}
+</style>
+<script id="bc-minimal-login-home-chat-v1">
+(function(){
+ 'use strict';
+ const $=id=>document.getElementById(id);
+ function applyMinimalUI(){
+   const auth=$('authView'),app=$('appView');if(!auth||!app)return;
+   $('apkDownloadCard')?.remove();$('bcWebApkDownload')?.remove();
+   document.querySelectorAll('.navbtn[data-page]').forEach(b=>{if(!['home','chats'].includes(b.dataset.page))b.remove();});
+   document.querySelectorAll('#appView .section').forEach(s=>{if(!['page-home','page-chats'].includes(s.id)){s.hidden=true;s.style.display='none';}});
+   document.querySelector('#appView .rightcol')?.remove();
+   const home=$('page-home');
+   if(home&&!home.dataset.minimalBuilt){
+     home.dataset.minimalBuilt='1';
+     home.innerHTML='<div class="card bc-minimal-home"><h2>Welcome to Bilal Connect</h2><p>Your simple, private space to connect through one-to-one messages.</p><button type="button" onclick="go(\'chats\')">Open Chats</button></div>';
+   }
+   const intro=document.querySelector('#page-chats .chat-start-card');
+   if(intro){const p=intro.querySelector('p.small');if(p)p.textContent='Search a registered Gmail address to start a private one-to-one conversation.';const h=intro.querySelector('h2');if(h)h.textContent='Private Chats';}
+   document.querySelectorAll('#page-chats button[onclick*="startCall"],#page-chats button[onclick*="bcRequestDevicePermissions"],#page-chats button[onclick*="toggleVoiceRecording"],#page-chats button[onclick*="sendChatAttachment"]').forEach(b=>b.remove());
+   ['chatAttachment','voiceRecordBtn','replyingTo','bcChatControlsButton','bcChatControlsMenu'].forEach(id=>$(id)?.remove());
+   document.querySelectorAll('#page-chats [id*="Archived"],#page-chats [id*="Locked"],#page-chats .bc-chat-sections').forEach(n=>n.remove());
+   document.querySelectorAll('#page-chats .chat-conversation-header button').forEach(b=>{if(/call|camera|microphone|enable/i.test((b.title||'')+' '+(b.textContent||'')))b.remove();});
+ }
+ window.go=function(page){
+   if(!['home','chats'].includes(page))page='home';applyMinimalUI();
+   document.querySelectorAll('#appView .section').forEach(s=>{const active=s.id==='page-'+page;s.classList.toggle('active',active);s.hidden=!active;s.style.display=active?'block':'none';});
+   document.querySelectorAll('.navbtn[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
+   if(page==='chats')Promise.resolve(window.loadChatList?.()).catch(e=>console.error('Chat list load:',e));
+   return true;
+ };
+ window.setupCallListener=function(){};
+ window.startCall=function(){window.toast?.('Calling is not included in this simplified version.');};
+ window.toggleVoiceRecording=function(){};
+ document.addEventListener('DOMContentLoaded',applyMinimalUI,{once:true});
+ if(document.readyState!=='loading')applyMinimalUI();
+ window.addEventListener('load',applyMinimalUI,{once:true});
 })();
 </script>
