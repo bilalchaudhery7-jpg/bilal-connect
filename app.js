@@ -46,3 +46,59 @@ $('refresh-chat').onclick=loadMessages;
 async function boot(){authTabs();const {data,error}=await db.auth.getSession();if(error)console.error(error);if(data.session){user=data.session.user;if(!onlyGmail(user.email||'')){await db.auth.signOut();return showAuth()}try{await ensureProfile();await setupDevice();showApp()}catch(e){console.error(e);toast('Profile/device setup: '+e.message);showAuth()}}else showAuth();db.auth.onAuthStateChange(async(event,session)=>{if(event==='SIGNED_IN'&&session?.user&&!user){user=session.user;if(!onlyGmail(user.email||'')){await db.auth.signOut();return}try{await ensureProfile();await setupDevice();showApp()}catch(e){console.error(e);setAuthMessage(e.message,true)}}if(event==='SIGNED_OUT'){user=null;profile=null;active=null;showAuth()}})}
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Service worker:',e)));
 boot();
+
+
+// WhatsApp-style list controls and bottom navigation
+(function(){
+ const search=document.getElementById('chat-search');
+ const archived=document.getElementById('archived-toggle');
+ let filter='all';
+ function applyListFilter(){
+  const q=(search?.value||'').trim().toLowerCase();
+  document.querySelectorAll('#side-list .person').forEach(row=>{
+   const text=row.textContent.toLowerCase();
+   const isGroup=row.textContent.toLowerCase().includes('group conversation');
+   row.hidden=!!(q&&!text.includes(q))||(filter==='groups'&&!isGroup);
+  });
+ }
+ search?.addEventListener('input',applyListFilter);
+ document.querySelectorAll('[data-chat-filter]').forEach(btn=>btn.addEventListener('click',()=>{
+  filter=btn.dataset.chatFilter;
+  document.querySelectorAll('[data-chat-filter]').forEach(x=>x.classList.toggle('active',x===btn));
+  if(filter==='unread'||filter==='favorites') toast(filter==='unread'?'Unread filter will appear when read-receipt inbox is enabled.':'Starred messages are available inside each conversation.');
+  applyListFilter();
+ }));
+ archived?.addEventListener('click',()=>{
+  window.BC_SHOW_ARCHIVED=!window.BC_SHOW_ARCHIVED;
+  archived.classList.toggle('selected',!!window.BC_SHOW_ARCHIVED);
+  archived.querySelector('strong').textContent=window.BC_SHOW_ARCHIVED?'Back to chats':'Archived';
+  if(window.BC_REFRESH_SIDEBAR) window.BC_REFRESH_SIDEBAR();
+ });
+ document.addEventListener('click',e=>{
+  const btn=e.target.closest('.wa-bottom-nav [data-view]');
+  if(!btn)return;
+  document.querySelectorAll('.wa-bottom-nav button').forEach(x=>x.classList.toggle('active',x===btn));
+  const v=btn.dataset.view;
+  if(v==='communities'){
+   document.querySelector('.workspace').classList.remove('chat-open');
+   document.getElementById('chat').classList.add('hidden');
+   document.getElementById('welcome').classList.add('hidden');
+   document.getElementById('people-view').classList.remove('hidden');
+   document.getElementById('status-view').classList.add('hidden');
+   document.getElementById('settings-view').classList.add('hidden');
+   document.getElementById('people-view').innerHTML='<h2>Communities</h2><p class="muted">Your group conversations appear here. Open People to create a group or start a chat.</p>';
+   document.getElementById('side-title').textContent='Communities';
+  } else if(v==='calls'){
+   document.querySelector('.workspace').classList.remove('chat-open');
+   document.getElementById('chat').classList.add('hidden');
+   document.getElementById('welcome').classList.add('hidden');
+   document.getElementById('people-view').classList.remove('hidden');
+   document.getElementById('status-view').classList.add('hidden');
+   document.getElementById('settings-view').classList.add('hidden');
+   document.getElementById('people-view').innerHTML='<h2>Calls</h2><p class="muted">Voice and video calls are available from an opened conversation. Choose a chat to start a call.</p>';
+   document.getElementById('side-title').textContent='Calls';
+  }
+ });
+ const oldRefresh=window.BC_REFRESH_SIDEBAR;
+ if(oldRefresh) window.BC_REFRESH_SIDEBAR=async()=>{await oldRefresh();applyListFilter()};
+})();
