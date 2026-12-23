@@ -7070,3 +7070,19 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  hideSpecialFromMain();setInterval(hideSpecialFromMain,2500);
 })();
 </script>
+
+<style id="bc-remove-duplicate-chat-controls-v1">
+#bcChatBulkBar,#bcChatControlsMenu{display:none!important}
+</style>
+<script id="bc-remove-duplicate-chat-controls-v1">
+(function(){
+ function removeDuplicateControls(){
+  document.getElementById('bcChatBulkBar')?.remove();
+  const menu=document.getElementById('bcChatControlsMenu');
+  if(menu)menu.remove();
+  document.querySelectorAll('[data-chat-control-menu],.bc-chat-controls-menu').forEach(x=>x.remove());
+ }
+ removeDuplicateControls();
+ new MutationObserver(removeDuplicateControls).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
