@@ -168,7 +168,7 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
 </div>
 <div id="appView" class="layout hidden">
 <aside class="sidebar panel">
-<button class="navbtn active" data-page="home"><span class="nav-icon" aria-hidden="true">🏠</span><span class="nav-label">Home</span></button><button class="navbtn" data-page="chats"><span class="nav-icon" aria-hidden="true">💬</span><span class="nav-label">Chats</span></button><button class="navbtn" data-page="contacts"><span class="nav-icon" aria-hidden="true">👤</span><span class="nav-label">Contacts</span></button><button class="navbtn" data-page="groups"><span class="nav-icon" aria-hidden="true">👥</span><span class="nav-label">Groups</span></button><button class="navbtn" data-page="statuses"><span class="nav-icon" aria-hidden="true">🟢</span><span class="nav-label">Status</span></button><button class="navbtn" data-page="profile"><span class="nav-icon" aria-hidden="true">👤</span><span class="nav-label">Profile</span></button><button class="navbtn" data-page="admin" id="adminNav"><span class="nav-icon" aria-hidden="true">⚙️</span><span class="nav-label">Admin</span></button>
+<button class="navbtn active" data-page="home"><span class="nav-icon" aria-hidden="true">🏠</span><span class="nav-label">Home</span></button><button class="navbtn" data-page="chats"><span class="nav-icon" aria-hidden="true">💬</span><span class="nav-label">Chats</span></button><button class="navbtn" data-page="contacts"><span class="nav-icon" aria-hidden="true">👤</span><span class="nav-label">Contacts</span></button><button class="navbtn" data-page="groups"><span class="nav-icon" aria-hidden="true">👥</span><span class="nav-label">Groups</span></button><button class="navbtn" data-page="statuses"><span class="nav-icon" aria-hidden="true">🟢</span><span class="nav-label">Status</span></button><button class="navbtn" data-page="profile"><span class="nav-icon" aria-hidden="true">👤</span><span class="nav-label">Profile</span></button><button class="navbtn" data-page="archived"><span class="nav-icon" aria-hidden="true">📦</span><span class="nav-label">Archived</span></button><button class="navbtn" data-page="settings"><span class="nav-icon" aria-hidden="true">⚙️</span><span class="nav-label">Settings</span></button><button class="navbtn" data-page="admin" id="adminNav"><span class="nav-icon" aria-hidden="true">⚙️</span><span class="nav-label">Admin</span></button>
 </aside>
 <main class="main">
 <section id="page-home" class="section active">
@@ -187,7 +187,7 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
       <button id="chatBackButton" class="secondary chat-back-button" onclick="backToChatList()" aria-label="Back to chats">‹</button>
       <div id="chatHeaderAvatar" class="avatar">?</div>
       <div class="grow"><strong id="chatTitle">Select a conversation</strong><div id="chatHeaderSub" class="small muted">Bilal Connect</div></div>
-      <button class="secondary" type="button" onclick="bcRequestDevicePermissions()" title="Enable microphone and camera">🎙️ Enable</button><button class="secondary" onclick="startCall(false)" title="Voice call">☎</button><button class="secondary" onclick="startCall(true)" title="Video call">▣</button><button class="secondary" onclick="loadMessages()" title="Refresh messages">↻</button>
+      <button class="secondary" type="button" onclick="bcRequestDevicePermissions()" title="Enable microphone and camera">🎙️ Enable</button><button class="secondary" onclick="startCall(false)" title="Voice call">☎</button><button class="secondary" onclick="startCall(true)" title="Video call">▣</button><button class="secondary" id="bcArchiveCurrentChat" type="button" onclick="archiveCurrentChat()" title="Archive this chat">📦</button><button class="secondary" onclick="loadMessages()" title="Refresh messages">↻</button>
     </div>
     <div id="chatMessages" class="chatbox"><div class="empty">Kisi user ki chat select karein.</div></div>
     <div class="compose chat-compose" style="flex-wrap:wrap;align-items:center">
@@ -207,6 +207,22 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
 <section id="page-statuses" class="section"><div class="card"><h2>24-hour Status</h2><textarea id="statusText" placeholder="Write a status..."></textarea><div class="grid2"><select id="statusType"><option value="text">Text</option><option value="image">Image</option><option value="video">Video</option></select><select id="statusPrivacy"><option value="public" selected>Everyone</option><option value="contacts">My Contacts (mutual contacts)</option><option value="contacts_except">My Contacts Except…</option><option value="only_share_with">Only Share With…</option><option value="private">Nobody</option></select></div><div class="field"><label>Status photo/video</label><input id="statusMediaFile" type="file" accept="image/*,video/*" onchange="uploadPickedFile(this,'statusMedia','statuses')"><input id="statusMedia" type="hidden"></div><button style="margin-top:9px" onclick="createStatus()">Post status</button></div><div class="card"><div id="statusList" class="statuslist"></div></div></section>
 <section id="page-profile" class="section"><div class="card"><h2>Your profile</h2><div class="field"><label>Full name</label><input id="profileName"></div><div class="field"><label>Gmail / Email address</label><input id="profileEmail" type="email" placeholder="yourname@gmail.com" autocomplete="email"></div><div class="field"><label>Username</label><input id="profileUsername"></div><div class="field"><label>Profile photo</label><input id="profileAvatar" type="hidden"><input id="profileAvatarFile" type="file" accept="image/*" onchange="uploadPickedFile(this,'profileAvatar','profiles')"></div><div class="field"><label>Bio</label><textarea id="profileBio"></textarea></div><button onclick="saveProfile()">Save profile</button><p id="profileMsg" class="small"></p></div><div class="card"><h3>Your social activity</h3><div id="myPostStats" class="post-counts">Loading…</div><h4>Your posts</h4><div id="myPostsList">Loading…</div></div><div class="card"><h3>Privacy settings</h3><div class="field"><label>Status visibility</label><select id="privacyStatus"><option value="contacts">Contacts</option><option value="public">Everyone</option><option value="private">Nobody</option></select></div><div class="field"><label>Profile visibility</label><select id="privacyProfile"><option value="public">Everyone</option><option value="contacts">Contacts</option><option value="private">Only me</option></select></div><button onclick="savePrivacy()">Save privacy</button></div><div class="card"><h3>Profile access permissions</h3><p class="small muted">Select karein kaun aapki private profile dekh sakta hai. Admin ko hamesha access rahega.</p><div id="profileAccessChoices" class="small muted">Loading contacts…</div><button class="secondary" onclick="saveProfileAccess()">Save profile permissions</button></div></section>
 <section id="page-notifications" class="section"><div class="card"><h2>Notifications</h2><div id="notificationList"></div></div></section>
+<section id="page-archived" class="section">
+ <div class="card">
+  <div class="row between"><div><h2 style="margin:0">📦 Archived Chats</h2><p class="small muted" style="margin:5px 0 0">Archived chats are hidden from your main chat list. Restore them any time.</p></div><button class="secondary" onclick="loadArchivedChats()">↻ Refresh</button></div>
+  <div id="bcArchivedList" style="margin-top:14px"><div class="empty">Loading archived chats…</div></div>
+ </div>
+</section>
+<section id="page-settings" class="section">
+ <div class="card"><h2>⚙️ Settings</h2><p class="small muted">Manage your Bilal Connect account and app preferences.</p></div>
+ <div class="card"><h3>Account & Login</h3><p class="small">Signed in as: <strong id="bcSettingsAccount">Loading…</strong></p><p class="small muted">Persistent login is enabled. Your Supabase session stays on this device until you log out or the session is revoked.</p><button class="secondary" onclick="loadProfile();toast('Account details refreshed')">Refresh account</button> <button onclick="logout()">Log out</button></div>
+ <div class="card"><h3>Notifications</h3><p class="small muted">Allow notifications in your Android/browser app settings. Push notifications also depend on device and browser permission.</p><button class="secondary" type="button" onclick="bcRequestNotificationPermission()">Enable notifications</button><p id="bcNotificationPermission" class="small muted">Checking permission…</p></div>
+ <div class="card"><h3>Calls & Device Permissions</h3><p class="small muted">Allow microphone and camera access for voice/video calls.</p><button class="secondary" type="button" onclick="bcRequestDevicePermissions()">Check camera & microphone</button><p id="bcDevicePermissionStatus" class="small muted"></p><p class="small muted">Android: Settings → Apps → Bilal Connect → Permissions → allow Camera and Microphone.</p></div>
+ <div class="card"><h3>Privacy & Security</h3><p class="small muted">Profile and status visibility, read receipts, and related controls are available in your Profile page.</p><button class="secondary" onclick="go('profile')">Open Privacy Settings</button></div>
+ <div class="card"><h3>Appearance</h3><p class="small muted">Choose the app theme for this device.</p><button class="secondary" type="button" onclick="toggleDarkMode()">Toggle Light / Dark Mode</button></div>
+ <div class="card"><h3>Storage & Data</h3><p id="bcStorageUsage" class="small muted">Checking device storage…</p><p class="small muted">Clear Chat removes the local view for the selected conversation only; it does not delete the other participant’s messages.</p></div>
+ <div class="card"><h3>Background Activity</h3><p class="small muted">For reliable incoming calls and notifications, keep background data enabled and allow battery/background activity for Bilal Connect in Android settings. Some Android battery savers may delay delivery.</p></div>
+</section>
 
 
 
@@ -6589,5 +6605,93 @@ window.adminLoadUsers=async function(){
   } catch (_) {}
   if (document.readyState === 'complete') restoreSavedSession();
   else window.addEventListener('load', restoreSavedSession, { once: true });
+})();
+</script>
+
+<style id="bc-settings-archive-ui">
+#page-archived .bc-archive-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 4px;border-bottom:1px solid var(--line)}
+#page-archived .bc-archive-info{min-width:0;flex:1}
+#page-archived .bc-archive-actions{display:flex;gap:6px;flex-wrap:wrap}
+#page-archived .bc-archive-actions button{min-height:36px;padding:7px 10px}
+#page-settings .card h3{margin-top:0}
+@media(max-width:700px){#page-archived .bc-archive-row{align-items:flex-start;flex-direction:column}#page-archived .bc-archive-actions{width:100%}#page-archived .bc-archive-actions button{flex:1}}
+</style>
+<script id="bc-settings-archive-ui-v1">
+(function(){
+ 'use strict';
+ const $id=function(id){return document.getElementById(id)};
+ function escText(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+ function showPage(p){if(typeof window.go==='function')window.go(p)}
+ window.archiveCurrentChat=async function(){
+  const uid=(typeof me!=='undefined'&&me)||window.me;const chat=(typeof activeChat!=='undefined'&&activeChat)||window.activeChat;
+  if(!uid||!chat)return toast('Pehle chat select karein.');window.me=uid;window.activeChat=chat;
+  const payload={user_id:uid.id,chat_type:chat.type,chat_id:String(chat.id),is_archived:true,updated_at:new Date().toISOString()};
+  const {error}=await window.db.from('chat_preferences').upsert(payload,{onConflict:'user_id,chat_type,chat_id'});
+  if(error)return toast('Archive nahi hui: '+error.message);
+  toast('Chat Archived');
+  window.activeChat=null;
+  document.querySelector('.whatsapp-chat-shell')?.classList.remove('mobile-chat-open');
+  await loadChatList();
+  await loadArchivedChats();
+ };
+ window.loadArchivedChats=async function(){
+  const host=$id('bcArchivedList');const uid=(typeof me!=='undefined'&&me)||window.me;if(!host||!uid)return;window.me=uid;
+  host.innerHTML='<div class="empty">Loading archived chats…</div>';
+  const {data:prefs,error}=await window.db.from('chat_preferences').select('chat_type,chat_id,is_archived,updated_at').eq('user_id',uid.id).eq('is_archived',true).order('updated_at',{ascending:false});
+  if(error){host.innerHTML='<p class="error">Could not load archived chats: '+escText(error.message)+'</p>';return}
+  if(!prefs||!prefs.length){host.innerHTML='<div class="empty">No archived chats yet. Open a chat and tap the 📦 button to archive it.</div>';return}
+  const directIds=[...new Set(prefs.filter(x=>x.chat_type==='direct').map(x=>String(x.chat_id)))];
+  const groupIds=[...new Set(prefs.filter(x=>x.chat_type==='group').map(x=>String(x.chat_id)))];
+  let users=[],groups=[];
+  if(directIds.length){const r=await window.db.from('profiles').select('id,full_name,username').in('id',directIds);if(r.error){host.innerHTML='<p class="error">Could not load archived contacts: '+escText(r.error.message)+'</p>';return}users=r.data||[]}
+  if(groupIds.length){const r=await window.db.from('groups').select('id,name').in('id',groupIds);if(r.error){host.innerHTML='<p class="error">Could not load archived groups: '+escText(r.error.message)+'</p>';return}groups=r.data||[]}
+  host.innerHTML=prefs.map(function(p){
+   const name=p.chat_type==='group'?(groups.find(g=>String(g.id)===String(p.chat_id))?.name||'Group'):(users.find(u=>String(u.id)===String(p.chat_id))?.full_name||users.find(u=>String(u.id)===String(p.chat_id))?.username||'Contact');
+   const safeName=encodeURIComponent(name).replace(/'/g,'%27');
+   return '<div class="bc-archive-row"><div class="bc-archive-info"><strong>'+escText(name)+'</strong><div class="small muted">'+(p.chat_type==='group'?'Group chat':'Private chat')+' · Archived</div></div><div class="bc-archive-actions"><button class="secondary" onclick="restoreArchivedChat(\''+escText(p.chat_type)+'\',\''+escText(p.chat_id)+'\')">Restore</button><button class="secondary" onclick="openArchivedChat(\''+escText(p.chat_type)+'\',\''+escText(p.chat_id)+'\',decodeURIComponent(\''+safeName+'\'))">Open</button></div></div>';
+  }).join('');
+ };
+ window.restoreArchivedChat=async function(kind,id){
+  const uid=(typeof me!=='undefined'&&me)||window.me;if(!uid)return toast('Please log in again.');window.me=uid;
+  const {error}=await window.db.from('chat_preferences').upsert({user_id:uid.id,chat_type:kind,chat_id:String(id),is_archived:false,updated_at:new Date().toISOString()},{onConflict:'user_id,chat_type,chat_id'});
+  if(error)return toast('Restore failed: '+error.message);
+  toast('Chat restored to main list');await loadArchivedChats();await loadChatList();
+ };
+ window.openArchivedChat=function(kind,id,name){
+  const chat={type:kind,id:kind==='group'?Number(id):id,name:name};activeChat=chat;window.activeChat=chat;
+  if($id('chatTitle'))$id('chatTitle').textContent=name;
+  showPage('chats');
+  if(typeof window.loadMessages==='function')window.loadMessages();
+  if(typeof subscribeChat==='function')subscribeChat();
+  document.querySelector('.whatsapp-chat-shell')?.classList.add('mobile-chat-open');
+ };
+ window.bcRequestNotificationPermission=async function(){
+  const out=$id('bcNotificationPermission');
+  if(!('Notification' in window)){if(out)out.textContent='This browser/WebView does not expose notification permission controls.';return}
+  if(Notification.permission==='granted'){if(out)out.textContent='Notifications are allowed on this device.';return}
+  if(Notification.permission==='denied'){if(out)out.textContent='Notifications are blocked. Enable them from Android app/site settings.';return}
+  try{const p=await Notification.requestPermission();if(out)out.textContent='Notification permission: '+p}catch(e){if(out)out.textContent='Permission request unavailable: '+e.message}
+ };
+ window.bcUpdateSettingsSummary=function(){
+  const account=$id('bcSettingsAccount');
+  if(account)account.textContent=(typeof accountEmail==='function'?accountEmail():(window.me?.email||currentPhone?.()||'Signed in'));
+  const notif=$id('bcNotificationPermission');
+  if(notif)notif.textContent=('Notification' in window)?('Current permission: '+Notification.permission):'Notification permission API is not available in this WebView.';
+  const storage=$id('bcStorageUsage');
+  if(storage&&navigator.storage&&navigator.storage.estimate){navigator.storage.estimate().then(function(x){storage.textContent='Device storage used by this site: '+(x.usage?Math.round(x.usage/1048576)+' MB':'not reported')+' of '+(x.quota?Math.round(x.quota/1048576)+' MB':'unknown quota')}).catch(function(){storage.textContent='Storage estimate is not available on this device.'})}
+ };
+ const originalGo=window.go;
+ if(typeof originalGo==='function'){
+  window.go=function(page){originalGo(page);if(page==='archived')window.loadArchivedChats();if(page==='settings')window.bcUpdateSettingsSummary()};
+ }
+ const originalShowApp=window.showApp;
+ if(typeof originalShowApp==='function'){
+  window.showApp=function(){originalShowApp();document.querySelectorAll('.navbtn[data-page]').forEach(function(b){b.style.display=''});if($id('adminNav'))$id('adminNav').style.display=(typeof isAdmin==='function'&&isAdmin())?'flex':'none'};
+ }
+ document.addEventListener('DOMContentLoaded',function(){
+  const nav=document.querySelectorAll('.navbtn[data-page="archived"],.navbtn[data-page="settings"]');
+  nav.forEach(function(b){b.style.display=''});
+ });
+ console.info('[Bilal Connect] Settings and Archived Chats screens registered.');
 })();
 </script>
