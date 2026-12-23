@@ -543,14 +543,16 @@
           await syncChatActionButtons();
         }catch(error){toast(error.message||'Chat action failed.');}
       });
-      box.append(toggle,menu);header.appendChild(box);
+      const audioCall=document.createElement('button');audioCall.type='button';audioCall.className='bc-chat-call-button';audioCall.title='Voice call';audioCall.setAttribute('aria-label','Voice call');audioCall.textContent='☎';audioCall.addEventListener('click',()=>void startCall('audio').catch(e=>toast(e.message||'Could not start voice call')));
+      const videoCall=document.createElement('button');videoCall.type='button';videoCall.className='bc-chat-call-button';videoCall.title='Video call';videoCall.setAttribute('aria-label','Video call');videoCall.textContent='▣';videoCall.addEventListener('click',()=>void startCall('video').catch(e=>toast(e.message||'Could not start video call')));
+      box.append(audioCall,videoCall,toggle,menu);header.appendChild(box);
     }
     const composer = $('composer');
     if (composer && !$('bc-attach')) {
       const attach = document.createElement('button'); attach.id = 'bc-attach'; attach.type = 'button'; attach.className = 'ghost'; attach.textContent = '＋'; attach.title = 'Attach encrypted photo, video, audio or file';
-      const picker = document.createElement('input'); picker.id = 'bc-file-picker'; picker.type = 'file'; picker.accept = 'image/*,video/*,audio/*,application/pdf,text/plain'; picker.className = 'hidden';
+      const picker = document.createElement('input'); picker.id = 'bc-file-picker'; picker.type = 'file'; picker.accept = 'image/*,video/*,audio/*,application/pdf,text/plain'; picker.multiple = true; picker.className = 'hidden';
       attach.addEventListener('click', () => picker.click());
-      picker.addEventListener('change', async () => { const file = picker.files?.[0]; if (!file) return; attach.disabled = true; try { await uploadEncryptedFile(file); } catch (error) { toast(error.message || error); } finally { attach.disabled = false; picker.value = ''; } });
+      picker.addEventListener('change', async () => { const files = [...(picker.files || [])]; if (!files.length) return; attach.disabled = true; try { for (const file of files) await uploadEncryptedFile(file); } catch (error) { toast(error.message || error); } finally { attach.disabled = false; picker.value = ''; } });
       const voice = document.createElement('button'); voice.id = 'bc-voice-note'; voice.type = 'button'; voice.className = 'ghost'; voice.textContent = '🎙 Voice note';
       voice.addEventListener('click', () => void toggleVoiceRecording(voice).catch(error => toast(error.message || error)));
       composer.insertBefore(attach, composer.lastElementChild);
