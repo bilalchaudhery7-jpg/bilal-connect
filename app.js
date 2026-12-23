@@ -35,11 +35,114 @@ function escapeHTML(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;',
 async function openConversation(id){window.BC_ACTIVE_CONVERSATION=id;const {data:c,error}=await db.from('bc_conversations').select('*').eq('id',id).single();if(error)return toast(error.message);active=c;$('welcome').classList.add('hidden');$('people-view').classList.add('hidden');$('status-view').classList.add('hidden');$('settings-view').classList.add('hidden');$('chat').classList.remove('hidden');document.querySelector('.workspace').classList.add('chat-open');const {data:members}=await db.from('bc_conversation_members').select('user_id').eq('conversation_id',id);const peer=(members||[]).find(x=>x.user_id!==user.id);const {data:p}=peer?await db.from('bc_profiles').select('display_name,username').eq('user_id',peer.user_id).maybeSingle():{data:null};$('chat-title').textContent=c.title||p?.display_name||'Private chat';$('peer-avatar').textContent=($('chat-title').textContent[0]||'?').toUpperCase();await loadMessages();if(channel)await db.removeChannel(channel);channel=db.channel('bc-chat-'+id).on('postgres_changes',{event:'*',schema:'public',table:'bc_messages',filter:'conversation_id=eq.'+id},()=>loadMessages()).subscribe();loadSidebar()}
 async function loadMessages(){if(!active)return;const {data,error}=await db.from('bc_messages').select('id,conversation_id,sender_id,ciphertext,nonce,sent_at,message_type,edited_at,reply_to').eq('conversation_id',active.id).is('deleted_at',null).order('sent_at',{ascending:true}).limit(150);if(error){$('messages').innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';return}if(!data?.length){$('messages').innerHTML='<div class="empty">No messages yet. Send the first encrypted message.</div>';return}const {data:starred}=await db.from('bc_starred_messages').select('message_id').eq('user_id',user.id).in('message_id',data.map(m=>m.id));const starredIds=new Set((starred||[]).map(x=>x.message_id));const {data:reactions}=await db.from('bc_message_reactions').select('message_id,reaction,user_id').in('message_id',data.map(m=>m.id));const rows=[];for(const m of data){const text=await decryptMessage(m);let bodyHTML=escapeHTML(text);try{const meta=JSON.parse(text);if(meta?.kind==='attachment'&&meta.path&&meta.key&&meta.iv){bodyHTML='<div class="encrypted-attachment"><strong>'+escapeHTML(meta.name||'Attachment')+'</strong><small>'+escapeHTML(meta.type||'Encrypted file')+' · '+Math.ceil((meta.size||0)/1024)+' KB</small><button type="button" class="message-tool" data-download="1" data-path="'+escapeHTML(meta.path)+'" data-key="'+meta.key+'" data-iv="'+meta.iv+'" data-name="'+escapeHTML(meta.name||'attachment')+'" data-type="'+escapeHTML(meta.type||'application/octet-stream')+'">Download & decrypt</button></div>'}}catch{}const rx=(reactions||[]).filter(x=>x.message_id===m.id);const summary=[...new Set(rx.map(x=>x.reaction))].map(e=>e+' '+rx.filter(x=>x.reaction===e).length).join(' · ');rows.push('<div class="bubble '+(m.sender_id===user.id?'mine':'')+'" data-message-id="'+m.id+'">'+bodyHTML+'<div class="message-tools"><button type="button" class="message-tool" data-star="'+m.id+'">'+(starredIds.has(m.id)?'★':'☆')+'</button><button type="button" class="message-tool" data-react="'+m.id+'">☺</button></div>'+(summary?'<small class="reaction-summary">'+escapeHTML(summary)+'</small>':'')+'<time>'+new Date(m.sent_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'</time></div>')}$('messages').innerHTML=rows.join('');document.querySelectorAll('[data-star]').forEach(b=>b.onclick=async()=>{const id=b.dataset.star;const existing=starredIds.has(id);const result=existing?await db.from('bc_starred_messages').delete().eq('message_id',id).eq('user_id',user.id):await db.from('bc_starred_messages').insert({message_id:id,user_id:user.id});if(result.error)toast(result.error.message);else await loadMessages()});document.querySelectorAll('[data-react]').forEach(b=>b.onclick=async()=>{const emoji=prompt('Reaction emoji?','👍');if(!emoji)return;const {error}=await db.from('bc_message_reactions').insert({message_id:b.dataset.react,user_id:user.id,reaction:emoji});if(error&&error.code!=='23505')toast(error.message);else await loadMessages()});document.querySelectorAll('[data-download]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const {data,error}=await db.storage.from('bc-encrypted-media').download(b.dataset.path);if(error)throw error;const raw=await crypto.subtle.importKey('raw',un64(b.dataset.key),{name:'AES-GCM'},false,['decrypt']);const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(b.dataset.iv)},raw,await data.arrayBuffer());const url=URL.createObjectURL(new Blob([plain],{type:b.dataset.type}));const a=document.createElement('a');a.href=url;a.download=b.dataset.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(e){toast('Attachment: '+e.message)}finally{b.disabled=false}});$('messages').scrollTop=$('messages').scrollHeight}
 $('composer').addEventListener('submit',async e=>{e.preventDefault();if(!active)return;const text=$('message-input').value.trim();if(!text)return;const input=$('message-input');input.disabled=true;try{const id=uuid(),encrypted=await encryptForConversation(text,active.id,id);const row={id,conversation_id:active.id,sender_id:user.id,sender_device_id:device,message_type:'text',ciphertext:encrypted.ciphertext,nonce:encrypted.nonce,protocol_version:'BC-E2EE-P256-HKDF-AESGCM-v1',client_message_id:uuid(),reply_to:window.BC_REPLY_TO||null};const {error}=await db.from('bc_messages').insert(row);if(error)throw error;const {error:ee}=await db.from('bc_message_envelopes').insert(encrypted.envelopes);if(ee)throw ee;input.value='';window.BC_REPLY_TO=null;input.placeholder='Write an encrypted message…';await loadMessages()}catch(err){toast(err.message||'Message could not be sent')}finally{input.disabled=false;input.focus()}});
-async function loadPrivacySettings(){if(!user)return;const msg=$('settings-message');msg.textContent='Loading…';const {data,error}=await db.from('bc_user_settings').select('*').eq('user_id',user.id).maybeSingle();if(error){msg.textContent=error.message;return}const s=data||{};$('read-receipts').checked=s.read_receipts_enabled??true;$('last-seen').value=s.last_seen_visibility||'contacts';$('photo-visibility').value=s.profile_photo_visibility||'contacts';$('about-visibility').value=s.about_visibility||'contacts';msg.textContent='Settings loaded.'}
-$('privacy-form').addEventListener('submit',async e=>{e.preventDefault();if(!user)return;const button=e.submitter;button.disabled=true;$('settings-message').textContent='Saving…';const row={user_id:user.id,read_receipts_enabled:$('read-receipts').checked,last_seen_visibility:$('last-seen').value,profile_photo_visibility:$('photo-visibility').value,about_visibility:$('about-visibility').value,updated_at:new Date().toISOString()};const {error}=await db.from('bc_user_settings').upsert(row,{onConflict:'user_id'});$('settings-message').textContent=error?error.message:'Privacy settings saved.';button.disabled=false});
-async function showPeople(){view='people';document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('side-title').textContent='People';$('people-search').classList.remove('hidden');$('side-list').innerHTML='<div class="empty">Search for Gmail users by username.</div>'; $('welcome').classList.add('hidden');$('chat').classList.add('hidden');$('people-view').classList.remove('hidden');$('status-view').classList.add('hidden');$('settings-view').classList.add('hidden');$('communities-view')?.classList.add('hidden');$('calls-view')?.classList.add('hidden');$('admin-view')?.classList.add('hidden');$('bc-admin-nav')?.classList.remove('active');document.querySelector('.workspace').classList.remove('chat-open');await searchPeople()}
-async function searchPeople(){const q=$('people-search').value.trim().replace(/^@/,'');const {data,error}=await db.from('bc_profiles').select('user_id,display_name,username,about').neq('user_id',user.id).ilike('username','%'+q+'%').limit(30);if(error){$('side-list').innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';return}$('side-list').innerHTML=(data||[]).map(p=>'<div class="person" data-user="'+p.user_id+'"><div class="avatar">'+escapeHTML((p.display_name||p.username)[0])+'</div><div class="details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small></div></div>').join('')||'<div class="empty">No users found.</div>';document.querySelectorAll('[data-user]').forEach(el=>el.onclick=()=>startChat(el.dataset.user))}
-$('people-search').addEventListener('input',()=>{clearTimeout(searchPeople.timer);searchPeople.timer=setTimeout(searchPeople,300)});
+async function loadPrivacySettings(){
+ if(!user)return;
+ const msg=$('settings-message');msg.textContent='Loading…';
+ const [{data:s,error},{data:p, error:pe}]=await Promise.all([
+  db.from('bc_user_settings').select('*').eq('user_id',user.id).maybeSingle(),
+  db.from('bc_profiles').select('display_name,about').eq('user_id',user.id).maybeSingle()
+ ]);
+ if(error||pe){msg.textContent=(error||pe).message;return}
+ $('settings-display-name').value=p?.display_name||'';
+ $('settings-about').value=p?.about||'';
+ $('read-receipts').checked=s?.read_receipts_enabled??true;
+ $('online-visibility').value=s?.online_visibility||'contacts';
+ $('last-seen').value=s?.last_seen_visibility||'contacts';
+ $('photo-visibility').value=s?.profile_photo_visibility||'contacts';
+ $('about-visibility').value=s?.about_visibility||'contacts';
+ $('notifications-enabled').checked=s?.notifications_enabled??true;
+ $('chat-wallpaper').value=s?.chat_wallpaper||'default';
+ $('lock-pin-state').textContent=s?.lock_pin_hash?'A screen lock PIN is currently set.':'No screen lock PIN is set.';
+ $('lock-pin').value='';
+ msg.textContent='All settings loaded.';
+}
+async function deriveSettingsPin(pin,salt){
+ const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},material,256);
+ return b64(bits);
+}
+$('privacy-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(!user)return;
+ const button=e.submitter;button.disabled=true;$('settings-message').textContent='Saving settings…';
+ try{
+  const profileUpdate=await db.from('bc_profiles').update({display_name:$('settings-display-name').value.trim(),about:$('settings-about').value.trim(),updated_at:new Date().toISOString()}).eq('user_id',user.id);
+  if(profileUpdate.error)throw profileUpdate.error;
+  const row={user_id:user.id,read_receipts_enabled:$('read-receipts').checked,online_visibility:$('online-visibility').value,last_seen_visibility:$('last-seen').value,profile_photo_visibility:$('photo-visibility').value,about_visibility:$('about-visibility').value,notifications_enabled:$('notifications-enabled').checked,chat_wallpaper:$('chat-wallpaper').value,updated_at:new Date().toISOString()};
+  const pin=$('lock-pin').value.trim();
+  if(pin){
+   if(!/^\\d{4,8}$/.test(pin))throw new Error('PIN must contain 4 to 8 digits.');
+   const salt=crypto.getRandomValues(new Uint8Array(16));
+   row.lock_pin_salt=b64(salt);row.lock_pin_hash=await deriveSettingsPin(pin,salt);
+  }
+  const {error}=await db.from('bc_user_settings').upsert(row,{onConflict:'user_id'});
+  if(error)throw error;
+  profile={...(profile||{}),display_name:row.display_name,about:row.about};
+  $('my-name').textContent=row.display_name||user.email.split('@')[0];
+  $('my-avatar').textContent=($('my-name').textContent[0]||'B').toUpperCase();
+  $('lock-pin').value='';await loadPrivacySettings();msgToast('Settings saved successfully.');
+ }catch(error){$('settings-message').textContent=error.message||'Settings could not be saved.'}
+ finally{button.disabled=false}
+});
+function msgToast(message){const node=$('toast');if(node){node.textContent=message;node.classList.add('show');setTimeout(()=>node.classList.remove('show'),2500)}}
+$('remove-lock-pin').addEventListener('click',async()=>{
+ if(!user)return;
+ const {error}=await db.from('bc_user_settings').upsert({user_id:user.id,lock_pin_hash:null,lock_pin_salt:null,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+ if(error){$('settings-message').textContent=error.message;return}
+ $('lock-pin-state').textContent='No screen lock PIN is set.';$('settings-message').textContent='Screen lock PIN removed.';
+});
+
+let peopleTab='find';
+async function showPeople(){
+ view='people';
+ document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+ $('side-title').textContent='People';
+ $('people-search').classList.add('hidden');
+ $('side-list').innerHTML='<div class="empty">Use People to find and save contacts.</div>';
+ $('welcome').classList.add('hidden');$('chat').classList.add('hidden');
+ $('people-view').classList.remove('hidden');$('status-view').classList.add('hidden');$('settings-view').classList.add('hidden');
+ $('communities-view')?.classList.add('hidden');$('calls-view')?.classList.add('hidden');$('admin-view')?.classList.add('hidden');
+ $('bc-admin-nav')?.classList.remove('active');document.querySelector('.workspace').classList.remove('chat-open');
+ await loadPeopleDirectory('find');
+}
+async function loadPeopleDirectory(tab='find'){
+ peopleTab=tab;
+ document.querySelectorAll('[data-people-tab]').forEach(b=>b.classList.toggle('active',b.dataset.peopleTab===tab));
+ $('people-query-wrap').classList.toggle('hidden',tab!=='find');
+ if(tab==='contacts') return loadMyContacts();
+ return searchPeople();
+}
+async function searchPeople(){
+ const q=$('people-query').value.trim().replace(/^@/,'');
+ const root=$('people-results');root.innerHTML='<div class="empty">Searching people…</div>';
+ let query=db.from('bc_profiles').select('user_id,display_name,username,about').neq('user_id',user.id).order('display_name').limit(50);
+ if(q) query=query.ilike('username','%'+q+'%');
+ const [{data,error},{data:contacts}] = await Promise.all([
+  query,db.from('bc_contacts').select('contact_id').eq('user_id',user.id)
+ ]);
+ if(error){root.innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';return}
+ const ids=new Set((contacts||[]).map(x=>x.contact_id));
+ root.innerHTML=(data||[]).map(p=>'<article class="bc-person-card"><div class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</div><div class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small><p>'+escapeHTML(p.about||'')+'</p></div><div class="bc-person-actions">'+(ids.has(p.user_id)?'<button type="button" class="ghost" disabled>✓ Contact</button>':'<button type="button" class="primary" data-add-contact="'+p.user_id+'">＋ Add contact</button>')+'<button type="button" class="ghost" data-start-chat="'+p.user_id+'">Message</button></div></article>').join('')||'<div class="empty">'+(q?'No people found.':'No other members yet.')+'</div>';
+}
+async function loadMyContacts(){
+ const root=$('people-results');root.innerHTML='<div class="empty">Loading your contacts…</div>';
+ const {data:contacts,error}=await db.from('bc_contacts').select('contact_id,created_at').eq('user_id',user.id).order('created_at',{ascending:false}).limit(300);
+ if(error){root.innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';return}
+ const ids=(contacts||[]).map(c=>c.contact_id);
+ if(!ids.length){root.innerHTML='<div class="empty">No contacts saved yet. Find people and tap Add contact.</div>';return}
+ const {data:profiles,error:profileError}=await db.from('bc_profiles').select('user_id,display_name,username,about').in('user_id',ids);
+ if(profileError){root.innerHTML='<div class="empty">'+escapeHTML(profileError.message)+'</div>';return}
+ root.innerHTML=(profiles||[]).map(p=>'<article class="bc-person-card"><div class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</div><div class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small></div><div class="bc-person-actions"><button type="button" class="primary" data-start-chat="'+p.user_id+'">Message</button><button type="button" class="ghost" data-remove-contact="'+p.user_id+'">Remove</button></div></article>').join('')||'<div class="empty">No contacts saved yet.</div>';
+}
+$('people-results').addEventListener('click',async event=>{
+ const add=event.target.closest('[data-add-contact]');
+ const remove=event.target.closest('[data-remove-contact]');
+ const message=event.target.closest('[data-start-chat]');
+ if(add){add.disabled=true;const {error}=await db.from('bc_contacts').insert({user_id:user.id,contact_id:add.dataset.addContact});if(error&&error.code!=='23505'){toast(error.message);add.disabled=false;return}toast('Contact added.');await loadPeopleDirectory(peopleTab);}
+ else if(remove){remove.disabled=true;const {error}=await db.from('bc_contacts').delete().eq('user_id',user.id).eq('contact_id',remove.dataset.removeContact);if(error){toast(error.message);remove.disabled=false;return}toast('Contact removed.');await loadMyContacts();}
+ else if(message){await startChat(message.dataset.startChat);}
+});
+$('people-query').addEventListener('input',()=>{clearTimeout(searchPeople.timer);searchPeople.timer=setTimeout(()=>{if(peopleTab==='find')void searchPeople()},250)});
+document.querySelectorAll('[data-people-tab]').forEach(b=>b.addEventListener('click',()=>void loadPeopleDirectory(b.dataset.peopleTab)));
 async function startChat(peerId){try{const id=await db.rpc('bc_create_conversation',{p_kind:'direct',p_title:null,p_member_ids:[peerId]});if(id.error)throw id.error;await loadSidebar();await openConversation(id.data)}catch(e){toast(e.message||'Could not start chat')}}
 $('new-chat').onclick=showPeople;
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
