@@ -70,16 +70,29 @@ jobs:
             ['group edit uses permission-checked RPC',/p_action:'edit_group'/.test(html)]
           ];
           const runtimeChecks=[
-            ['navigation loads are deduplicated',html.includes('const bcPageLoadPromises=new Map()')&&html.includes('bcPageLoadPromises.has(page)')],
+            ['navigation uses the guarded page loader',html.includes('window.go=go;')&&!html.includes('if(loaders[page])loaders[page]();')],
+            ['navigation requests are de-duplicated',html.includes('const bcPageLoadPromises=new Map()')&&html.includes('bcPageLoadPromises.has(page)')],
+            ['page loaders coalesce concurrent requests',html.includes('bc-page-loader-coalescing-v1')],
             ['startup loads are staggered once per user',html.includes('window.__bcInitialLoadsUser===uid')],
-            ['feed author RPC concurrency is limited',html.includes('Math.min(4,authorIds.length)')],
-            ['chat section observer no longer re-queries on DOM mutations',!html.includes('new MutationObserver(()=>{if(!busy)refreshSections();})')],
-            ['chat polling loop removed',!html.includes('setInterval(hideSpecialFromMain,2500)')],
-            ['fresh website load does not force-sign-out',!html.includes('Browser session cleared; login required.')],
-            ['OneSignal native/web scripts are both referenced',html.includes('onesignal-native.js')&&html.includes('onesignal-client.js')]
+            ['all feed author RPC batches are concurrency-limited',!html.includes('Promise.all(authorIds.map')&&html.includes('Math.min(4,authorIds.length)')],
+            ['chat mutation observers are limited and debounced',(html.match(/new MutationObserver\\s*\\(/g)||[]).length<=4&&html.includes('requestAnimationFrame(()=>{decorateQueued=false;decorateRows();})')],
+            ['duplicate profile inbox and five-second polling are removed',!html.includes('loadProfileIncomingMessages')&&!html.includes('bilal-profile-incoming-message-inbox')],
+            ['incoming delivery uses one receipt RPC',html.includes("mark_message_delivered',{p_message_id:message.id}")],
+            ['unread fallback polling is reduced to 30 seconds',html.includes('},30000);')],
+            ['no recursive chat-section database observer remains',!html.includes('new MutationObserver(()=>{if(!busy)refreshSections();})')],
+            ['no locked-chat database polling loop remains',!html.includes('setInterval(hideSpecialFromMain,2500)')],
+            ['website session is not forcibly cleared on reload',!html.includes('Browser session cleared; login required.')],
+            ['native and web OneSignal entrypoints are both wired',html.includes('onesignal-native.js')&&html.includes('onesignal-client.js')]
           ];
           for(const [name,ok] of runtimeChecks){console.log((ok?'PASS ':'FAIL ')+name);if(!ok)process.exitCode=1;}
+          const markup=html.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi,'').replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi,'');
+          const markupIds=[...markup.matchAll(/\\bid=["']([^"']+)["']/gi)].map(x=>x[1]);
+          const scriptIds=[...html.matchAll(/<script\\b[^>]*\\bid=["']([^"']+)["'][^>]*>/gi)].map(x=>x[1]);
           const styleIds=[...html.matchAll(/<style\\b[^>]*\\bid=["']([^"']+)["'][^>]*>/gi)].map(x=>x[1]);
-          const duplicates=styleIds.filter((x,i)=>styleIds.indexOf(x)!==i);
-          if(duplicates.length){console.error('Duplicate style IDs:',[...new Set(duplicates)]);process.exitCode=1;}
+          const duplicateValues=arr=>[...new Set(arr.filter((x,i)=>arr.indexOf(x)!==i))];
+          const duplicateMarkup=duplicateValues(markupIds),duplicateScripts=duplicateValues(scriptIds),duplicateStyles=duplicateValues(styleIds);
+          for(const [label,values] of [['markup IDs',duplicateMarkup],['script IDs',duplicateScripts],['style IDs',duplicateStyles]]){
+            if(values.length){console.error('Duplicate '+label+':',values);process.exitCode=1;}
+            else console.log('PASS unique '+label);
+          }
           NODE
