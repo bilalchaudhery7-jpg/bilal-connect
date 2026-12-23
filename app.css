@@ -551,3 +551,40 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 #bc-call-panel .bc-call-video-grid video{width:100%;max-height:46vh;min-height:120px;object-fit:cover;background:#101d24;border-radius:18px}
 #bc-call-panel #bc-end-call{width:68px;height:68px;flex:0 0 68px;border-radius:50%;font-size:0;background:#e53955;color:white}
 #bc-call-panel #bc-end-call:after{content:'☎';font-size:27px;display:block;transform:rotate(135deg)}
+
+
+/* WhatsApp-sized circular contact avatar in the open chat header */
+#peer-avatar{
+  width:52px!important;
+  height:52px!important;
+  min-width:52px!important;
+  min-height:52px!important;
+  max-width:52px!important;
+  max-height:52px!important;
+  flex:0 0 52px!important;
+  aspect-ratio:1/1!important;
+  padding:0!important;
+  overflow:hidden!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  border-radius:50%!important;
+  line-height:1!important;
+}
+#peer-avatar img{
+  display:block!important;
+  width:100%!important;
+  height:100%!important;
+  min-width:100%!important;
+  min-height:100%!important;
+  max-width:none!important;
+  max-height:none!important;
+  flex:none!important;
+  aspect-ratio:1/1!important;
+  object-fit:cover!important;
+  object-position:center center!important;
+  border-radius:50%!important;
+}
+@media(max-width:760px){
+  #peer-avatar{width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important;max-width:48px!important;max-height:48px!important;flex:0 0 48px!important}
+}
