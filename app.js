@@ -31,7 +31,54 @@ async function deriveWrapKey(privateKey,publicJwk,conversationId){const peer=awa
 async function encryptForConversation(text,conversationId,messageId){const {data:members,error}=await db.from('bc_conversation_members').select('user_id').eq('conversation_id',conversationId);if(error)throw error;const memberIds=[...new Set((members||[]).map(x=>x.user_id))];const {data:devices,error:de}=await db.from('bc_devices').select('id,user_id,identity_key_public,signed_prekey_public,signed_prekey_signature').in('user_id',memberIds).is('revoked_at',null);if(de)throw de;if(!devices?.length||!devices.some(d=>d.id===device))throw new Error('No active recipient encryption device found. Ask the other person to sign in once on their device.');const msgKey=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);const raw=await crypto.subtle.exportKey('raw',msgKey),iv=crypto.getRandomValues(new Uint8Array(12));const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(conversationId+':'+messageId)},msgKey,enc.encode(text));const envelopes=[];for(const d of devices){if(!d.identity_key_public||!d.signed_prekey_public||!d.signed_prekey_signature)continue;const signer=await crypto.subtle.importKey('jwk',JSON.parse(d.identity_key_public),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);const valid=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},signer,un64(d.signed_prekey_signature),enc.encode(d.signed_prekey_public));if(!valid)continue;const eph=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);const wrap=await deriveWrapKey(eph.privateKey,d.signed_prekey_public,conversationId);const eiv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv:eiv},wrap,raw);envelopes.push({message_id:messageId,recipient_device_id:d.id,envelope_ciphertext:JSON.stringify({v:1,epk:await crypto.subtle.exportKey('jwk',eph.publicKey),iv:b64(eiv),ct:b64(ct)})})}if(!envelopes.length)throw new Error('Recipient encryption keys are not ready.');return{ciphertext:b64(cipher),nonce:b64(iv),envelopes}}
 window.BC_ACTIVE_USER=()=>user;window.BC_REFRESH_MESSAGES=loadMessages;window.BC_ENCRYPT_FOR_CONVERSATION=encryptForConversation;window.BC_SEND_ENCRYPTED=async(text,messageType='text')=>{if(!active||!user)throw new Error('Open a chat first.');const id=uuid(),encrypted=await encryptForConversation(text,active.id,id);const row={id,conversation_id:active.id,sender_id:user.id,sender_device_id:device,message_type:messageType,ciphertext:encrypted.ciphertext,nonce:encrypted.nonce,protocol_version:'BC-E2EE-P256-HKDF-AESGCM-v1',client_message_id:uuid()};const {error}=await db.from('bc_messages').insert(row);if(error)throw error;const {error:ee}=await db.from('bc_message_envelopes').insert(encrypted.envelopes);if(ee)throw ee;await loadMessages();return id;};
 async function decryptMessage(m){try{const {data:env,error}=await db.from('bc_message_envelopes').select('envelope_ciphertext').eq('message_id',m.id).eq('recipient_device_id',device).maybeSingle();if(error||!env)return '[Encrypted message — this device has no key envelope]';const e=JSON.parse(env.envelope_ciphertext);const wrap=await deriveWrapKey(identity.prekeyPair.privateKey,JSON.stringify(e.epk),m.conversation_id);const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(e.iv)},wrap,un64(e.ct));const key=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['decrypt']);const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(m.nonce),additionalData:enc.encode(m.conversation_id+':'+m.id)},key,un64(m.ciphertext));return dec.decode(plain)}catch(e){console.warn('Message decrypt failed',e);return '[Could not decrypt — verify this device key]'}}
-async function loadSidebar(){if(!user)return;const {data:members,error}=await db.from('bc_conversation_members').select('conversation_id,pinned_at,archived_at,muted_until').eq('user_id',user.id).limit(100);if(error){$('side-list').innerHTML='<div class="empty">Could not load chats: '+escapeHTML(error.message)+'</div>';return}const visibleMembers=(members||[]).filter(x=>window.BC_SHOW_ARCHIVED?!!x.archived_at:!x.archived_at).sort((a,b)=>Number(!!b.pinned_at)-Number(!!a.pinned_at));const ids=visibleMembers.map(x=>x.conversation_id);if(!ids.length){$('side-list').innerHTML='<div class="empty">No chats yet. Tap ＋ to choose a saved contact.</div>';return}const {data:convs}=await db.from('bc_conversations').select('id,kind,title,updated_at').in('id',ids).order('updated_at',{ascending:false}).limit(100);(convs||[]).sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id));const {data:all}=await db.from('bc_conversation_members').select('conversation_id,user_id').in('conversation_id',ids);const others=[...new Set((all||[]).filter(x=>x.user_id!==user.id).map(x=>x.user_id))];const [{data:profiles},{data:contacts}]=await Promise.all([others.length?db.from('bc_profiles').select('user_id,display_name,username').in('user_id',others):Promise.resolve({data:[]}),db.from('bc_contacts').select('contact_id').eq('user_id',user.id)]);const saved=new Set((contacts||[]).map(x=>x.contact_id));const visibleConvs=(convs||[]); // Show every conversation the signed-in user belongs to, even when the other person is not in their saved contacts.$('side-list').innerHTML=visibleConvs.map(c=>{const p=(profiles||[]).find(x=>(all||[]).some(a=>a.conversation_id===c.id&&a.user_id===x.user_id));const name=c.title||p?.display_name||'Private chat';return '<div class="person '+(active?.id===c.id?'active':'')+'" data-conv="'+c.id+'"><div class="avatar">'+escapeHTML(name[0]||'C')+'</div><div class="details"><strong>'+escapeHTML(name)+'</strong><small>'+(c.kind==='group'?'Group conversation':'Encrypted conversation')+'</small></div></div>'}).join('')||'<div class="empty">No chats with saved contacts yet.</div>';document.querySelectorAll('[data-conv]').forEach(el=>el.onclick=()=>openConversation(el.dataset.conv))}
+async function loadSidebar() {
+  if (!user) return;
+  const { data: members, error } = await db.from('bc_conversation_members')
+    .select('conversation_id,pinned_at,archived_at,muted_until')
+    .eq('user_id', user.id).limit(100);
+  if (error) {
+    $('side-list').innerHTML = '<div class="empty">Could not load chats: ' + escapeHTML(error.message) + '</div>';
+    return;
+  }
+  const visibleMembers = (members || [])
+    .filter(x => window.BC_SHOW_ARCHIVED ? !!x.archived_at : !x.archived_at)
+    .sort((a, b) => Number(!!b.pinned_at) - Number(!!a.pinned_at));
+  const ids = visibleMembers.map(x => x.conversation_id);
+  if (!ids.length) {
+    $('side-list').innerHTML = '<div class="empty">No chats yet. Tap ＋ to choose a saved contact.</div>';
+    return;
+  }
+  const { data: convs } = await db.from('bc_conversations')
+    .select('id,kind,title,updated_at').in('id', ids)
+    .order('updated_at', { ascending: false }).limit(100);
+  (convs || []).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  const { data: all } = await db.from('bc_conversation_members')
+    .select('conversation_id,user_id').in('conversation_id', ids);
+  const others = [...new Set((all || []).filter(x => x.user_id !== user.id).map(x => x.user_id))];
+  const [{ data: profiles }, { data: contacts }] = await Promise.all([
+    others.length
+      ? db.from('bc_profiles').select('user_id,display_name,username').in('user_id', others)
+      : Promise.resolve({ data: [] }),
+    db.from('bc_contacts').select('contact_id').eq('user_id', user.id)
+  ]);
+  const visibleConvs = convs || [];
+  // Show all conversations the signed-in user belongs to, regardless of saved-contact status.
+  $('side-list').innerHTML = visibleConvs.map(c => {
+    const p = (profiles || []).find(x =>
+      (all || []).some(a => a.conversation_id === c.id && a.user_id === x.user_id)
+    );
+    const name = c.title || p?.display_name || 'Private chat';
+    return '<div class="person ' + (active?.id === c.id ? 'active' : '') +
+      '" data-conv="' + c.id + '"><div class="avatar">' +
+      escapeHTML(name[0] || 'C') + '</div><div class="details"><strong>' +
+      escapeHTML(name) + '</strong><small>' +
+      (c.kind === 'group' ? 'Group conversation' : 'Encrypted conversation') +
+      '</small></div></div>';
+  }).join('') || '<div class="empty">No chats yet.</div>';
+  document.querySelectorAll('[data-conv]').forEach(el => {
+    el.onclick = () => openConversation(el.dataset.conv);
+  });
+}
 function escapeHTML(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function openConversation(id){window.BC_ACTIVE_CONVERSATION=id;const {data:c,error}=await db.from('bc_conversations').select('*').eq('id',id).single();if(error)return toast(error.message);active=c;$('welcome').classList.add('hidden');$('people-view').classList.add('hidden');$('profile-view')?.classList.add('hidden');$('status-view').classList.add('hidden');$('settings-view').classList.add('hidden');$('chat').classList.remove('hidden');document.querySelector('.workspace').classList.add('chat-open');const {data:members}=await db.from('bc_conversation_members').select('user_id').eq('conversation_id',id);const peer=(members||[]).find(x=>x.user_id!==user.id);const {data:p}=peer?await db.from('bc_profiles').select('display_name,username').eq('user_id',peer.user_id).maybeSingle():{data:null};$('chat-title').textContent=c.title||p?.display_name||'Private chat';$('peer-avatar').textContent=($('chat-title').textContent[0]||'?').toUpperCase();$('chat-title').onclick=()=>peer&&openProfile(peer.user_id);$('peer-avatar').onclick=()=>peer&&openProfile(peer.user_id);await loadMessages();if(channel)await db.removeChannel(channel);channel=db.channel('bc-chat-'+id).on('postgres_changes',{event:'*',schema:'public',table:'bc_messages',filter:'conversation_id=eq.'+id},()=>loadMessages()).on('postgres_changes',{event:'INSERT',schema:'public',table:'bc_message_envelopes',filter:'recipient_device_id=eq.'+device},()=>{if(active?.id===id)void loadMessages()}).subscribe();loadSidebar()}
 
