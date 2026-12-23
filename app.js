@@ -80,7 +80,7 @@ async function loadSidebar() {
   });
 }
 function escapeHTML(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function openConversation(id){window.BC_ACTIVE_CONVERSATION=id;const {data:c,error}=await db.from('bc_conversations').select('*').eq('id',id).single();if(error)return toast(error.message);active=c;$('welcome').classList.add('hidden');$('people-view').classList.add('hidden');$('profile-view')?.classList.add('hidden');$('status-view').classList.add('hidden');$('settings-view').classList.add('hidden');$('chat').classList.remove('hidden');document.querySelector('.workspace').classList.add('chat-open');const {data:members}=await db.from('bc_conversation_members').select('user_id').eq('conversation_id',id);const peer=(members||[]).find(x=>x.user_id!==user.id);const {data:p}=peer?await db.from('bc_profiles').select('display_name,username').eq('user_id',peer.user_id).maybeSingle():{data:null};$('chat-title').textContent=c.title||p?.display_name||'Private chat';$('peer-avatar').textContent=($('chat-title').textContent[0]||'?').toUpperCase();$('chat-title').onclick=()=>peer&&openProfile(peer.user_id);$('peer-avatar').onclick=()=>peer&&openProfile(peer.user_id);await loadMessages();if(channel)await db.removeChannel(channel);channel=db.channel('bc-chat-'+id).on('postgres_changes',{event:'*',schema:'public',table:'bc_messages',filter:'conversation_id=eq.'+id},()=>loadMessages()).on('postgres_changes',{event:'INSERT',schema:'public',table:'bc_message_envelopes',filter:'recipient_device_id=eq.'+device},()=>{if(active?.id===id)void loadMessages()}).subscribe();loadSidebar()}
+async function openConversation(id){document.querySelector('.workspace')?.classList.remove('mobile-view-open');window.BC_ACTIVE_CONVERSATION=id;const {data:c,error}=await db.from('bc_conversations').select('*').eq('id',id).single();if(error)return toast(error.message);active=c;$('welcome').classList.add('hidden');$('people-view').classList.add('hidden');$('profile-view')?.classList.add('hidden');$('status-view').classList.add('hidden');$('settings-view').classList.add('hidden');$('chat').classList.remove('hidden');document.querySelector('.workspace').classList.add('chat-open');const {data:members}=await db.from('bc_conversation_members').select('user_id').eq('conversation_id',id);const peer=(members||[]).find(x=>x.user_id!==user.id);const {data:p}=peer?await db.from('bc_profiles').select('display_name,username').eq('user_id',peer.user_id).maybeSingle():{data:null};$('chat-title').textContent=c.title||p?.display_name||'Private chat';$('peer-avatar').textContent=($('chat-title').textContent[0]||'?').toUpperCase();$('chat-title').onclick=()=>peer&&openProfile(peer.user_id);$('peer-avatar').onclick=()=>peer&&openProfile(peer.user_id);await loadMessages();if(channel)await db.removeChannel(channel);channel=db.channel('bc-chat-'+id).on('postgres_changes',{event:'*',schema:'public',table:'bc_messages',filter:'conversation_id=eq.'+id},()=>loadMessages()).on('postgres_changes',{event:'INSERT',schema:'public',table:'bc_message_envelopes',filter:'recipient_device_id=eq.'+device},()=>{if(active?.id===id)void loadMessages()}).subscribe();loadSidebar()}
 
 async function clearOneChat(conversationId, quiet=false){
  if(!user||!conversationId)throw new Error('Open a chat first.');
@@ -261,7 +261,7 @@ async function showPeople(){
  $('welcome').classList.add('hidden');$('chat').classList.add('hidden');
  $('people-view').classList.remove('hidden');$('profile-view')?.classList.add('hidden');$('status-view').classList.add('hidden');$('settings-view').classList.add('hidden');
  $('communities-view')?.classList.add('hidden');$('calls-view')?.classList.add('hidden');$('admin-view')?.classList.add('hidden');
- $('bc-admin-nav')?.classList.remove('active');document.querySelector('.workspace').classList.remove('chat-open');
+ $('bc-admin-nav')?.classList.remove('active');document.querySelector('.workspace').classList.remove('chat-open');document.querySelector('.workspace').classList.add('mobile-view-open');
  await loadPeopleDirectory('contacts');
 }
 async function loadPeopleDirectory(tab='contacts'){
@@ -351,6 +351,7 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
  ['people-view','profile-view','status-view','settings-view','communities-view','calls-view','admin-view','chat'].forEach(id=>$(id)?.classList.add('hidden'));$('bc-admin-nav')?.classList.remove('active');
  $('welcome').classList.toggle('hidden',v!=='chats');
  document.querySelector('.workspace').classList.remove('chat-open');
+ if(v==='chats'){document.querySelector('.workspace').classList.remove('mobile-view-open');}else{document.querySelector('.workspace').classList.add('mobile-view-open');}
  document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));
  if(v==='status'){$('status-view').classList.remove('hidden');$('side-list').innerHTML='<div class="empty">Your updates and shared posts.</div>';}
  else if(v==='communities'){$('communities-view').classList.remove('hidden');void window.BC_LOAD_COMMUNITIES?.();}
