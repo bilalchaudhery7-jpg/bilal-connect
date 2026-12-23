@@ -784,3 +784,22 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
  #composer #bc-voice-note{order:5;width:48px;height:48px;min-width:48px}
  #bc-attach,#bc-camera{width:34px;height:40px;min-width:34px;font-size:19px}
 }
+
+/* WhatsApp-style shortcuts on each chat-list row. */
+#side-list .person{position:relative;gap:9px}
+#side-list .bc-row-actions{display:flex;align-items:center;gap:1px;flex:0 0 auto;margin-left:auto}
+#side-list .bc-row-action{display:grid;place-items:center;width:29px;height:34px;min-width:29px;padding:0;border:0;border-radius:50%;background:transparent;color:#aebac1;font-size:19px;line-height:1}
+#side-list .bc-row-action:hover,#side-list .bc-row-action:focus-visible{background:#ffffff16;color:#e9edef}
+#side-list .bc-row-favorite[aria-pressed="true"]{color:#e5bd55}
+#side-list .bc-row-action:disabled{opacity:.5;cursor:wait}
+#side-list .bc-unread-count{margin-left:0;flex:0 0 auto}
+@media(max-width:760px){
+ #side-list .person{gap:7px;padding:11px 7px}
+ #side-list .person .avatar{width:48px;height:48px;flex:0 0 48px}
+ #side-list .person .details{min-width:48px}
+ #side-list .person strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #side-list .person small{font-size:10px}
+ #side-list .bc-row-actions{gap:0}
+ #side-list .bc-row-action{width:27px;height:34px;min-width:27px;font-size:17px}
+ #side-list .bc-unread-count{min-width:18px;height:18px;padding:0 4px;font-size:10px}
+}
