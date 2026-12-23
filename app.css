@@ -629,3 +629,19 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
     flex:0 0 56px!important;
   }
 }
+
+
+/* WhatsApp-style back arrow in the open conversation header */
+.chat-head{display:flex;align-items:center;gap:10px}
+.chat-back{display:none;flex:0 0 38px;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--ink);font-size:29px;line-height:1;cursor:pointer}
+.chat-back:hover{background:rgba(128,160,150,.15)}
+@media(max-width:760px){
+ .chat-back{display:grid;place-items:center}
+ .chat-head .grow{min-width:0}
+ .chat-head #chat-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+/* Owner-only delete control on active status cards */
+.bc-status-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.bc-status-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bc-delete-status{border:0;border-radius:9px;padding:8px 12px;background:#b42318;color:#fff;font-weight:600;cursor:pointer}
+.bc-delete-status:disabled{opacity:.55;cursor:wait}
