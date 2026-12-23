@@ -76,7 +76,7 @@
     await sendSignal('ice', candidate.toJSON ? candidate.toJSON() : candidate, call.peerId);
   };
   const createPeer = async peerId => {
-    pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    pc = new RTCPeerConnection({ iceServers: (Array.isArray(window.BC_ICE_SERVERS) && window.BC_ICE_SERVERS.length ? window.BC_ICE_SERVERS : [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }]) });
     pc.onicecandidate = event => { if (event.candidate) void addIce(event.candidate).catch(e => toast(e.message)); };
     pc.ontrack = event => {
       let media = call?.type === 'video' ? $('bc-remote-video') : $('bc-remote-audio');
@@ -150,6 +150,12 @@
     call={id:row.call_id,peerId:row.sender_id,type:payload.call_type==='video'?'video':'audio'};
     const accepted=await showIncomingCall(row);
     if(accepted==='message'){
+      let conversationId = null;
+      try {
+        const {data:session,error}=await db().from('bc_call_sessions').select('conversation_id').eq('id',row.call_id).maybeSingle();
+        if(error)throw error;
+        conversationId=session?.conversation_id||null;
+      } catch(error) { console.warn('[BC incoming call message action]',error); }
       await sendSignal('busy',{},row.sender_id,row.call_id);await closeCall(false);
       document.querySelector('[data-view="chats"]')?.click();
       const chatRow=conversationId?document.querySelector('[data-conv="'+conversationId+'"]'):null;
@@ -158,14 +164,21 @@
     }
     if(!accepted){await sendSignal('busy',{},row.sender_id,row.call_id);await closeCall(false);return;}
     $('bc-call-panel')?.classList.remove('hidden');
-    $('bc-call-state').textContent='Connecting '+call.type+' call…';
-    await createPeer(row.sender_id);
-    await pc.setRemoteDescription(payload.description);
-    for(const candidate of pendingIceCandidates.splice(0))await pc.addIceCandidate(candidate);
-    const answer=await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-    await sendSignal('answer',{description:pc.localDescription},row.sender_id,row.call_id);
-    await db().from('bc_call_sessions').update({status:'accepted'}).eq('id',row.call_id);
+    if ($('bc-call-state')) $('bc-call-state').textContent='Connecting '+call.type+' call…';
+    try {
+      await createPeer(row.sender_id);
+      await pc.setRemoteDescription(payload.description);
+      for(const candidate of pendingIceCandidates.splice(0))await pc.addIceCandidate(candidate);
+      const answer=await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await sendSignal('answer',{description:pc.localDescription},row.sender_id,row.call_id);
+      const {error:updateError}=await db().from('bc_call_sessions').update({status:'accepted'}).eq('id',row.call_id);
+      if(updateError)console.warn('[BC call accepted status]',updateError.message);
+      if ($('bc-call-state')) $('bc-call-state').textContent='Connected · '+call.type+' call';
+    } catch(error) {
+      await closeCall(true);
+      throw error;
+    }
   };
   const handleSignal = async row => {
     if (!row || row.recipient_id !== me?.id || seenSignals.has(row.id)) return;
@@ -204,12 +217,18 @@
     }).select('id').single();
     if (createError) throw createError;
     call = { id: session.id, peerId: peer.user_id, type };
-    $('bc-call-panel').classList.remove('hidden');
-    $('bc-call-state').textContent = 'Calling…';
-    await createPeer(peer.user_id);
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    await sendSignal('offer', { description: pc.localDescription, call_type: type }, peer.user_id);
+    $('bc-call-panel')?.classList.remove('hidden');
+    if ($('bc-call-state')) $('bc-call-state').textContent = type === 'video' ? 'Starting video call…' : 'Starting voice call…';
+    try {
+      await createPeer(peer.user_id);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await sendSignal('offer', { description: pc.localDescription, call_type: type }, peer.user_id);
+      if ($('bc-call-state')) $('bc-call-state').textContent = 'Calling…';
+    } catch(error) {
+      await closeCall(false);
+      throw error;
+    }
   };
   const ensureCallSubscription = async () => {
     if (!me) return;
@@ -803,7 +822,7 @@
     const chat = $('chat');
     if (chat && !$('bc-call-panel')) {
       const panel = document.createElement('div'); panel.id = 'bc-call-panel'; panel.className = 'bc-call-panel hidden';
-      panel.innerHTML = '<strong id="bc-call-state">Call</strong><div class="bc-call-video-grid"><video id="bc-local-video" autoplay playsinline muted></video><video id="bc-remote-video" autoplay playsinline></video></div><button id="bc-end-call" type="button" class="danger">End call</button>';
+      panel.innerHTML = '<strong id="bc-call-state">Call</strong><div class="bc-call-video-grid"><video id="bc-local-video" autoplay playsinline muted></video><video id="bc-remote-video" autoplay playsinline></video></div><audio id="bc-remote-audio" autoplay playsinline></audio><button id="bc-end-call" type="button" class="danger">End call</button>';
       chat.insertBefore(panel, $('messages'));
       $('bc-end-call').addEventListener('click', () => void closeCall(true));
     }
