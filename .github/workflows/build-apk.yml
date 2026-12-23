@@ -2,7 +2,6 @@
 name: Build Bilal Connect APK
 
 on:
-  # APK builds are manual only; website fixes must never trigger an APK build.
   workflow_dispatch:
 
 permissions:
@@ -30,7 +29,10 @@ jobs:
       - name: Prepare Website
         run: |
           mkdir -p www
-          cp index.html www/index.html
+          cp index.html app.js app.css feature-pack.js message-controls.js admin.js sw.js manifest.webmanifest onesignal-client.js onesignal-native.js www/
+          cp -R push www/push
+          test -f www/index.html && test -f www/app.js && test -f www/feature-pack.js && test -f www/message-controls.js && test -f www/admin.js && test -f www/onesignal-client.js
+          echo "All web assets copied into Capacitor webDir."
 
       - name: Validate embedded JavaScript
         run: |
@@ -81,25 +83,39 @@ jobs:
           for file in /tmp/bilal-connect-inline-js/*.js; do
             node --check "$file"
           done
+          node --check app.js
+          node --check feature-pack.js
+          node --check message-controls.js
+          node --check admin.js
           node --check sw.js
 
-      - name: Verify full-post share and user-created group regressions
+      - name: Verify current Bilal Connect app requirements
         run: |
           node - <<'NODE'
           const fs = require('fs');
           const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
           const html = fs.readFileSync('index.html', 'utf8');
-          for (const name of ['@capacitor/core', '@capacitor/filesystem', '@capacitor/share']) {
+          const js = fs.readFileSync('app.js', 'utf8');
+          const required = ['@capacitor/core', '@capacitor/android', '@capacitor/filesystem', '@capacitor/share', '@onesignal/capacitor-plugin'];
+          for (const name of required) {
             if (!pkg.dependencies?.[name] && !pkg.devDependencies?.[name]) throw new Error('Missing dependency: ' + name);
+            console.log('PASS dependency ' + name);
           }
           const checks = [
-            ['Native plugin registry checked before CDN import', html.indexOf('const nativePlugins=window.Capacitor?.Plugins||{};') < html.indexOf("import('@capacitor/filesystem')", html.indexOf('const loadNativeSharePlugins'))],
-            ['Native Share receives media file URIs', html.includes("Share.share({title:'Bilal Connect post',text:shareText,files:uris")],
-            ['Share never falls back to media URL text', /Never fall back to copying or sharing media URLs/.test(html)],
-            ['Any authenticated user can start group creation', html.includes("if(!me?.id)return toast('Pehle Gmail account se login karein.')")],
-            ['Creator membership is verified after creation', /owner membership verify nahi hui/.test(html)],
-            ['Group settings entry is rendered', html.includes('Members / Settings')],
-            ['Group edits go through owner-checked RPC', html.includes("p_action:'edit_group'")]
+            ['Supabase client is configured', html.includes('window.BC_CONFIG=') && html.includes('supabase-js@2')],
+            ['Gmail-only account validation exists', js.includes('function onlyGmail(')],
+            ['Device key registration exists', js.includes('async function setupDevice(')],
+            ['Encrypted message send and receive exist', js.includes('async function encryptForConversation(') && js.includes('async function decryptMessage(')],
+            ['Conversation membership RPC is used', js.includes("db.rpc('bc_create_conversation'")],
+            ['Realtime chat subscription exists', js.includes("postgres_changes")],
+            ['Status navigation is present', html.includes('data-view="status"')],
+            ['Privacy settings screen is present', html.includes('id="settings-view"') && html.includes('id="privacy-form"')],
+            ['Privacy settings are persisted in Supabase', js.includes("db.from('bc_user_settings').upsert")],
+            ['OneSignal web and native integration files are loaded', html.includes('onesignal-client.js') && html.includes('onesignal-native.js')],
+            ['Group and call feature pack is loaded', html.includes('feature-pack.js') && js.includes('window.BC_ACTIVE_CONVERSATION')],
+            ['WebRTC call signalling is implemented', fs.existsSync('feature-pack.js') && fs.readFileSync('feature-pack.js','utf8').includes('bc_call_signals')],
+            ['Admin dashboard and controls are loaded', html.includes('id="admin-view"') && html.includes('admin.js') && fs.existsSync('admin.js')],
+            ['Admin RPC authorization is enforced in database', fs.existsSync('supabase/bilal-connect-admin-console.sql') && fs.readFileSync('supabase/bilal-connect-admin-console.sql','utf8').includes('bc_is_admin')]
           ];
           for (const [label, ok] of checks) { console.log((ok ? 'PASS ' : 'FAIL ') + label); if (!ok) process.exitCode = 1; }
           NODE

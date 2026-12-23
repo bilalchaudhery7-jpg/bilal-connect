@@ -1,0 +1,413 @@
+'use strict';
+/* Bilal Connect feature pack: group creation, per-user chat controls and WebRTC calls.
+   Media uses WebRTC DTLS-SRTP. A production TURN relay must be configured for reliable calls
+   across restrictive mobile/carrier networks. */
+(() => {
+  const db = () => window.db;
+  let me = null, call = null, pc = null, localStream = null, signalChannel = null, seenSignals = new Set();
+  const $ = id => document.getElementById(id);
+  const toast = message => {
+    const node = $('toast');
+    if (node) { node.textContent = message; node.classList.add('show'); setTimeout(() => node.classList.remove('show'), 3000); }
+    else console.info('[BC]', message);
+  };
+  const currentConversation = () => window.BC_ACTIVE_CONVERSATION || null;
+  const getUser = async () => {
+    const { data } = await db().auth.getUser();
+    me = data?.user || null;
+    return me;
+  };
+  const sendSignal = async (type, payload, recipientId, callId = call?.id) => {
+    if (!me || !callId || !recipientId) return;
+    const { error } = await db().from('bc_call_signals').insert({
+      call_id: callId, sender_id: me.id, recipient_id: recipientId, signal_type: type, payload: payload || {}
+    });
+    if (error) throw error;
+  };
+  const closeCall = async (notifyPeer = true) => {
+    try {
+      if (notifyPeer && call?.peerId) await sendSignal('hangup', {}, call.peerId);
+      if (call?.id) {
+        await db().from('bc_call_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', call.id);
+      }
+      if (pc) pc.close();
+      if (localStream) localStream.getTracks().forEach(track => track.stop());
+      pc = null; localStream = null; call = null;
+      $('bc-call-panel')?.classList.add('hidden');
+      if (window.BC_ACTIVE_CALL_CHANNEL) {
+        await db().removeChannel(window.BC_ACTIVE_CALL_CHANNEL);
+        window.BC_ACTIVE_CALL_CHANNEL = null;
+      }
+    } catch (error) { console.warn('[BC call cleanup]', error); }
+  };
+  const addIce = async candidate => {
+    if (!call?.peerId || !call?.id) return;
+    await sendSignal('ice', candidate.toJSON ? candidate.toJSON() : candidate, call.peerId);
+  };
+  const createPeer = async peerId => {
+    pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    pc.onicecandidate = event => { if (event.candidate) void addIce(event.candidate).catch(e => toast(e.message)); };
+    pc.ontrack = event => {
+      let audio = $('bc-remote-audio');
+      if (!audio) {
+        audio = document.createElement('audio'); audio.id = 'bc-remote-audio'; audio.autoplay = true; audio.playsInline = true;
+        $('bc-call-panel').appendChild(audio);
+      }
+      audio.srcObject = event.streams[0];
+      void audio.play().catch(() => toast('Tap the call panel to enable speaker audio.'));
+    };
+    pc.onconnectionstatechange = () => {
+      const status = $('bc-call-state');
+      if (status) status.textContent = 'Call: ' + pc.connectionState;
+      if (['failed','closed'].includes(pc.connectionState)) void closeCall(false);
+    };
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: call.type === 'video' });
+    localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+    const localVideo = $('bc-local-video');
+    if (localVideo && call.type === 'video') { localVideo.srcObject = localStream; localVideo.muted = true; }
+    return pc;
+  };
+  const acceptOffer = async row => {
+    const payload = row.payload || {};
+    call = { id: row.call_id, peerId: row.sender_id, type: payload.call_type || 'audio' };
+    $('bc-call-panel')?.classList.remove('hidden');
+    $('bc-call-state').textContent = 'Incoming ' + call.type + ' call';
+    if (!confirm('Incoming ' + call.type + ' call. Accept?')) {
+      await sendSignal('busy', {}, row.sender_id, row.call_id);
+      await closeCall(false);
+      return;
+    }
+    await createPeer(row.sender_id);
+    await pc.setRemoteDescription(payload.description);
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    await sendSignal('answer', { description: pc.localDescription }, row.sender_id, row.call_id);
+    await db().from('bc_call_sessions').update({ status: 'accepted' }).eq('id', row.call_id);
+  };
+  const handleSignal = async row => {
+    if (!row || row.recipient_id !== me?.id || seenSignals.has(row.id)) return;
+    seenSignals.add(row.id);
+    try {
+      if (row.signal_type === 'offer') return await acceptOffer(row);
+      if (!call || call.id !== row.call_id) return;
+      if (row.signal_type === 'answer' && pc && !pc.currentRemoteDescription) {
+        await pc.setRemoteDescription(row.payload.description);
+      } else if (row.signal_type === 'ice' && pc && row.payload) {
+        await pc.addIceCandidate(row.payload);
+      } else if (['hangup','busy'].includes(row.signal_type)) {
+        toast(row.signal_type === 'busy' ? 'The other user is busy.' : 'Call ended.');
+        await closeCall(false);
+      }
+    } catch (error) { toast('Call error: ' + (error.message || error)); await closeCall(false); }
+  };
+  const startCall = async type => {
+    const conversationId = currentConversation();
+    if (!conversationId) return toast('Open a chat first.');
+    if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) return toast('This browser does not support calls. Open the installed Android app or a supported browser.');
+    const { data: members, error } = await db().from('bc_conversation_members').select('user_id').eq('conversation_id', conversationId);
+    if (error) throw error;
+    const peer = (members || []).find(item => item.user_id !== me.id);
+    if (!peer) return toast('Calls currently support one-to-one conversations.');
+    const { data: session, error: createError } = await db().from('bc_call_sessions').insert({
+      conversation_id: conversationId, initiated_by: me.id, call_type: type, status: 'ringing'
+    }).select('id').single();
+    if (createError) throw createError;
+    call = { id: session.id, peerId: peer.user_id, type };
+    $('bc-call-panel').classList.remove('hidden');
+    $('bc-call-state').textContent = 'Calling…';
+    await createPeer(peer.user_id);
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await sendSignal('offer', { description: pc.localDescription, call_type: type }, peer.user_id);
+  };
+  const ensureCallSubscription = async () => {
+    if (!me) return;
+    if (window.BC_ACTIVE_CALL_CHANNEL) await db().removeChannel(window.BC_ACTIVE_CALL_CHANNEL);
+    window.BC_ACTIVE_CALL_CHANNEL = db().channel('bc-calls-' + me.id)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bc_call_signals', filter: 'recipient_id=eq.' + me.id }, payload => void handleSignal(payload.new))
+      .subscribe();
+    const since = new Date(Date.now() - 90000).toISOString();
+    const { data } = await db().from('bc_call_signals').select('*').eq('recipient_id', me.id).eq('signal_type', 'offer').gt('created_at', since).order('created_at', { ascending: true }).limit(5);
+    for (const row of (data || [])) {
+      const { data: session } = await db().from('bc_call_sessions').select('status').eq('id', row.call_id).maybeSingle();
+      if (session?.status === 'ringing') await handleSignal(row);
+    }
+  };
+  const createGroup = async () => {
+    const title = prompt('Group name?');
+    if (!title?.trim()) return;
+    const names = prompt('Enter member usernames separated by commas (without @):');
+    if (!names?.trim()) return;
+    const usernames = [...new Set(names.split(',').map(s => s.trim().replace(/^@/, '').toLowerCase()).filter(Boolean))];
+    const { data: people, error } = await db().from('bc_profiles').select('user_id,username').in('username', usernames).limit(50);
+    if (error) throw error;
+    const ids = (people || []).map(p => p.user_id).filter(id => id !== me.id);
+    const missing = usernames.filter(name => !(people || []).some(p => p.username.toLowerCase() === name));
+    if (missing.length) toast('Not found: ' + missing.join(', '));
+    if (!ids.length) return toast('Add at least one existing member username.');
+    const { data, error: createError } = await db().rpc('bc_create_conversation', { p_kind: 'group', p_title: title.trim(), p_member_ids: ids });
+    if (createError) throw createError;
+    toast('Group created.');
+    document.querySelector('[data-view="chats"]')?.click();
+    if (typeof window.BC_REFRESH_SIDEBAR === 'function') await window.BC_REFRESH_SIDEBAR();
+    if (data) {
+      window.BC_ACTIVE_CONVERSATION = data;
+      document.querySelector('[data-conv="' + data + '"]')?.click();
+    }
+  };
+  const updateMembership = async patch => {
+    const id = currentConversation();
+    if (!id) return toast('Open a chat first.');
+    const { error } = await db().from('bc_conversation_members').update(patch).eq('conversation_id', id).eq('user_id', me.id);
+    if (error) throw error;
+    toast('Chat setting updated.');
+    if (typeof window.BC_REFRESH_SIDEBAR === 'function') await window.BC_REFRESH_SIDEBAR();
+  };
+
+  const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+  const un64 = value => Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
+  const statusWrapKey = async (privateKey, publicJwk, statusId) => {
+    const peer = await crypto.subtle.importKey('jwk', JSON.parse(publicJwk), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: peer }, privateKey, 256);
+    const material = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new TextEncoder().encode(statusId), info: new TextEncoder().encode('bilal-connect-status-envelope-v1') }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt','decrypt']);
+  };
+  const makeStatusEnvelope = async (rawKey, recipient, statusId) => {
+    const signer = await crypto.subtle.importKey('jwk', JSON.parse(recipient.identity_key_public), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    const valid = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, signer, un64(recipient.signed_prekey_signature), new TextEncoder().encode(recipient.signed_prekey_public));
+    if (!valid) return null;
+    const ephemeral = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const wrap = await statusWrapKey(ephemeral.privateKey, recipient.signed_prekey_public, statusId);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrap, rawKey);
+    return { status_id: statusId, recipient_device_id: recipient.id, envelope_ciphertext: JSON.stringify({ v: 1, epk: await crypto.subtle.exportKey('jwk', ephemeral.publicKey), iv: b64(iv), ct: b64(ciphertext) }) };
+  };
+  const decryptStatus = async status => {
+    const local = window.BC_GET_CRYPTO?.();
+    if (!local?.identity?.prekeyPair?.privateKey || !local.device) return '[This device has no status key]';
+    const { data: envelope, error } = await db().from('bc_status_envelopes').select('envelope_ciphertext').eq('status_id', status.id).eq('recipient_device_id', local.device).maybeSingle();
+    if (error || !envelope) return '[Status is not shared with this device]';
+    const e = JSON.parse(envelope.envelope_ciphertext);
+    const wrap = await statusWrapKey(local.identity.prekeyPair.privateKey, JSON.stringify(e.epk), status.id);
+    const raw = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(e.iv) }, wrap, un64(e.ct));
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(status.nonce), additionalData: new TextEncoder().encode(status.id) }, await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['decrypt']), un64(status.ciphertext));
+    return new TextDecoder().decode(plain);
+  };
+  const statusAudienceIds = async (audience, usernames) => {
+    if (audience === 'all') {
+      const { data, error } = await db().from('bc_profiles').select('user_id').limit(1000);
+      if (error) throw error;
+      return [...new Set([me.id, ...(data || []).map(x => x.user_id)])];
+    }
+    if (audience === 'selected') {
+      const names = [...new Set(usernames.split(',').map(x => x.trim().replace(/^@/, '').toLowerCase()).filter(Boolean))];
+      if (!names.length) throw new Error('Selected audience ke liye usernames likhein.');
+      const { data, error } = await db().from('bc_profiles').select('user_id,username').in('username', names);
+      if (error) throw error;
+      const ids = (data || []).map(x => x.user_id);
+      if (!ids.length) throw new Error('Koi selected username nahi mila.');
+      return [...new Set([me.id, ...ids])];
+    }
+    const { data: memberships, error } = await db().from('bc_conversation_members').select('conversation_id').eq('user_id', me.id);
+    if (error) throw error;
+    const convIds = (memberships || []).map(x => x.conversation_id);
+    if (!convIds.length) return [me.id];
+    const { data: direct } = await db().from('bc_conversations').select('id').in('id', convIds).eq('kind', 'direct');
+    const directIds = (direct || []).map(x => x.id);
+    const { data: members, error: memberError } = await db().from('bc_conversation_members').select('user_id').in('conversation_id', directIds);
+    if (memberError) throw memberError;
+    return [...new Set([me.id, ...(members || []).map(x => x.user_id)])];
+  };
+  const publishTextStatus = async () => {
+    const text = $('bc-status-text')?.value.trim();
+    const audience = $('bc-status-audience')?.value || 'contacts';
+    if (!text) return toast('Status text likhein.');
+    const ids = await statusAudienceIds(audience, $('bc-status-selected')?.value || '');
+    const { data: devices, error } = await db().from('bc_devices').select('id,user_id,identity_key_public,signed_prekey_public,signed_prekey_signature').in('user_id', ids).is('revoked_at', null);
+    if (error) throw error;
+    if (!devices?.some(d => d.user_id === me.id && d.id === window.BC_GET_CRYPTO?.()?.device)) throw new Error('Apna encryption device dobara login karke register karein.');
+    const statusId = crypto.randomUUID(), iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt','decrypt']);
+    const raw = await crypto.subtle.exportKey('raw', key);
+    const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(statusId) }, key, new TextEncoder().encode(text));
+    const { error: insertError } = await db().from('bc_statuses').insert({ id: statusId, user_id: me.id, ciphertext: b64(cipher), nonce: b64(iv), audience, expires_at: new Date(Date.now()+24*60*60*1000).toISOString() });
+    if (insertError) throw insertError;
+    if (audience === 'selected') {
+      const selectedIds = ids.filter(id => id !== me.id);
+      if (selectedIds.length) {
+        const { error: audienceError } = await db().from('bc_status_audience').insert(selectedIds.map(viewer_id => ({ status_id: statusId, viewer_id })));
+        if (audienceError) throw audienceError;
+      }
+    }
+    const envelopes = [];
+    for (const recipient of (devices || [])) {
+      if (!recipient.identity_key_public || !recipient.signed_prekey_public || !recipient.signed_prekey_signature) continue;
+      const envelope = await makeStatusEnvelope(raw, recipient, statusId);
+      if (envelope) envelopes.push(envelope);
+    }
+    if (!envelopes.length) throw new Error('Recipient device keys missing; status was saved but could not be shared yet.');
+    const { error: envError } = await db().from('bc_status_envelopes').insert(envelopes);
+    if (envError) throw envError;
+    $('bc-status-text').value = '';
+    toast('Encrypted status shared. It expires in 24 hours.');
+    await loadStatuses();
+  };
+  const loadStatuses = async () => {
+    if (!me) return;
+    const root = $('bc-status-list');
+    if (!root) return;
+    root.textContent = 'Loading statuses…';
+    const { data, error } = await db().from('bc_statuses').select('id,user_id,ciphertext,nonce,audience,expires_at,created_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(100);
+    if (error) { root.textContent = error.message; return; }
+    const rows = [];
+    for (const status of (data || [])) {
+      const content = await decryptStatus(status);
+      const { data: profile } = await db().from('bc_profiles').select('display_name,username').eq('user_id', status.user_id).maybeSingle();
+      if (status.user_id !== me.id) {
+        await db().from('bc_status_views').insert({ status_id: status.id, viewer_id: me.id });
+      }
+      let views = '';
+      if (status.user_id === me.id) {
+        const { count } = await db().from('bc_status_views').select('*', { count: 'exact', head: true }).eq('status_id', status.id);
+        views = '<small class="muted"> · ' + (count || 0) + ' views</small>';
+      }
+      rows.push('<article class="bc-status-item"><strong>' + (status.user_id === me.id ? 'Your status' : (profile?.display_name || profile?.username || 'Contact')) + '</strong><p>' + escapeHTML(content) + '</p><small class="muted">' + new Date(status.created_at).toLocaleString() + ' · expires ' + new Date(status.expires_at).toLocaleTimeString() + '</small>' + views + '</article>');
+    }
+    root.innerHTML = rows.join('') || '<p class="muted">No active statuses yet.</p>';
+  };
+
+
+  const uploadEncryptedFile = async (file, forcedType = null) => {
+    const conversationId = window.BC_ACTIVE_CONVERSATION;
+    if (!conversationId || !me) throw new Error('Open a chat first.');
+    if (file.size > 48 * 1024 * 1024) throw new Error('File limit is 48 MB.');
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt','decrypt']);
+    const rawKey = await crypto.subtle.exportKey('raw', key);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await file.arrayBuffer());
+    const path = conversationId + '/' + me.id + '/' + crypto.randomUUID() + '.bin';
+    const { error: uploadError } = await db().storage.from('bc-encrypted-media').upload(path, new Blob([cipher], { type: 'application/octet-stream' }), { contentType: 'application/octet-stream', upsert: false });
+    if (uploadError) throw uploadError;
+    const type = forcedType || (file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'file');
+    const metadata = JSON.stringify({ kind: 'attachment', path, name: file.name, type: file.type || 'application/octet-stream', size: file.size, key: b64(rawKey), iv: b64(iv) });
+    try {
+      const messageId = await window.BC_SEND_ENCRYPTED(metadata, type);
+      const { error: recordError } = await db().from('bc_attachments').insert({
+        conversation_id: conversationId, message_id: messageId, uploader_id: me.id,
+        object_path: path, encrypted_file_key: 'key-is-inside-e2ee-message-envelope',
+        mime_type: file.type || 'application/octet-stream', byte_size: file.size
+      });
+      if (recordError) throw recordError;
+      toast('Encrypted file sent.');
+    } catch (error) {
+      await db().storage.from('bc-encrypted-media').remove([path]);
+      throw error;
+    }
+  };
+  let recorder = null, recordingStream = null, voiceChunks = [];
+  const toggleVoiceRecording = async button => {
+    if (recorder?.state === 'recording') { recorder.stop(); button.textContent = '🎙 Voice note'; return; }
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('Voice recording is not supported on this device.');
+    recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    voiceChunks = [];
+    recorder = new MediaRecorder(recordingStream);
+    recorder.ondataavailable = event => { if (event.data.size) voiceChunks.push(event.data); };
+    recorder.onstop = async () => {
+      recordingStream?.getTracks().forEach(track => track.stop());
+      const blob = new Blob(voiceChunks, { type: recorder.mimeType || 'audio/webm' });
+      const file = new File([blob], 'voice-note-' + Date.now() + '.webm', { type: blob.type });
+      try { await uploadEncryptedFile(file, 'voice'); } catch (error) { toast(error.message || error); }
+      button.textContent = '🎙 Voice note';
+    };
+    recorder.start();
+    button.textContent = '■ Stop recording';
+    toast('Recording voice note…');
+  };
+
+  const addControls = () => {
+    const sideHeading = document.querySelector('.side-heading');
+    if (sideHeading && !$('bc-new-group')) {
+      const group = document.createElement('button'); group.id = 'bc-new-group'; group.className = 'round'; group.title = 'Create group'; group.textContent = '👥';
+      group.addEventListener('click', () => void createGroup().catch(e => toast(e.message)));
+      sideHeading.appendChild(group);
+      const archived = document.createElement('button'); archived.id = 'bc-show-archived'; archived.className = 'round'; archived.title = 'Show archived chats'; archived.textContent = '🗂';
+      archived.addEventListener('click', () => {
+        window.BC_SHOW_ARCHIVED = !window.BC_SHOW_ARCHIVED;
+        archived.title = window.BC_SHOW_ARCHIVED ? 'Show active chats' : 'Show archived chats';
+        if (typeof window.BC_REFRESH_SIDEBAR === 'function') void window.BC_REFRESH_SIDEBAR();
+      });
+      sideHeading.appendChild(archived);
+    }
+    const header = document.querySelector('.chat-head');
+    if (header && !$('bc-chat-actions')) {
+      const box = document.createElement('div'); box.id = 'bc-chat-actions'; box.className = 'bc-chat-actions';
+      [['📞','Audio call','audio'],['📹','Video call','video'],['📌','Pin chat','pin'],['🔕','Mute chat','mute'],['📥','Archive','archive']].forEach(([label,title,action]) => {
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost'; button.textContent = label; button.title = title;
+        button.addEventListener('click', () => {
+          const actions = {
+            audio: () => startCall('audio'),
+            video: () => startCall('video'),
+            pin: () => updateMembership({ pinned_at: new Date().toISOString() }),
+            mute: () => updateMembership({ muted_until: new Date(Date.now()+7*86400000).toISOString() }),
+            archive: () => updateMembership({ archived_at: new Date().toISOString() })
+          };
+          Promise.resolve(actions[action]()).catch(e => toast(e.message || 'Action failed'));
+        });
+        box.appendChild(button);
+      });
+      header.appendChild(box);
+    }
+    const composer = $('composer');
+    if (composer && !$('bc-attach')) {
+      const attach = document.createElement('button'); attach.id = 'bc-attach'; attach.type = 'button'; attach.className = 'ghost'; attach.textContent = '＋'; attach.title = 'Attach encrypted photo, video, audio or file';
+      const picker = document.createElement('input'); picker.id = 'bc-file-picker'; picker.type = 'file'; picker.accept = 'image/*,video/*,audio/*,application/pdf,text/plain'; picker.className = 'hidden';
+      attach.addEventListener('click', () => picker.click());
+      picker.addEventListener('change', async () => { const file = picker.files?.[0]; if (!file) return; attach.disabled = true; try { await uploadEncryptedFile(file); } catch (error) { toast(error.message || error); } finally { attach.disabled = false; picker.value = ''; } });
+      const voice = document.createElement('button'); voice.id = 'bc-voice-note'; voice.type = 'button'; voice.className = 'ghost'; voice.textContent = '🎙 Voice note';
+      voice.addEventListener('click', () => void toggleVoiceRecording(voice).catch(error => toast(error.message || error)));
+      composer.insertBefore(attach, composer.lastElementChild);
+      composer.insertBefore(picker, composer.lastElementChild);
+      composer.insertBefore(voice, composer.lastElementChild);
+    }
+    const statusView = $('status-view');
+    if (statusView && !$('bc-status-form')) {
+      statusView.innerHTML = '<h2>Status</h2><p class="muted">Text statuses are encrypted for recipient devices and expire after 24 hours.</p><form id="bc-status-form" class="bc-status-form"><textarea id="bc-status-text" maxlength="700" placeholder="Write a status update…" required></textarea><label>Who can see it?<select id="bc-status-audience"><option value="contacts">My contacts</option><option value="all">Everyone</option><option value="selected">Selected usernames</option></select></label><input id="bc-status-selected" class="hidden" placeholder="user1, user2"><button class="primary" type="submit">Share encrypted status</button></form><div id="bc-status-list"></div>';
+      $('bc-status-audience').addEventListener('change', () => $('bc-status-selected').classList.toggle('hidden', $('bc-status-audience').value !== 'selected'));
+      $('bc-status-form').addEventListener('submit', event => { event.preventDefault(); void publishTextStatus().catch(e => toast(e.message || e)); });
+      const statusNav = document.querySelector('[data-view="status"]');
+      statusNav?.addEventListener('click', () => void loadStatuses());
+    }
+    const chat = $('chat');
+    if (chat && !$('bc-call-panel')) {
+      const panel = document.createElement('div'); panel.id = 'bc-call-panel'; panel.className = 'bc-call-panel hidden';
+      panel.innerHTML = '<strong id="bc-call-state">Call</strong><video id="bc-local-video" autoplay playsinline muted></video><button id="bc-end-call" type="button" class="danger">End call</button>';
+      chat.insertBefore(panel, $('messages'));
+      $('bc-end-call').addEventListener('click', () => void closeCall(true));
+    }
+  };
+  const init = async () => {
+    await getUser();
+    if (me) {
+      addControls();
+      await ensureCallSubscription();
+      await loadStatuses();
+    }
+    const observer = new MutationObserver(() => { if (me) addControls(); });
+    observer.observe(document.body, { childList: true, subtree: true });
+    db().auth.onAuthStateChange(async (_event, session) => {
+      me = session?.user || null;
+      if (me) {
+        addControls();
+        await ensureCallSubscription();
+      } else {
+        await closeCall(false);
+        if (window.BC_ACTIVE_CALL_CHANNEL) {
+          await db().removeChannel(window.BC_ACTIVE_CALL_CHANNEL);
+          window.BC_ACTIVE_CALL_CHANNEL = null;
+        }
+      }
+    });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(() => void init().catch(e => console.warn('[BC feature pack]', e)), 100));
+  else setTimeout(() => void init().catch(e => console.warn('[BC feature pack]', e)), 100);
+})();
