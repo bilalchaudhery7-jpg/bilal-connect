@@ -7437,7 +7437,7 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  const $=id=>document.getElementById(id);
  function applyMinimalUI(){
    const auth=$('authView'),app=$('appView');if(!auth||!app)return;
-   $('apkDownloadCard')?.remove();$('bcWebApkDownload')?.remove();
+   $('apkDownloadCard')?.remove();$('bcWebApkDownload')?.remove();$('settingsTopBtn')?.remove();
    document.querySelectorAll('.navbtn[data-page]').forEach(b=>{if(!['home','chats'].includes(b.dataset.page))b.remove();});
    document.querySelectorAll('#appView .section').forEach(s=>{if(!['page-home','page-chats'].includes(s.id)){s.hidden=true;s.style.display='none';}});
    document.querySelector('#appView .rightcol')?.remove();
@@ -7460,7 +7460,7 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
    if(page==='chats')Promise.resolve(window.loadChatList?.()).catch(e=>console.error('Chat list load:',e));
    return true;
  };
- window.setupCallListener=function(){};
+ window.loadNotifications=function(){};\n window.loadStatuses=function(){};\n window.loadFeed=function(){};\n window.loadGroups=function(){};\n window.loadContacts=function(){};\n window.setupCallListener=function(){};
  window.startCall=function(){window.toast?.('Calling is not included in this simplified version.');};
  window.toggleVoiceRecording=function(){};
  document.addEventListener('DOMContentLoaded',applyMinimalUI,{once:true});
