@@ -676,22 +676,39 @@
       audioCall.classList.add('bc-chat-voice-call');videoCall.classList.add('bc-chat-video-call');toggle.classList.add('bc-chat-more');const favoriteButton=$('favorite-current-chat');if(favoriteButton){favoriteButton.classList.add('bc-chat-favorite-button');box.appendChild(favoriteButton);}box.append(videoCall,audioCall,toggle,menu);header.appendChild(box);
     }
     const composer = $('composer');
-    if (composer && !$('bc-attach')) {
-      const attach = document.createElement('button'); attach.id = 'bc-attach'; attach.type = 'button'; attach.className = 'ghost'; attach.textContent = '📎'; attach.title = 'Attach encrypted photo, video, audio or file';
-      const picker = document.createElement('input'); picker.id = 'bc-file-picker'; picker.type = 'file'; picker.accept = 'image/*,video/*,audio/*,application/pdf,text/plain'; picker.multiple = true; picker.className = 'hidden';
-      attach.addEventListener('click', () => picker.click());
-      picker.addEventListener('change', async () => { const files = [...(picker.files || [])]; if (!files.length) return; attach.disabled = true; try { for (const file of files) await uploadEncryptedFile(file); } catch (error) { toast(error.message || error); } finally { attach.disabled = false; picker.value = ''; } });
-      const voice = document.createElement('button'); voice.id = 'bc-voice-note'; voice.type = 'button'; voice.className = 'ghost'; voice.textContent = '🎙'; voice.title = 'Record voice message'; voice.setAttribute('aria-label','Record voice message');
-      voice.addEventListener('click', () => void toggleVoiceRecording(voice).catch(error => toast(error.message || error)));
-      const camera = document.createElement('button'); camera.id='bc-camera'; camera.type='button'; camera.className='ghost'; camera.textContent='📷'; camera.title='Take or choose a photo/video'; camera.setAttribute('aria-label','Camera');
-      const cameraPicker=document.createElement('input'); cameraPicker.id='bc-camera-picker'; cameraPicker.type='file'; cameraPicker.accept='image/*,video/*'; cameraPicker.setAttribute('capture','environment'); cameraPicker.multiple=false; cameraPicker.className='hidden';
-      camera.addEventListener('click',()=>cameraPicker.click());
-      cameraPicker.addEventListener('change',async()=>{const file=cameraPicker.files?.[0];if(!file)return;camera.disabled=true;try{await uploadEncryptedFile(file);}catch(error){toast(error.message||error);}finally{camera.disabled=false;cameraPicker.value='';}});
-      composer.insertBefore(attach, composer.lastElementChild);
-      composer.insertBefore(picker, composer.lastElementChild);
-      composer.insertBefore(camera, composer.lastElementChild);
-      composer.insertBefore(cameraPicker, composer.lastElementChild);
-      composer.insertBefore(voice, composer.lastElementChild);
+    if (composer) {
+      const input = $('message-input');
+      const submit = composer.querySelector('button[type="submit"]');
+      // Keep one copy of each control and repair missing controls independently.
+      if (!$('bc-emoji-button')) {
+        const emoji=document.createElement('button');emoji.id='bc-emoji-button';emoji.type='button';emoji.className='ghost';emoji.textContent='☺';emoji.title='Choose emoji';emoji.setAttribute('aria-label','Choose emoji');
+        const panel=document.createElement('div');panel.id='bc-emoji-panel';panel.className='bc-emoji-panel hidden';panel.setAttribute('role','group');panel.setAttribute('aria-label','Emoji picker');
+        for(const symbol of ['😀','😂','🥰','😍','😊','😉','😭','😎','🤔','👍','🙏','❤️','🔥','🎉','👏','💯']){const item=document.createElement('button');item.type='button';item.textContent=symbol;item.addEventListener('click',()=>{if(input){const a=input.selectionStart??input.value.length,b=input.selectionEnd??input.value.length;input.setRangeText(symbol,a,b,'end');input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();}panel.classList.add('hidden');});panel.appendChild(item);}
+        emoji.addEventListener('click',e=>{e.stopPropagation();panel.classList.toggle('hidden');});
+        composer.insertBefore(emoji,input||composer.firstChild);composer.appendChild(panel);
+        document.addEventListener('click',e=>{if(!panel.contains(e.target)&&e.target!==emoji)panel.classList.add('hidden');});
+      }
+      if (!$('bc-attach')) {const b=document.createElement('button');b.id='bc-attach';b.type='button';b.className='ghost';b.textContent='📎';b.title='Attach photo, video, audio or file';b.setAttribute('aria-label','Attach media');b.addEventListener('click',()=>$('bc-file-picker')?.click());composer.insertBefore(b,submit||null);}
+      if (!$('bc-file-picker')) {const p=document.createElement('input');p.id='bc-file-picker';p.type='file';p.accept='image/*,video/*,audio/*,application/pdf,text/plain';p.multiple=true;p.className='hidden';p.addEventListener('change',async()=>{const files=[...(p.files||[])];if(!files.length)return;const b=$('bc-attach');if(b)b.disabled=true;try{for(const file of files)await uploadEncryptedFile(file);}catch(error){toast(error.message||'File could not be sent');}finally{if(b)b.disabled=false;p.value='';}});composer.appendChild(p);}
+      if (!$('bc-camera')) {const b=document.createElement('button');b.id='bc-camera';b.type='button';b.className='ghost';b.textContent='📷';b.title='Camera';b.setAttribute('aria-label','Camera');b.addEventListener('click',()=>$('bc-camera-picker')?.click());composer.insertBefore(b,submit||null);}
+      if (!$('bc-camera-picker')) {const p=document.createElement('input');p.id='bc-camera-picker';p.type='file';p.accept='image/*,video/*';p.setAttribute('capture','environment');p.className='hidden';p.addEventListener('change',async()=>{const file=p.files?.[0];if(!file)return;const b=$('bc-camera');if(b)b.disabled=true;try{await uploadEncryptedFile(file);}catch(error){toast(error.message||'Media could not be sent');}finally{if(b)b.disabled=false;p.value='';}});composer.appendChild(p);}
+      if (!$('bc-voice-note')) {const b=document.createElement('button');b.id='bc-voice-note';b.type='button';b.className='ghost';b.textContent='🎙';b.title='Record voice message';b.setAttribute('aria-label','Record voice message');b.addEventListener('click',()=>void toggleVoiceRecording(b).catch(error=>toast(error.message||'Voice recording failed')));composer.appendChild(b);}
+      if (input && submit && !input.dataset.bcComposerModeBound) {
+        input.dataset.bcComposerModeBound='1';
+        const sync=()=>{const hasText=!!input.value.trim();$('bc-voice-note')?.classList.toggle('hidden',hasText);submit.classList.toggle('hidden',!hasText);};
+        input.addEventListener('input',sync);sync();
+      }
+      // Explicit WhatsApp order: emoji, text, attachment, camera, mic/send.
+      const emoji=$('bc-emoji-button'),attach=$('bc-attach'),picker=$('bc-file-picker'),camera=$('bc-camera'),cameraPicker=$('bc-camera-picker'),voice=$('bc-voice-note');
+      if(emoji&&input)composer.insertBefore(emoji,input);
+      if(input)composer.appendChild(input);
+      if(attach)composer.appendChild(attach);
+      if(camera)composer.appendChild(camera);
+      if(voice)composer.appendChild(voice);
+      if(submit){submit.textContent='➤';submit.setAttribute('aria-label','Send message');composer.appendChild(submit);}
+      if(picker)composer.appendChild(picker);
+      if(cameraPicker)composer.appendChild(cameraPicker);
+      if(emoji){const panel=$('bc-emoji-panel');if(panel)composer.appendChild(panel);}
     }
     // Repair controls independently on every open; do not assume a previous partial mount succeeded.
     const activeHeader = document.querySelector('#chat .chat-head');
