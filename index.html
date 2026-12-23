@@ -6884,3 +6884,74 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  window.addEventListener('load',decorateRows);
 })();
 </script>
+
+<style id="bc-whatsapp-chat-sections-v1">
+#bcChatSections{display:flex;flex-direction:column;gap:12px;margin:10px 0}
+.bc-chat-section{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.bc-chat-section-head{display:flex;align-items:center;justify-content:space-between;padding:11px 13px;font-weight:700;background:rgba(18,140,126,.08)}
+.bc-chat-section-head small{font-weight:500;color:var(--muted)}
+.bc-chat-section-body:empty{display:none}
+.bc-chat-section-body .chat-row{width:100%;text-align:left;border-radius:0;border-bottom:1px solid var(--line)}
+.bc-chat-section-body .bc-section-empty{padding:12px;color:var(--muted);font-size:13px}
+.bc-section-actions{display:flex;gap:6px;margin-left:auto}
+.bc-section-actions button{font-size:11px;padding:6px 8px;white-space:nowrap}
+</style>
+<script id="bc-whatsapp-chat-sections-v1">
+(function(){
+ const host=document.getElementById('chatList');if(!host)return;
+ const sectionRoot=document.createElement('div');sectionRoot.id='bcChatSections';
+ const lockedSection=document.createElement('section');lockedSection.className='bc-chat-section';
+ lockedSection.innerHTML='<div class="bc-chat-section-head"><span>🔒 Locked Chats</span><small id="bcLockedCount">0</small></div><div class="bc-chat-section-body" id="bcLockedRows"></div>';
+ const archivedSection=document.createElement('section');archivedSection.className='bc-chat-section';
+ archivedSection.innerHTML='<div class="bc-chat-section-head"><span>📦 Archived Chats</span><small id="bcArchivedCount">0</small></div><div class="bc-chat-section-body" id="bcArchivedRows"></div>';
+ sectionRoot.append(lockedSection,archivedSection);
+ host.parentNode.insertBefore(sectionRoot,host);
+ const lockStore=()=>{
+  const uid=(typeof me!=='undefined'&&me)||window.me;
+  try{return uid?.id?JSON.parse(localStorage.getItem('bc_chat_locks_v1:'+uid.id)||'{}'):{};}catch(_){return {};}
+ };
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ let busy=false;
+ async function refreshSections(){
+  if(busy)return;busy=true;
+  try{
+   const uid=(typeof me!=='undefined'&&me)||window.me;if(!uid?.id)return;
+   const locks=lockStore(),lockedRows=document.getElementById('bcLockedRows');
+   const mainRows=[...host.querySelectorAll('.chat-row')];
+   const lockedKeys=new Set(Object.keys(locks).map(k=>k.replace(uid.id+'|','')));
+   const locked=mainRows.filter(row=>lockedKeys.has((row.dataset.bcChatKind||'')+'|'+(row.dataset.bcChatId||'')));
+   lockedRows.innerHTML=locked.map(row=>{
+    const clone=row.cloneNode(true);clone.querySelectorAll('.bc-inline-actions,.bc-chat-pick').forEach(x=>x.remove());
+    clone.querySelector('.chat-row-name')?.insertAdjacentHTML('beforeend',' 🔒');
+    return clone.outerHTML;
+   }).join('')||'<div class="bc-section-empty">No locked chats</div>';
+   document.getElementById('bcLockedCount').textContent=String(locked.length);
+
+   const {data:prefs,error}=await window.db.from('chat_preferences').select('chat_type,chat_id').eq('user_id',uid.id).eq('is_archived',true).order('updated_at',{ascending:false});
+   if(error)throw error;
+   const archivedRows=document.getElementById('bcArchivedRows');
+   const directIds=[...new Set((prefs||[]).filter(p=>p.chat_type==='direct').map(p=>String(p.chat_id)))];
+   const groupIds=[...new Set((prefs||[]).filter(p=>p.chat_type==='group').map(p=>String(p.chat_id)))];
+   const [users,groups]=await Promise.all([
+    directIds.length?window.db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',directIds):Promise.resolve({data:[],error:null}),
+    groupIds.length?window.db.from('groups').select('id,name').in('id',groupIds):Promise.resolve({data:[],error:null})
+   ]);
+   if(users.error)throw users.error;if(groups.error)throw groups.error;
+   const entries=[];
+   for(const id of directIds){const u=(users.data||[]).find(x=>String(x.id)===id);if(u)entries.push({kind:'direct',id,name:u.full_name||u.display_name||u.username||'Contact',avatar:typeof memberAvatar==='function'?memberAvatar(u):'<div class="avatar">👤</div>'});}
+   for(const id of groupIds){const g=(groups.data||[]).find(x=>String(x.id)===id);if(g)entries.push({kind:'group',id,name:g.name||'Group',avatar:'<div class="avatar">👥</div>'});}
+   archivedRows.innerHTML=entries.map(e=>'<div class="chat-row">'+e.avatar+'<span class="chat-row-info"><span class="chat-row-name">'+esc(e.name)+'</span><span class="chat-row-preview">Archived chat</span></span><span class="bc-section-actions"><button type="button" class="secondary" data-open="'+esc(e.kind)+'|'+esc(e.id)+'">Open</button><button type="button" class="secondary" data-restore="'+esc(e.kind)+'|'+esc(e.id)+'">Restore</button></span></div>').join('')||'<div class="bc-section-empty">No archived chats</div>';
+   document.getElementById('bcArchivedCount').textContent=String(entries.length);
+   archivedRows.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>{const [kind,id]=b.dataset.open.split('|');const e=entries.find(x=>x.kind===kind&&String(x.id)===id);window.openArchivedChat?.(kind,id,e?.name||'Chat');}));
+   archivedRows.querySelectorAll('[data-restore]').forEach(b=>b.addEventListener('click',async()=>{const [kind,id]=b.dataset.restore.split('|');await window.restoreArchivedChat?.(kind,id);await refreshSections();}));
+  }catch(e){console.error('[Bilal Connect] Chat sections:',e);}
+  finally{busy=false;}
+ }
+ const original=window.loadChatList;
+ if(typeof original==='function')window.loadChatList=async function(){const result=await original.apply(this,arguments);await refreshSections();return result;};
+ new MutationObserver(()=>{if(!busy)refreshSections();}).observe(host,{childList:true,subtree:true});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshSections();});
+ window.bcRefreshChatSections=refreshSections;
+ setTimeout(refreshSections,500);
+})();
+</script>
