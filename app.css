@@ -434,3 +434,18 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 #clear-current-chat{white-space:nowrap;min-height:36px;padding:6px 10px;font-size:12px}
 #clear-current-chat:disabled,#clear-all-chats:disabled{opacity:.55;cursor:wait}
 @media(max-width:760px){#clear-current-chat{font-size:11px;padding:5px 7px}.settings-chat-actions{padding:13px}}
+
+
+/* Mobile: render non-chat views in the main pane while keeping bottom navigation accessible. */
+@media(max-width:760px){
+ .workspace.mobile-view-open{position:relative;overflow:visible}
+ .workspace.mobile-view-open .conversation{display:flex!important;height:calc(100% - 72px);min-height:0}
+ .workspace.mobile-view-open .sidebar{position:absolute;left:0;right:0;bottom:0;height:72px;min-height:72px;z-index:30;overflow:visible;background:transparent;border:0;pointer-events:none}
+ .workspace.mobile-view-open .sidebar>.nav-tabs{position:fixed!important;left:0;right:0;bottom:0;width:100%;height:72px;min-height:72px;display:flex!important;align-items:center;justify-content:space-around;z-index:31;pointer-events:auto;padding:6px 5px calc(6px + env(safe-area-inset-bottom));}
+ .workspace.mobile-view-open .sidebar>.nav-tabs .nav{display:flex!important;flex:1 1 0;min-width:0;justify-content:center;align-items:center;flex-direction:column;gap:4px;padding:7px 2px;font-size:11px}
+ .workspace.mobile-view-open .sidebar>.nav-tabs .nav[data-view="settings"]{display:none!important}
+ .workspace.mobile-view-open .sidebar>.nav-tabs .nav.hidden{display:none!important}
+ .workspace.mobile-view-open .side-heading,.workspace.mobile-view-open .wa-search,.workspace.mobile-view-open .wa-filters,.workspace.mobile-view-open .archived-row,.workspace.mobile-view-open .side-list,.workspace.mobile-view-open .profile-card,.workspace.mobile-view-open .side-foot{display:none!important}
+ .workspace.mobile-view-open .people-view,.workspace.mobile-view-open #status-view,.workspace.mobile-view-open #communities-view,.workspace.mobile-view-open #calls-view,.workspace.mobile-view-open #settings-view,.workspace.mobile-view-open #admin-view{height:100%;max-height:100%;overflow:auto;padding:16px 14px calc(90px + env(safe-area-inset-bottom));box-sizing:border-box}
+ .workspace.mobile-view-open .conversation{overflow:auto}
+}
