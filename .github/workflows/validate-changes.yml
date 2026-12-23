@@ -45,7 +45,7 @@ jobs:
                   if tag=='link' and a.get('rel')=='stylesheet': self.styles.append(a.get('href'))
           p=Check(); p.feed(Path('index.html').read_text())
           for asset in p.scripts+p.styles:
-              if asset.startswith('./') and not Path(asset[2:]).exists(): raise SystemExit('Missing asset: '+asset)
+              if asset.startswith('./') and not Path(asset[2:].split('?',1)[0]).exists(): raise SystemExit('Missing asset: '+asset)
           for required in ['auth','app','auth-form','google-login','side-list','messages','composer']:
               if required not in p.ids: raise SystemExit('Missing required element: '+required)
           print('HTML structure and local assets passed')
