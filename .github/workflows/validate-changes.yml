@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/full-post-share-and-user-groups
+      - fix/webview-navigation-and-startup
   pull_request:
     branches:
       - main
@@ -69,4 +70,10 @@ jobs:
             ['group edit uses permission-checked RPC',/p_action:'edit_group'/.test(html)]
           ];
           for(const [name,ok] of checks){console.log((ok?'PASS ':'FAIL ')+name);if(!ok)process.exitCode=1;}
+          const runtimeChecks=[
+            ['navigation loader is guarded and deduplicated',html.includes('const bcPageLoadPromises=new Map()')&&html.includes("if(bcPageLoadPromises.has(page))return bcPageLoadPromises.get(page)")],
+            ['startup screen loads are staggered',html.includes('window.__bcInitialLoadsUser===uid')&&html.includes('[350,()=> (window.loadProfile||loadProfile)()]')],
+            ['feed profile-summary requests are concurrency-limited',html.includes('Math.min(4,authorIds.length)')&&html.includes('summaryWorkers')]
+          ];
+          for(const [name,ok] of runtimeChecks){console.log((ok?'PASS ':'FAIL ')+name);if(!ok)process.exitCode=1;}
           NODE
