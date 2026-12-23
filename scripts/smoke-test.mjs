@@ -14,7 +14,8 @@ assert.match(html, /OneSignalSDK\.page\.js/, "Web OneSignal SDK must be loaded")
 assert.match(worker, /OneSignalSDK\.sw\.js/, "OneSignal service worker must use v16 SDK");
 assert.match(rules, /allow create, update, delete: if false;/, "Firestore must reject all message writes until E2EE");
 assert.match(rules, /allow update: if false;/, "Chat metadata updates must remain disabled until secure protocol exists");
-assert.match(rules, /allow list: if false;/, "Contact directory enumeration must be denied");
+assert.match(rules, /match \/contactDirectory\/\{emailHash\}[\s\S]*?allow read, write: if false;/, "Client access to contact directory must be denied");
+assert.match(app, /lookupRegisteredGmail/, "Recipient lookup must use the trusted callable function");
 
 for (const id of ["welcomeView","chatView","signinGate","chatList","messages","messageForm","newChatModal","toast"]) {
   assert.match(html, new RegExp('id="' + id + '"'), "Missing required UI element: " + id);
