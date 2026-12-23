@@ -50,24 +50,34 @@ const openGroupManager=async()=>{
  const profiles=ids.length?await db().from('bc_profiles').select('user_id,display_name,username').in('user_id',ids):{data:[]};
  if(profiles.error)return toast(profiles.error.message);
  const names=profiles.data||[];
- const memberHTML=members.map(m=>{const p=names.find(x=>x.user_id===m.user_id);return '<div class="bcx-contact"><span><strong>'+esc(p?.display_name||p?.username||'Member')+'</strong><small>@'+esc(p?.username||'member')+' · '+esc(m.member_role||'member')+'</small></span></div>'}).join('');
+ const isOwner=mine?.member_role==='owner';
+ const memberHTML=members.map(m=>{const p=names.find(x=>x.user_id===m.user_id);const role=m.member_role||'member';const manage=isOwner&&m.user_id!==me.id&&role!=='owner';return '<div class="bcx-contact"><span><strong>'+esc(p?.display_name||p?.username||'Member')+'</strong><small>@'+esc(p?.username||'member')+' · '+esc(role)+'</small></span>'+(manage?'<button class="bcx-secondary" type="button" data-group-role-user="'+esc(m.user_id)+'" data-next-role="'+(role==='admin'?'member':'admin')+'">'+(role==='admin'?'Remove admin':'Make admin')+'</button>':'')+'</div>'}).join('');
  const created=g.data.created_at?new Date(g.data.created_at).toLocaleString():'';
- const root=modal(g.data.title||'Group info','<p>'+esc(g.data.group_description||g.data.description||'Group conversation')+'</p><p class="bcx-invite">Group history is kept in this conversation. Created: '+esc(created)+'</p><h3>Members ('+members.length+')</h3><div class="bcx-contacts">'+memberHTML+'</div>'+(admin?'<h3>Group settings</h3><label class="bcx-field">Group name<input id="bcx-edit-title" maxlength="60" value="'+esc(g.data.title||'')+'"></label><label class="bcx-field">Description<textarea id="bcx-edit-description" maxlength="500">'+esc(g.data.group_description||g.data.description||'')+'</textarea></label><label class="bcx-field">Change group icon<input id="bcx-edit-photo" type="file" accept="image/jpeg,image/png,image/webp"></label><div class="bcx-actions"><button class="bcx-primary" id="bcx-save-group">Save group details</button><button class="bcx-primary" id="bcx-group-add">＋ Add members</button></div>':'<p class="muted">Only group admins can edit group details or add members.</p>')+'<div class="bcx-actions"><button data-close class="bcx-secondary">Close</button></div>');
+ const root=modal(g.data.title||'Group info','<p>'+esc(g.data.group_description||g.data.description||'Group conversation')+'</p><p class="bcx-invite">Group history is kept in this conversation. Created: '+esc(created)+'</p><h3>Members ('+members.length+')</h3><div class="bcx-contacts">'+memberHTML+'</div>'+(admin?'<h3>Group settings</h3><label class="bcx-field">Group name<input id="bcx-edit-title" maxlength="60" value="'+esc(g.data.title||'')+'"></label><label class="bcx-field">Description<textarea id="bcx-edit-description" maxlength="500">'+esc(g.data.group_description||g.data.description||'')+'</textarea></label><label class="bcx-field">Change group icon<input id="bcx-edit-photo" type="file" accept="image/jpeg,image/png,image/webp"></label><div class="bcx-actions"><button class="bcx-primary" id="bcx-save-group">Save group details</button><button class="bcx-primary" id="bcx-group-add">＋ Add members</button><button class="bcx-secondary" id="bcx-delete-group">Delete group</button></div>':'<p class="muted">Only group admins can edit group details or add members.</p>')+'<div class="bcx-actions"><button data-close class="bcx-secondary">Close</button></div>');
  root.querySelector('#bcx-save-group')?.addEventListener('click',async()=>{
    const b=root.querySelector('#bcx-save-group'),title=root.querySelector('#bcx-edit-title').value.trim(),description=root.querySelector('#bcx-edit-description').value.trim();
    if(title.length<2)return toast('Group name must be at least 2 characters.');
    b.disabled=true;
    try{
      const file=root.querySelector('#bcx-edit-photo').files?.[0],path=await avatar(file,'group');
-     const update={title,description,group_description:description};
-     if(path)update.group_avatar_path=path;
-     const saved=await db().from('bc_conversations').update(update).eq('id',id).eq('created_by',me.id);
+     const saved=await db().rpc('bc_update_group_details',{p_conversation_id:id,p_title:title,p_description:description,p_group_avatar_path:path});
      if(saved.error)throw saved.error;
      root.remove();toast('Group details updated.');
      await window.BC_REFRESH_SIDEBAR?.();
      if(window.BC_ACTIVE_CONVERSATION===id){$('chat-title').textContent=title;await decorateGroupPhotos();}
      await openGroupManager();
    }catch(e){toast(e.message||'Could not update group details.');b.disabled=false}
+ });
+ root.querySelectorAll('[data-group-role-user]').forEach(button=>button.addEventListener('click',async()=>{
+   const target=button.dataset.groupRoleUser,nextRole=button.dataset.nextRole;button.disabled=true;
+   try{const changed=await db().rpc('bc_set_group_member_role',{p_conversation_id:id,p_member_id:target,p_role:nextRole});if(changed.error)throw changed.error;toast(nextRole==='admin'?'Group admin assigned.':'Group admin removed.');root.remove();await openGroupManager();}
+   catch(e){toast(e.message||'Could not update group role.');button.disabled=false}
+ }));
+ root.querySelector('#bcx-delete-group')?.addEventListener('click',async()=>{
+   if(!confirm('Delete this group for every member? This permanently removes its messages, attachments and call history.'))return;
+   const b=root.querySelector('#bcx-delete-group');b.disabled=true;
+   try{const removed=await db().rpc('bc_delete_group',{p_conversation_id:id});if(removed.error)throw removed.error;root.remove();window.BC_ACTIVE_CONVERSATION=null;$('chat')?.classList.add('hidden');$('welcome')?.classList.remove('hidden');document.querySelector('.workspace')?.classList.remove('chat-open');toast('Group deleted.');await window.BC_REFRESH_SIDEBAR?.();}
+   catch(e){toast(e.message||'Could not delete group.');b.disabled=false}
  });
  root.querySelector('#bcx-group-add')?.addEventListener('click',async()=>{
    root.remove();
