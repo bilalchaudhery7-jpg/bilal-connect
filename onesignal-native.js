@@ -37,9 +37,7 @@
       }
     };
     if (window.db?.auth) {
-      const { data, error } = await window.db.auth.getSession();
-      if (error) console.warn("[OneSignal] Session check failed", error);
-      if (data?.session?.user) await syncUser(data.session.user);
+      if (window.me?.id) await syncUser(window.me);
       window.db.auth.onAuthStateChange((event, session) => {
         if (session?.user) void syncUser(session.user);
         else if (event === "SIGNED_OUT") void OneSignal.logout();
