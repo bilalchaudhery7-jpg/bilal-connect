@@ -56,16 +56,55 @@ document.addEventListener('click',e=>{const g=e.target.closest('#bc-new-group'),
 document.querySelector('[data-view="communities"]')?.addEventListener('click',()=>setTimeout(loadCommunities,80));
 db().auth.onAuthStateChange((_e,s)=>{me=s?.user||null;if(me)setTimeout(joinInvite,500)});window.BC_LOAD_COMMUNITIES=loadCommunities;window.addEventListener('load',()=>{user().then(()=>{if(me)joinInvite()})});
 
+// Keep signed avatar URLs stable across sidebar refreshes and share in-flight requests.
+window.BC_AVATAR_URL_CACHE=window.BC_AVATAR_URL_CACHE||new Map();
+window.BC_AVATAR_URL_PENDING=window.BC_AVATAR_URL_PENDING||new Map();
+const getGroupAvatarUrl=async path=>{
+ const cached=window.BC_AVATAR_URL_CACHE.get(path);
+ if(cached&&cached.expiresAt>Date.now()+60000)return cached.url;
+ const pending=window.BC_AVATAR_URL_PENDING.get(path);
+ if(pending)return pending;
+ const request=db().storage.from('bc-profile-media').createSignedUrl(path,3600).then(({data,error})=>{
+  if(error||!data?.signedUrl)return '';
+  window.BC_AVATAR_URL_CACHE.set(path,{url:data.signedUrl,expiresAt:Date.now()+3500000});
+  return data.signedUrl;
+ }).finally(()=>window.BC_AVATAR_URL_PENDING.delete(path));
+ window.BC_AVATAR_URL_PENDING.set(path,request);
+ return request;
+};
+const setAvatarImage=(node,path,url)=>{
+ if(!node||!url)return;
+ if(node.querySelector('img')?.dataset.avatarPath===path)return;
+ node.innerHTML='<img data-avatar-path="'+esc(path)+'" src="'+esc(url)+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">';
+};
 const decorateGroupPhotos=async()=>{
  if(!me)return;
  const rows=[...document.querySelectorAll('#side-list [data-conv]')];
  const ids=rows.map(x=>x.dataset.conv);if(!ids.length)return;
  const r=await db().from('bc_conversations').select('id,kind,group_avatar_path').in('id',ids).eq('kind','group');
- for(const c of r.data||[]){if(!c.group_avatar_path)continue;const signed=await db().storage.from('bc-profile-media').createSignedUrl(c.group_avatar_path,3600);const url=signed.data?.signedUrl;if(!url)continue;const row=rows.find(x=>x.dataset.conv===c.id),av=row?.querySelector('.avatar');if(av)av.innerHTML='<img src="'+esc(url)+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">';}
- const active=window.BC_ACTIVE_CONVERSATION;if(active){const c=(r.data||[]).find(x=>x.id===active);if(c?.group_avatar_path){const signed=await db().storage.from('bc-profile-media').createSignedUrl(c.group_avatar_path,3600);if(signed.data?.signedUrl&&$('peer-avatar'))$('peer-avatar').innerHTML='<img src="'+esc(signed.data.signedUrl)+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">';}}
+ if(r.error)return;
+ const groups=r.data||[];
+ await Promise.all(groups.map(async c=>{
+  if(!c.group_avatar_path)return;
+  const row=rows.find(x=>x.dataset.conv===c.id),av=row?.querySelector('.avatar');
+  if(!av||av.querySelector('img')?.dataset.avatarPath===c.group_avatar_path)return;
+  const url=await getGroupAvatarUrl(c.group_avatar_path);
+  setAvatarImage(av,c.group_avatar_path,url);
+ }));
+ const active=window.BC_ACTIVE_CONVERSATION,c=groups.find(x=>x.id===active);
+ if(c?.group_avatar_path&&$('peer-avatar')?.querySelector('img')?.dataset.avatarPath!==c.group_avatar_path){
+  const url=await getGroupAvatarUrl(c.group_avatar_path);
+  setAvatarImage($('peer-avatar'),c.group_avatar_path,url);
+ }
 };
-const side=$('side-list');if(side)new MutationObserver(()=>{clearTimeout(decorateGroupPhotos.timer);decorateGroupPhotos.timer=setTimeout(()=>void decorateGroupPhotos(),120)}).observe(side,{childList:true,subtree:true});
-document.addEventListener('click',e=>{if(e.target.closest('[data-conv]'))setTimeout(()=>void decorateGroupPhotos(),250)},true);
+const side=$('side-list');
+if(side)new MutationObserver(()=>{
+ clearTimeout(decorateGroupPhotos.timer);
+ decorateGroupPhotos.timer=setTimeout(()=>void decorateGroupPhotos(),120);
+}).observe(side,{childList:true,subtree:true});
+document.addEventListener('click',e=>{
+ if(e.target.closest('[data-conv]'))setTimeout(()=>void decorateGroupPhotos(),250);
+},true);
 
 
 /* Group details and post-creation member management. */
