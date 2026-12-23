@@ -52,17 +52,9 @@ service cloud.firestore {
 
     // Exact hashed-email lookups only; directory listing is never allowed.
     // A trusted, rate-limited server lookup is still required to prevent email probing.
+    // Email lookup is server-only; clients cannot enumerate or read this directory.
     match /contactDirectory/{emailHash} {
-      allow get: if gmail();
-      allow list: if false;
-      allow create: if gmail()
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'updatedAt']);
-      allow update: if gmail()
-        && resource.data.uid == request.auth.uid
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'updatedAt']);
-      allow delete: if gmail() && resource.data.uid == request.auth.uid;
+      allow read, write: if false;
     }
 
     match /chats/{chatId} {
