@@ -13,7 +13,7 @@ assert.doesNotMatch(app, /supabase\.co|createClient\(|db\.auth\./i, "Fresh app m
 assert.match(html, /OneSignalSDK\.page\.js/, "Web OneSignal SDK must be loaded");
 assert.match(worker, /OneSignalSDK\.sw\.js/, "OneSignal service worker must use v16 SDK");
 assert.match(rules, /allow create, update, delete: if false;/, "Firestore must reject all message writes until E2EE");
-assert.match(rules, /allow update: if false;/, "Chat metadata updates must remain disabled until secure protocol exists");
+assert.match(rules, /allow update(?:, delete)?: if false;|allow update: if false;/, "Chat metadata updates must remain disabled until secure protocol exists");
 assert.match(rules, /match \/contactDirectory\/\{emailHash\}[\s\S]*?allow read, write: if false;/, "Client access to contact directory must be denied");
 assert.match(app, /lookupRegisteredGmail/, "Recipient lookup must use the trusted callable function");
 
