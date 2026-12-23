@@ -495,6 +495,25 @@
   };
   window.BC_LOAD_COMMUNITIES = loadCommunities;
   window.BC_LOAD_CALLS = loadCallHistory;
+  const syncChatActionButtons = async () => {
+    const id=currentConversation();
+    if(!id||!me)return;
+    const {data:m,error}=await db().from('bc_conversation_members')
+      .select('pinned_at,muted_until,archived_at')
+      .eq('conversation_id',id).eq('user_id',me.id).maybeSingle();
+    if(error||!m)return;
+    const box=$('bc-chat-actions');if(!box)return;
+    const buttons=[...box.querySelectorAll('button')];
+    const states={
+      pin:{active:!!m.pinned_at,on:'📌 Unpin chat',off:'📌 Pin chat'},
+      mute:{active:!!m.muted_until&&new Date(m.muted_until)>new Date(),on:'🔔 Unmute',off:'🔕 Mute chat'},
+      archive:{active:!!m.archived_at,on:'📤 Unarchive',off:'📥 Archive'}
+    };
+    for(const [key,state] of Object.entries(states)){
+      const b=buttons.find(x=>x.title.toLowerCase().includes(key));
+      if(b){b.textContent=state.active?state.on:state.off;b.setAttribute('aria-pressed',String(state.active));}
+    }
+  };
   const addControls = () => {
     const sideHeading = document.querySelector('.side-heading');
     if (sideHeading && !$('bc-new-group')) {
@@ -529,18 +548,35 @@
               const id=currentConversation();
               const {data:membership,error}=await db().from('bc_conversation_members').select('pinned_at').eq('conversation_id',id).eq('user_id',me.id).single();
               if(error)throw error;
-              await updateMembership({pinned_at:membership.pinned_at?null:new Date().toISOString()});
-              toast(membership.pinned_at?'Chat unpinned.':'Chat pinned.');
+              const pinned=!!membership.pinned_at;
+              await updateMembership({pinned_at:pinned?null:new Date().toISOString()});
+              toast(pinned?'Chat unpinned.':'Chat pinned.');
+              syncChatActionButtons();
             },
             mute: async () => {
               const id=currentConversation();
               const {data:membership,error}=await db().from('bc_conversation_members').select('muted_until').eq('conversation_id',id).eq('user_id',me.id).single();
               if(error)throw error;
-              const isMuted=membership.muted_until&&new Date(membership.muted_until)>new Date();
+              const isMuted=!!membership.muted_until&&new Date(membership.muted_until)>new Date();
               await updateMembership({muted_until:isMuted?null:new Date(Date.now()+7*86400000).toISOString()});
               toast(isMuted?'Chat notifications unmuted.':'Chat muted for 7 days.');
+              syncChatActionButtons();
             },
-            archive: () => updateMembership({ archived_at: new Date().toISOString() })
+            archive: async () => {
+              const id=currentConversation();
+              const {data:membership,error}=await db().from('bc_conversation_members').select('archived_at').eq('conversation_id',id).eq('user_id',me.id).single();
+              if(error)throw error;
+              const archived=!!membership.archived_at;
+              await updateMembership({archived_at:archived?null:new Date().toISOString()});
+              toast(archived?'Chat moved back to chats.':'Chat archived.');
+              if(!archived){
+                window.BC_SHOW_ARCHIVED=false;
+                $('chat')?.classList.add('hidden');
+                $('welcome')?.classList.remove('hidden');
+                document.querySelector('.workspace')?.classList.remove('chat-open');
+              }
+              syncChatActionButtons();
+            }
           };
           Promise.resolve(actions[action]()).catch(e => toast(e.message || 'Action failed'));
         });
@@ -580,6 +616,7 @@
     }
   };
   window.addEventListener('bc:conversation-opened',event=>{
+    void syncChatActionButtons();
     const button=$('bc-add-group-members');
     if(button)button.hidden=event.detail?.kind!=='group';
   });
