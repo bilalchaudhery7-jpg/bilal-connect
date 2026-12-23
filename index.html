@@ -4127,7 +4127,7 @@ const priorShowApp=window.showApp;
 })();
 </script>
 
-<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+
 <script src="./onesignal-client.js" defer></script>
 <script src="./onesignal-native.js" defer></script>
 
@@ -4521,40 +4521,8 @@ window.loginWithGoogle = async function () {
     }catch(e){console.error('Status feed error',e);host.innerHTML='<div class="empty error">Status load error: '+esc(e.message||e)+'</div>';}
   };
 
-  // WhatsApp-style unread counters based on per-user read receipts.
-  const previousLoadChatList=window.loadChatList;
-  window.loadChatList=async function(){
-    if(typeof previousLoadChatList==='function')await previousLoadChatList.apply(this,arguments);
-    if(!window.me||!window.db)return;
-    try{
-      const {data:messages,error}=await window.db.from('chat_messages').select('id,sender_id,receiver_id,group_id,created_at')
-        .eq('receiver_id',me.id).order('created_at',{ascending:false}).limit(500);
-      if(error)throw error;
-      const ids=(messages||[]).map(x=>x.id);
-      const {data:receipts,error:receiptError}=ids.length?await window.db.from('message_receipts').select('message_id,status').eq('user_id',me.id).in('message_id',ids):{data:[],error:null};
-      if(receiptError)throw receiptError;
-      const read=new Set((receipts||[]).filter(x=>x.status==='read').map(x=>String(x.message_id)));
-      const counts={};let total=0;
-      for(const m of messages||[]){if(!read.has(String(m.id))){const peer=m.sender_id;counts[peer]=(counts[peer]||0)+1;total++;}}
-      document.querySelectorAll('#chatList .chat-row').forEach(row=>{
-        const match=(row.getAttribute('onclick')||'').match(/openDirectChat\(['"]([^'"]+)/);
-        if(!match)return;
-        const count=counts[match[1]]||0;
-        const name=row.querySelector('.chat-row-name');if(!name)return;
-        row.querySelector('.bc-unread-badge')?.remove();
-        if(count){const b=document.createElement('span');b.className='bc-unread-badge';b.textContent=count>99?'99+':String(count);name.append(' ',b);}
-      });
-      if('setAppBadge' in navigator){if(data.total)navigator.setAppBadge(data.total).catch(()=>{});else navigator.clearAppBadge?.().catch(()=>{});}
-    const nav=document.querySelector('.navbtn[data-page="chats"]');
-      if(nav){nav.querySelector('.bc-total-unread')?.remove();if(total){const b=document.createElement('span');b.className='bc-total-unread';b.textContent=total>99?'99+':String(total);nav.appendChild(b);}}
-    }catch(e){console.warn('Unread count update failed:',e.message||e);}
-  };
-  const style=document.createElement('style');
-  style.textContent='.bc-unread-badge,.bc-total-unread{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 6px;border-radius:999px;background:#16a34a;color:#fff;font-size:11px;font-weight:700;line-height:19px}.bc-total-unread{margin-left:4px}';
-  document.head.appendChild(style);
-
-  // Reconnect inbox listeners and refresh badges when returning to the foreground.
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me){setTimeout(()=>window.loadChatList?.(),300);setTimeout(()=>window.loadStatuses?.(),500);}});
+  // Chat unread badges are managed by the single v5 synchronizer.
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me){setTimeout(()=>window.loadStatuses?.(),500);}});
 })();
 </script>
 
@@ -5531,63 +5499,12 @@ window.adminLoadUsers=async function(){
     const color=status==='read'?'#28a9ed':'#8b969b';
     return html.replace('</div></div>', '</div><span class="bc-message-ticks" title="'+status+'" style="color:'+color+';font-weight:800;font-size:14px;margin-left:5px">'+mark+'</span></div>');
   };
-  const oldLoad=window.loadMessages;
-  if(typeof oldLoad==='function')window.loadMessages=async function(){
-    const result=await oldLoad.apply(this,arguments);
-    if(!activeChat||!me||!navigator.onLine)return result;
-    const bubbles=[...document.querySelectorAll('#chatMessages [data-message-id]')];
-    const ids=bubbles.map(el=>el.getAttribute('data-message-id')).filter(Boolean);
-    if(!ids.length)return result;
-    const {data:receipts,error}=await db.from('message_receipts').select('message_id,status').eq('user_id',activeChat.type==='direct'?activeChat.id:me.id).in('message_id',ids);
-    if(error){console.warn('Message delivery receipts:',error.message);return result;}
-    const map=new Map((receipts||[]).map(r=>[String(r.message_id),String(r.status||'sent').toLowerCase()]));
-    // Existing read receipts are authoritative; absence means sent (one tick).
-    bubbles.forEach(el=>{
-      const id=el.getAttribute('data-message-id');
-      const tick=el.querySelector('.bc-message-ticks');
-      if(tick){const status=map.get(String(id))||'sent';tick.textContent=status==='read'?'✓✓':status==='delivered'?'✓✓':'✓';tick.style.color=status==='read'?'#28a9ed':status==='delivered'?'#8b969b':'#8b969b';}
-    });
-    return result;
-  };
+  // Message ticks are rendered by the single v5 receipt synchronizer.
   if(!document.getElementById('bc-message-tick-style')){const st=document.createElement('style');st.id='bc-message-tick-style';st.textContent='.bc-message-ticks{display:inline-block;letter-spacing:-3px;margin-left:6px}';document.head.appendChild(st);}
 })();
 </script>
 
-<script id="bc-delivery-receipt-realtime-v1">
-(() => {
-  const esc=v=>window.escHtml?window.escHtml(String(v??'')):String(v??'');
-  if(typeof window.bcRenderMessage==='function'){
-    const base=window.bcRenderMessage;
-    window.bcRenderMessage=function(m){
-      const html=base(m);
-      if(m.sender_id!==window.me?.id)return html;
-      const status=String(m.bc_receipt_status||'sent').toLowerCase();
-      const mark=status==='read'?'✓✓':status==='delivered'?'✓✓':'✓';
-      const color=status==='read'?'#229fe6':'#899398';
-      return html.replace(/<\/div>\s*$/, '<span class="bc-message-ticks" title="'+status+'" style="color:'+color+';font-weight:800;letter-spacing:-3px;margin-left:6px">'+mark+'</span></div>');
-    };
-  }
-  let ch=null, owner=null;
-  window.bcStartDeliveryReceiptListener=()=>{
-    if(!window.me||!window.db)return;
-    if(ch&&owner===window.me.id)return;
-    if(ch)window.db.removeChannel(ch);
-    owner=window.me.id;
-    ch=window.db.channel('bc-delivery-'+owner)
-      .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages',},async payload=>{
-        const msg=payload.new;if(!msg?.id||msg.receiver_id!==owner)return;
-        const status='delivered'; // Chat visibility alone must not clear the unread badge.
-        const row={message_id:msg.id,user_id:owner,status,read_at:status==='read'?new Date().toISOString():null};
-        const {error}=await window.db.from('message_receipts').upsert(row,{onConflict:'message_id,user_id'});
-        if(error)console.warn('Delivery receipt update failed:',error.message);
-        if(status==='read')window.loadMessages?.();
-      }).subscribe();
-  };
-  const start=window.showApp;
-  if(typeof start==='function')window.showApp=function(){const r=start.apply(this,arguments);window.bcStartDeliveryReceiptListener();return r;};
-  if(window.me)window.bcStartDeliveryReceiptListener();
-})();
-</script>
+
 
 
 <script id="bc-receipts-unread-fix-v2">
