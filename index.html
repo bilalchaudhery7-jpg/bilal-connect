@@ -7376,3 +7376,41 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  console.info('[Bilal Connect] Startup watchdog active; native=',native);
 })();
 </script>
+
+<script id="bc-navigation-hardening-v1">
+(function(){
+ 'use strict';
+ const activeLoads=new Map();
+ const hosts={home:'feedList',chats:'chatList',contacts:'contactsList',groups:'groupsList',statuses:'statusList',notifications:'notificationList',archived:'bcArchivedList'};
+ const loaders={
+  home:()=>window.loadFeed?.(),chats:()=>window.loadChatList?.(),contacts:()=>window.loadContacts?.(),
+  groups:()=>window.loadGroups?.(),statuses:()=>window.loadStatuses?.(),profile:()=>window.loadProfile?.(),
+  notifications:()=>window.loadNotifications?.(),archived:()=>window.loadArchivedChats?.(),
+  settings:()=>window.bcUpdateSettingsSummary?.(),
+  admin:()=>{if(typeof window.isAdmin==='function'&&window.isAdmin())window.adminLoadOverview?.();else window.toast?.('Admin access required');}
+ };
+ window.go=function(page){
+  const section=document.getElementById('page-'+page);
+  if(!section){console.warn('[Bilal Connect] Unknown page:',page);return false;}
+  document.querySelectorAll('.section').forEach(el=>el.classList.toggle('active',el===section));
+  document.querySelectorAll('.navbtn[data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page===page));
+  if(page!=='chats')document.querySelector('.whatsapp-chat-shell')?.classList.remove('mobile-chat-open');
+  if(!loaders[page]||activeLoads.has(page))return true;
+  const host=document.getElementById(hosts[page]||'');
+  const task=Promise.resolve().then(loaders[page]).catch(error=>{
+   console.error('[Bilal Connect] '+page+' load failed:',error);
+   if(host)host.innerHTML='<div class="empty error">Could not load this section. Check your connection and try again.</div>';
+   else window.toast?.('Section load error: '+(error?.message||error));
+  }).finally(()=>activeLoads.delete(page));
+  activeLoads.set(page,task);
+  return true;
+ };
+ document.addEventListener('click',function(event){
+  const button=event.target.closest('.navbtn[data-page]');
+  if(!button)return;
+  event.preventDefault();
+  window.go(button.dataset.page);
+ },true);
+ console.info('[Bilal Connect] Navigation hardening active.');
+})();
+</script>
