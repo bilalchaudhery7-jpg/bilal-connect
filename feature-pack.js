@@ -693,6 +693,38 @@
       composer.insertBefore(cameraPicker, composer.lastElementChild);
       composer.insertBefore(voice, composer.lastElementChild);
     }
+    // Repair controls independently on every open; do not assume a previous partial mount succeeded.
+    const activeHeader = document.querySelector('#chat .chat-head');
+    let activeActions = $('bc-chat-actions');
+    if (activeHeader && !activeActions) {
+      activeActions = document.createElement('div');
+      activeActions.id = 'bc-chat-actions'; activeActions.className = 'bc-chat-actions';
+      activeHeader.appendChild(activeActions);
+    }
+    if (activeActions) {
+      const favorite = $('favorite-current-chat');
+      if (favorite && favorite.parentElement !== activeActions) { favorite.classList.add('bc-chat-favorite-button'); activeActions.prepend(favorite); }
+      if (!activeActions.querySelector('.bc-chat-video-call')) {
+        const video=document.createElement('button'); video.type='button'; video.className='bc-chat-call-button bc-chat-video-call'; video.title='Video call'; video.setAttribute('aria-label','Video call'); video.textContent='▣';
+        video.addEventListener('click',()=>void startCall('video').catch(error=>toast(error.message||'Could not start video call'))); activeActions.appendChild(video);
+      }
+      if (!activeActions.querySelector('.bc-chat-voice-call')) {
+        const audio=document.createElement('button'); audio.type='button'; audio.className='bc-chat-call-button bc-chat-voice-call'; audio.title='Voice call'; audio.setAttribute('aria-label','Voice call'); audio.textContent='☎';
+        audio.addEventListener('click',()=>void startCall('audio').catch(error=>toast(error.message||'Could not start voice call'))); activeActions.appendChild(audio);
+      }
+      if (!activeActions.querySelector('#bc-chat-menu-toggle')) {
+        const more=document.createElement('button'); more.type='button'; more.id='bc-chat-menu-toggle'; more.className='bc-chat-more'; more.title='More options'; more.setAttribute('aria-label','More chat options'); more.textContent='⋮'; activeActions.appendChild(more);
+      }
+    }
+    // Mount each composer control separately so one missing button cannot suppress the others.
+    const activeComposer=$('composer');
+    if(activeComposer){
+      if(!$('bc-attach')){const b=document.createElement('button');b.id='bc-attach';b.type='button';b.className='ghost';b.textContent='📎';b.title='Attach photo, video, audio or file';b.addEventListener('click',()=>$('bc-file-picker')?.click());activeComposer.insertBefore(b,activeComposer.querySelector('button[type="submit"]'));}
+      if(!$('bc-file-picker')){const p=document.createElement('input');p.id='bc-file-picker';p.type='file';p.accept='image/*,video/*,audio/*,application/pdf,text/plain';p.multiple=true;p.className='hidden';p.addEventListener('change',async()=>{const files=[...(p.files||[])];if(!files.length)return;const b=$('bc-attach');if(b)b.disabled=true;try{for(const file of files)await uploadEncryptedFile(file);}catch(error){toast(error.message||'File could not be sent');}finally{if(b)b.disabled=false;p.value='';}});activeComposer.appendChild(p);}
+      if(!$('bc-camera')){const b=document.createElement('button');b.id='bc-camera';b.type='button';b.className='ghost';b.textContent='📷';b.title='Camera';b.setAttribute('aria-label','Camera');b.addEventListener('click',()=>$('bc-camera-picker')?.click());activeComposer.insertBefore(b,activeComposer.querySelector('button[type="submit"]'));}
+      if(!$('bc-camera-picker')){const p=document.createElement('input');p.id='bc-camera-picker';p.type='file';p.accept='image/*,video/*';p.setAttribute('capture','environment');p.className='hidden';p.addEventListener('change',async()=>{const file=p.files?.[0];if(!file)return;const b=$('bc-camera');if(b)b.disabled=true;try{await uploadEncryptedFile(file);}catch(error){toast(error.message||'Media could not be sent');}finally{if(b)b.disabled=false;p.value='';}});activeComposer.appendChild(p);}
+      if(!$('bc-voice-note')){const b=document.createElement('button');b.id='bc-voice-note';b.type='button';b.className='ghost';b.textContent='🎙';b.title='Record voice message';b.setAttribute('aria-label','Record voice message');b.addEventListener('click',()=>void toggleVoiceRecording(b).catch(error=>toast(error.message||'Voice recording failed')));activeComposer.appendChild(b);}
+    }
     const createCommunityButton = $('bc-create-community'); if (createCommunityButton && !createCommunityButton.dataset.bound) { createCommunityButton.dataset.bound = '1'; createCommunityButton.addEventListener('click', () => void createGroup().catch(e => toast(e.message || e))); }
     const chat = $('chat');
     if (chat && !$('bc-call-panel')) {
