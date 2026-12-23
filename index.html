@@ -31,12 +31,14 @@
 <form id="bc-status-form" class="bc-status-form">
 <h3>＋ Add status</h3>
 <textarea id="bc-status-text" maxlength="700" placeholder="Write a status or add a caption…"></textarea>
-<label class="bc-status-upload">＋ Add original photo or video<input id="bc-status-file" type="file" accept="image/*,video/*"></label>
-<small id="bc-status-file-name" class="muted">No photo or video selected</small>
+<label class="bc-status-upload">＋ Choose photos/videos from Gallery<input id="bc-status-file" type="file" accept="image/*,video/*" multiple></label>
+<small id="bc-status-file-name" class="muted">No photo or video selected · Up to 48 MB per file</small>
+<div id="bc-status-preview" class="bc-status-preview" aria-live="polite"></div>
 <label>Who can see your status?
-<select id="bc-status-audience"><option value="contacts">My contacts</option><option value="all">Everyone</option><option value="selected">Selected usernames</option></select>
+<select id="bc-status-audience"><option value="contacts">My contacts</option><option value="all">Everyone</option><option value="selected">Only selected people</option></select>
 </label>
 <input id="bc-status-selected" class="hidden" placeholder="Enter usernames separated by commas">
+<small class="muted">Choose who can view this status. Each selected photo or video is posted as a separate update.</small>
 <button class="primary" type="submit">Share status</button>
 <small class="muted">Photos and videos are shared in their original quality. Statuses disappear after 24 hours. You can delete your own status anytime.</small>
 </form>
