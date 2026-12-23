@@ -688,6 +688,7 @@
     }
   };
   window.addEventListener('bc:conversation-opened',event=>{
+    addControls();
     void syncChatActionButtons();
     const openedId=event.detail?.conversationId||currentConversation();if(openedId)void showChatLock(openedId);
     const button=$('bc-add-group-members');
