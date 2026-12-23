@@ -272,6 +272,21 @@ const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{
 });
 window.db = db;
 let me=null,myProfile=null,activeChat=null,chatChannel=null;
+// Keep legacy lexical state and window-based feature patches synchronized.
+// Several later feature modules use window.me/window.myProfile; without these
+// accessors they see null even after a successful login and silently disable actions.
+for(const [key,getValue,setValue] of [
+ ['me',()=>me,v=>{me=v;}],
+ ['myProfile',()=>myProfile,v=>{myProfile=v;}],
+ ['activeChat',()=>activeChat,v=>{activeChat=v;}],
+ ['chatChannel',()=>chatChannel,v=>{chatChannel=v;}]
+]){
+ try{Object.defineProperty(window,key,{configurable:true,enumerable:true,get:getValue,set:setValue});}
+ catch(error){console.error('[Bilal Connect] State bridge failed:',key,error);}
+}
+window.toast=toast;
+window.go=go;
+
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(t){$("toast").textContent=t;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2800)}
