@@ -29,9 +29,9 @@ jobs:
       - name: Prepare Website
         run: |
           mkdir -p www
-          cp index.html app.js app.css feature-pack.js message-controls.js admin.js sw.js manifest.webmanifest onesignal-client.js onesignal-native.js www/
+          cp index.html app.js app.css feature-pack.js groups-communities.js message-controls.js admin.js sw.js manifest.webmanifest onesignal-client.js onesignal-native.js www/
           cp -R push www/push
-          test -f www/index.html && test -f www/app.js && test -f www/feature-pack.js && test -f www/message-controls.js && test -f www/admin.js && test -f www/onesignal-client.js
+          test -f www/index.html && test -f www/app.js && test -f www/feature-pack.js && test -f www/groups-communities.js && test -f www/message-controls.js && test -f www/admin.js && test -f www/onesignal-client.js
           echo "All web assets copied into Capacitor webDir."
 
       - name: Validate embedded JavaScript
@@ -85,6 +85,7 @@ jobs:
           done
           node --check app.js
           node --check feature-pack.js
+          node --check groups-communities.js
           node --check message-controls.js
           node --check admin.js
           node --check sw.js
