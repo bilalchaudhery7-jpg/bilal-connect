@@ -302,9 +302,47 @@ async function bcSendPush(recipientId,eventType,body="",extra={}){
   }catch(error){console.warn("[Bilal Connect] Push request error:",error);}
 }
 function setMsg(id,t,bad=false){$(id).textContent=t;$(id).className="small "+(bad?"error":"success")}
-function go(p){document.querySelectorAll(".section").forEach(x=>x.classList.remove("active"));$("page-"+p).classList.add("active");document.querySelectorAll(".navbtn").forEach(x=>x.classList.toggle("active",x.dataset.page===p));const f={home:loadFeed,chats:loadChatList,contacts:loadContacts,groups:loadGroups,statuses:()=>window.loadStatuses(),notifications:loadNotifications,profile:loadProfile,admin:()=>{if(!isAdmin())toast("Admin access required");else adminLoadOverview()}};if(f[p])f[p]()}
+const bcPageLoadPromises=new Map();
+function go(p){
+  const page=String(p||'');
+  const section=$('page-'+page);
+  if(!section){console.warn('[Bilal Connect] Unknown page:',page);return Promise.resolve(false);}
+  document.querySelectorAll('.section').forEach(x=>x.classList.remove('active'));
+  section.classList.add('active');
+  document.querySelectorAll('.navbtn').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
+  const loaders={
+    home:()=> (window.loadFeed||loadFeed)(),chats:()=> (window.loadChatList||loadChatList)(),
+    contacts:()=> (window.loadContacts||loadContacts)(),groups:()=> (window.loadGroups||loadGroups)(),
+    statuses:()=> (window.loadStatuses||loadStatuses)(),notifications:()=> (window.loadNotifications||loadNotifications)(),
+    profile:()=> (window.loadProfile||loadProfile)(),
+    admin:()=>{if(!isAdmin())return toast('Admin access required');return (window.adminLoadOverview||adminLoadOverview)();},
+    archived:()=>window.loadArchivedChats?.(),settings:()=>window.loadSettings?.()
+  };
+  const loader=loaders[page];if(!loader)return Promise.resolve(true);
+  if(bcPageLoadPromises.has(page))return bcPageLoadPromises.get(page);
+  const task=Promise.resolve().then(loader).catch(error=>{
+    console.error('[Bilal Connect] Page load failed:',page,error);
+    if(section.classList.contains('active'))toast('Page load failed. Please try again.');
+    return false;
+  }).finally(()=>{if(bcPageLoadPromises.get(page)===task)bcPageLoadPromises.delete(page);});
+  bcPageLoadPromises.set(page,task);return task;
+}
 document.querySelectorAll(".navbtn").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
-function showApp(){$("authView").classList.add("hidden");if($("adminNav"))$("adminNav").style.display=isAdmin()?"block":"none";$("appView").classList.remove("hidden");$("settingsTopBtn").classList.remove("hidden");$("topUser").textContent=myProfile?.full_name||currentPhone()||"";$("miniName").textContent=myProfile?.full_name||"User";$("miniPhone").textContent=currentPhone()||"";$("miniAvatar").textContent=(myProfile?.full_name||"B").slice(0,1).toUpperCase();if(myProfile?.avatar_url)$("miniAvatar").style.backgroundImage=`url("${esc(myProfile.avatar_url)}")`;go("home");loadProfile();loadNotifications();window.loadStatuses()}
+function showApp(){
+  $("authView").classList.add("hidden");
+  if($("adminNav"))$("adminNav").style.display=isAdmin()?"block":"none";
+  $("appView").classList.remove("hidden");$("settingsTopBtn").classList.remove("hidden");
+  const gate=$("bcStartupGate");if(gate)gate.hidden=true;
+  $("topUser").textContent=myProfile?.full_name||currentPhone()||"";
+  $("miniName").textContent=myProfile?.full_name||"User";$("miniPhone").textContent=currentPhone()||"";
+  $("miniAvatar").textContent=(myProfile?.full_name||"B").slice(0,1).toUpperCase();
+  if(myProfile?.avatar_url)$("miniAvatar").style.backgroundImage=`url("${esc(myProfile.avatar_url)}")`;
+  const uid=me?.id||'';if(!uid||window.__bcInitialLoadsUser===uid)return;
+  window.__bcInitialLoadsUser=uid;void go("home");
+  [[400,()=> (window.loadProfile||loadProfile)()],[850,()=> (window.loadNotifications||loadNotifications)()],[1300,()=> (window.loadStatuses||loadStatuses)()]].forEach(([delay,load])=>setTimeout(()=>{
+    if(me?.id===uid)Promise.resolve().then(load).catch(error=>console.warn('[Bilal Connect] Deferred startup load failed:',error));
+  },delay));
+}
 function normalizePhone(value){let p=String(value||"").replace(/[\s()-]/g,"");if(p.startsWith("00"))p="+"+p.slice(2);if(!p.startsWith("+"))p="+"+p.replace(/^0+/,"");if(!/^\+[1-9]\d{7,14}$/.test(p))throw new Error("Phone number country code ke sath likhein, misal: +923001234567");return p}
 // Internal email-shaped identity lets Supabase Email/Password Auth authenticate a phone number without SMS.
 // It is not a deliverable email address and must never be shown as the user's contact email.
@@ -403,7 +441,22 @@ async function adminHideReportedPost(targetId,reportId){
 }
 async function adminLoadLogs(){const {data,error}=await window.db.from("connect_admin_logs").select("*").order("created_at",{ascending:false}).limit(100);$("adminResults").innerHTML=error?`<p class="error">${window.escHtml(error.message)}</p>`:(data||[]).map(r=>`<div class="item">${esc(JSON.stringify(r))}</div>`).join("")||"No logs."}
 function closeModal(){$("modal").classList.add("hidden")}
-async function init(){if(SUPABASE_ANON_KEY.includes("PASTE_")){console.warn("Add Supabase Publishable key before using the app.");return}const {data,error}=await window.db.auth.getSession();if(error)console.error(error);if(data.session){me=data.session.user;await ensureProfile();showApp()}window.db.auth.onAuthStateChange(async(_event,session)=>{if(session&&!me){me=session.user;await ensureProfile();showApp()}else if(!session&&me){me=null;myProfile=null;$("appView").classList.add("hidden");$("authView").classList.remove("hidden");$("settingsTopBtn").classList.add("hidden")}})}
+async function init(){
+ if(SUPABASE_ANON_KEY.includes("PASTE_")){console.warn("Add Supabase Publishable key before using the app.");return;}
+ window.db.auth.onAuthStateChange(async(event,session)=>{
+  if(event==='INITIAL_SESSION')return;
+  if(session?.user&&!me){
+   const email=String(session.user.email||'');
+   if(!/^[^\\s@]+@gmail\\.com$/i.test(email)||!session.user.email_confirmed_at){setTimeout(()=>window.db.auth.signOut(),0);return;}
+   me=session.user;
+   try{await ensureProfile();showApp();}catch(error){console.error('[Bilal Connect] Sign-in profile setup failed:',error);toast('Profile load failed. Please retry.');}
+  }else if(!session&&me){
+   me=null;myProfile=null;window.__bcInitialLoadsUser=null;
+   $("appView").classList.add("hidden");$("authView").classList.remove("hidden");$("settingsTopBtn").classList.add("hidden");
+   const gate=$("bcStartupGate");if(gate)gate.hidden=true;
+  }
+ });
+}
 init();
 </script>
 
@@ -2361,17 +2414,7 @@ body.dark-mode .chat-compose{background:#111b21}
     }
   };
 
-  // Restore a valid session on app launch and keep the UI in sync after logout/login.
-  window.addEventListener('load', async function () {
-    try {
-      const { data, error } = await window.db.auth.getSession();
-      if (error) throw error;
-      if (data?.session?.user && !me) await finishSignIn(data.session.user);
-    } catch (error) {
-      console.error('Bilal Connect session restore:', error);
-      authMessage(error?.message || 'Session restore nahi ho saka.', true);
-    }
-  });
+  // The single startup gate below restores the persisted Supabase session.
 })();
 </script>
 
@@ -4868,10 +4911,15 @@ window.adminLoadUsers=async function(){
     const profiles={};(profilesResult.data||[]).forEach(p=>profiles[p.id]=p);
     const likes={};(likesResult.data||[]).forEach(x=>likes[x.post_id]=x);
     const summaries={};
-    await Promise.all(authorIds.map(async id=>{
-      const result=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
-      summaries[id]=result.error?{}:(result.data?.[0]||{});
-    }));
+    let summaryIndex=0;
+    const summaryWorkers=Array.from({length:Math.min(4,authorIds.length)},async()=>{
+      while(summaryIndex<authorIds.length){
+        const id=authorIds[summaryIndex++];
+        try{const result=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});summaries[id]=result.error?{}:(result.data?.[0]||{});}
+        catch(error){console.warn('Profile social summary request failed:',id,error);summaries[id]={};}
+      }
+    });
+    await Promise.all(summaryWorkers);
     $('feedList').innerHTML=rows.map(p=>{
       const profile=profiles[p.auth_user_id]||{};
       const summary=summaries[p.auth_user_id]||{};
@@ -5092,7 +5140,16 @@ window.adminLoadUsers=async function(){
     const media={};(mediaRes.data||[]).forEach(m=>(media[m.post_id]||=[]).push(m));
     const likes=Object.fromEntries((likesRes.data||[]).map(x=>[x.post_id,x]));
     const comments={};(commentsRes.data||[]).forEach(x=>comments[x.post_id]=(comments[x.post_id]||0)+1);
-    const summaries={};await Promise.all(authorIds.map(async id=>{const r=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});summaries[id]=r.error?{}:(r.data?.[0]||{});}));
+    const summaries={};
+    let summaryIndex=0;
+    const summaryWorkers=Array.from({length:Math.min(4,authorIds.length)},async()=>{
+      while(summaryIndex<authorIds.length){
+        const id=authorIds[summaryIndex++];
+        try{const result=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});summaries[id]=result.error?{}:(result.data?.[0]||{});}
+        catch(error){console.warn('Profile social summary request failed:',id,error);summaries[id]={};}
+      }
+    });
+    await Promise.all(summaryWorkers);
     const mediaHtml=p=>{
       let list=media[p.id]||[];
       if(!list.length&&p.media_url)list=[{media_url:p.media_url,media_type:p.media_type||'image'}];
@@ -5242,11 +5299,16 @@ window.adminLoadUsers=async function(){
     const media={};(mr.data||[]).forEach(m=>(media[m.post_id]||=[]).push(m));
     const likes=Object.fromEntries((lr.data||[]).map(x=>[x.post_id,x]));
     const comments={};(cr.data||[]).forEach(x=>comments[x.post_id]=(comments[x.post_id]||0)+1);
-    const summaries={};await Promise.all(authorIds.map(async id=>{
-      const r=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
-      if(r.error)console.warn('Profile social summary:',r.error.message);
-      summaries[id]=r.data?.[0]||{};
-    }));
+    const summaries={};
+    let summaryIndex=0;
+    const summaryWorkers=Array.from({length:Math.min(4,authorIds.length)},async()=>{
+      while(summaryIndex<authorIds.length){
+        const id=authorIds[summaryIndex++];
+        try{const r=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});if(r.error)console.warn('Profile social summary:',r.error.message);summaries[id]=r.data?.[0]||{};}
+        catch(error){console.warn('Profile social summary request failed:',error);summaries[id]={};}
+      }
+    });
+    await Promise.all(summaryWorkers);
     const mediaHtml=p=>{
       let arr=media[p.id]||[];
       if(!arr.length&&p.media_url)arr=[{media_url:p.media_url,media_type:p.media_type||'image'}];
@@ -6599,49 +6661,7 @@ window.adminLoadUsers=async function(){
 })();
 </script>
 
-<script id="bc-session-persistence-restore-v1">
-(() => {
-  'use strict';
-  let restoring = null;
-  const restoreSavedSession = () => {
-    if (restoring) return restoring;
-    restoring = (async () => {
-      try {
-        if (!window.db?.auth) return;
-        const { data, error } = await window.db.auth.getSession();
-        if (error) throw error;
-        const user = data?.session?.user;
-        if (user && !me) {
-          me = user;
-          await ensureProfile();
-          if (myProfile) {
-            showApp();
-            if (typeof setupCallListener === 'function') await setupCallListener();
-          }
-        }
-      } catch (error) {
-        console.error('[Bilal Connect] Saved login restore failed:', error);
-      } finally {
-        restoring = null;
-      }
-    })();
-    return restoring;
-  };
-  // Re-check persisted login after Android WebView recreates/resumes the page.
-  window.addEventListener('pageshow', restoreSavedSession);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') restoreSavedSession();
-  });
-  // Ask supported browsers/WebViews not to evict the origin's local storage.
-  try {
-    if (navigator.storage?.persist) navigator.storage.persist().then(granted => {
-      console.info('[Bilal Connect] Persistent origin storage:', granted ? 'granted' : 'not granted');
-    }).catch(() => {});
-  } catch (_) {}
-  if (document.readyState === 'complete') restoreSavedSession();
-  else window.addEventListener('load', restoreSavedSession, { once: true });
-})();
-</script>
+
 
 <style id="bc-settings-archive-ui">
 #page-archived .bc-archive-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 4px;border-bottom:1px solid var(--line)}
@@ -6788,7 +6808,7 @@ window.adminLoadUsers=async function(){
 })();
 </script>
 
-<style id="bc-startup-and-multiselect-v1">
+<style id="bc-startup-and-multiselect-v1-style">
 #bcChatBulkBar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px;margin:8px 0;border:1px solid var(--line);border-radius:12px}
 #bcChatBulkBar[hidden]{display:none}
 .bc-chat-pick{width:20px;height:20px;flex:0 0 20px;accent-color:#128c7e}
@@ -6885,7 +6905,7 @@ window.adminLoadUsers=async function(){
 })();
 </script>
 
-<style id="bc-inline-chat-actions-v1">
+<style id="bc-inline-chat-actions-v1-style">
 #chatList .bc-inline-actions{display:flex;flex-direction:column;gap:5px;align-items:stretch;margin-left:auto;flex:0 0 auto}
 #chatList .bc-inline-actions button{font-size:11px;line-height:1.15;padding:6px 8px;min-height:29px;border-radius:8px;white-space:nowrap}
 #chatList .bc-inline-actions .bc-lock-action{background:#e8f4f1;color:#075e54;border:1px solid #b7d8d0}
@@ -6920,7 +6940,7 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
 })();
 </script>
 
-<style id="bc-whatsapp-chat-sections-v1">
+<style id="bc-whatsapp-chat-sections-v1-style">
 #bcChatSections{display:flex;flex-direction:column;gap:12px;margin:10px 0}
 .bc-chat-section{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
 .bc-chat-section-head{display:flex;align-items:center;justify-content:space-between;padding:11px 13px;font-weight:700;background:rgba(18,140,126,.08)}
@@ -6982,9 +7002,8 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
   }catch(e){console.error('[Bilal Connect] Chat sections:',e);}
   finally{busy=false;}
  }
- const original=window.loadChatList;
- if(typeof original==='function')window.loadChatList=async function(){const result=await original.apply(this,arguments);await refreshSections();return result;};
- new MutationObserver(()=>{if(!busy)refreshSections();}).observe(host,{childList:true,subtree:true});
+ // The final chat-list wrapper invokes this once after the list has been rendered.
+ // Avoid a recursive database refresh on every DOM mutation; chat-list completion refreshes this section.
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshSections();});
  window.bcRefreshChatSections=refreshSections;
  setTimeout(refreshSections,500);
@@ -7048,7 +7067,7 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
 })();
 </script>
 
-<style id="bc-chat-folders-only-v1">
+<style id="bc-chat-folders-only-v1-style">
 #bcChatSections{display:flex!important;flex-direction:column;gap:6px;margin:8px 0 12px}
 #bcChatSections .bc-chat-section{border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;overflow:visible}
 #bcChatSections .bc-chat-section-head{cursor:pointer;border-radius:10px;padding:13px 14px;background:var(--soft,#f1f4f5);display:flex;justify-content:space-between;align-items:center}
@@ -7097,16 +7116,11 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
    row.classList.toggle('bc-hidden-special-chat',lockedKeys.has(k)||archivedKeys.has(k));
   });
  }
- const oldRefresh=window.bcRefreshChatSections;
- window.bcRefreshChatSections=async function(){if(typeof oldRefresh==='function')await oldRefresh();await hideSpecialFromMain();};
- const originalLoad=window.loadChatList;
- if(typeof originalLoad==='function')window.loadChatList=async function(){const result=await originalLoad.apply(this,arguments);await window.bcRefreshChatSections();return result;};
- new MutationObserver(()=>{hideSpecialFromMain();}).observe(host,{childList:true,subtree:true});
- hideSpecialFromMain();setInterval(hideSpecialFromMain,2500);
+ // Locked and archived visibility is reconciled once after the final chat-list refresh.
 })();
 </script>
 
-<style id="bc-remove-duplicate-chat-controls-v1">
+<style id="bc-remove-duplicate-chat-controls-v1-style">
 #bcChatBulkBar,#bcChatControlsMenu{display:none!important}
 </style>
 <script id="bc-remove-duplicate-chat-controls-v1">
@@ -7118,13 +7132,13 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
   document.querySelectorAll('[data-chat-control-menu],.bc-chat-controls-menu').forEach(x=>x.remove());
  }
  removeDuplicateControls();
- new MutationObserver(removeDuplicateControls).observe(document.body,{childList:true,subtree:true});
+ // One initial cleanup is enough; do not watch every document mutation.
 })();
 </script>
 
 
 <!-- Targeted fixes: single chat list, long-press selection, folder-only special chats, reliable auth gate -->
-<style id="bc-final-chat-fixes-v2">
+<style id="bc-final-chat-fixes-v2-style">
 #bcChatControlsButton,#bcChatControlsMenu,#bcChatBulkBar{display:none!important}
 #bcChatBulkBarV2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px;margin:8px 0;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 #bcChatBulkBarV2[hidden]{display:none!important}
@@ -7218,14 +7232,17 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
    const locks=lockMap(),entries=Object.keys(locks).map(k=>{
     const p=k.split('|');return p.length>=3&&p[0]===u.id?{kind:p[1],id:p.slice(2).join('|')}:null;
    }).filter(Boolean);
+   const directIds=entries.filter(x=>x.kind==='direct').map(x=>x.id),groupIds=entries.filter(x=>x.kind==='group').map(x=>x.id);
+   const [directResult,groupResult]=await Promise.all([
+    directIds.length?window.db.from('profiles').select('id,full_name,display_name,username,avatar_url').in('id',directIds):Promise.resolve({data:[],error:null}),
+    groupIds.length?window.db.from('groups').select('id,name').in('id',groupIds):Promise.resolve({data:[],error:null})
+   ]);
+   if(directResult.error)throw directResult.error;if(groupResult.error)throw groupResult.error;
+   const directById=new Map((directResult.data||[]).map(x=>[String(x.id),x])),groupById=new Map((groupResult.data||[]).map(x=>[String(x.id),x]));
    for(const x of entries){
-    let name='Chat',avatar='';
-    if(x.kind==='direct'){
-     const {data}=await window.db.from('profiles').select('id,full_name,display_name,username,avatar_url').eq('id',x.id).maybeSingle();
-     if(data){name=data.full_name||data.display_name||data.username||'Contact';avatar=typeof memberAvatar==='function'?memberAvatar(data):'';}
-    }else{
-     const {data}=await window.db.from('groups').select('id,name').eq('id',x.id).maybeSingle();if(data)name=data.name||'Group';
-    }
+    const record=x.kind==='direct'?directById.get(String(x.id)):groupById.get(String(x.id));
+    const name=x.kind==='direct'?(record?.full_name||record?.display_name||record?.username||'Contact'):(record?.name||'Group');
+    const avatar=x.kind==='direct'&&record&&typeof memberAvatar==='function'?memberAvatar(record):'';
     lockedBox.append(makeActionRow(x.kind,x.id,name,avatar,'Locked chat',(kind,id)=>{kind==='group'?window.openGroupChat(id):window.openDirectChat(id);}));
    }
    if(!entries.length)lockedBox.innerHTML='<div class="bc-section-empty">No locked chats</div>';
@@ -7255,8 +7272,7 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  const oldLoad=window.loadChatList;
  if(typeof oldLoad==='function')window.loadChatList=async function(){const r=await oldLoad.apply(this,arguments);paint();await window.bcRefreshChatSections();return r;};
  // Re-render folder list and hide archived/locked rows after every chat list refresh.
- const mo=new MutationObserver(()=>{host.querySelectorAll('.bc-inline-actions,.bc-chat-pick').forEach(n=>n.remove());hideSpecial();});
- mo.observe(host,{childList:true,subtree:true});
+ // The chat-list completion hook reconciles actions and visibility once.
  root?.querySelectorAll('.bc-chat-section').forEach(section=>{
   const head=section.querySelector('.bc-chat-section-head');
   if(head&&!head.dataset.bcV2Click){
@@ -7268,88 +7284,10 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  refreshFolders();
 })();
 </script>
-<script id="bc-auth-session-gate-v2">
-(function(){
- const auth=document.getElementById('authView'),app=document.getElementById('appView'),gate=document.getElementById('bcStartupGate');
- const showLogin=()=>{auth?.classList.remove('hidden');app?.classList.add('hidden');document.getElementById('settingsTopBtn')?.classList.add('hidden');if(gate)gate.hidden=true;};
- const showMain=()=>{auth?.classList.add('hidden');app?.classList.remove('hidden');if(gate)gate.hidden=true;};
- async function restore(){
-  try{
-   const {data,error}=await window.db.auth.getSession();if(error)throw error;
-   const user=data?.session?.user;
-   if(!user){showLogin();return;}
-   if(!/^[^\s@]+@gmail\.com$/i.test(String(user.email||''))||!user.email_confirmed_at){await window.db.auth.signOut();showLogin();return;}
-   me=user;
-   try{await window.ensureProfile();}catch(e){console.warn('Profile restore will retry after app opens:',e);}
-   try{if(typeof window.loadProfile==='function')await window.loadProfile();}catch(e){console.warn(e);}
-   window.showApp?.();showMain();
-   window.setupCallListener?.();
-  }catch(e){
-   console.error('Auth restore:',e);
-   // Do not send an existing session to Login merely because profile loading failed.
-   const {data}=await window.db.auth.getSession().catch(()=>({data:null}));
-   if(data?.session?.user){me=data.session.user;window.showApp?.();showMain();}
-   else showLogin();
-  }
- }
- if(document.readyState==='complete')restore();else window.addEventListener('load',restore,{once:true});
- window.db?.auth?.onAuthStateChange?.((_event,session)=>{if(session){me=session.user;}else{me=null;showLogin();}});
-})();
-</script>
 
 
-<script id="bc-web-fresh-login-native-persistent-v1">
-(function(){
- 'use strict';
- const native=()=>!!(window.Capacitor&&typeof window.Capacitor.isNativePlatform==='function'&&window.Capacitor.isNativePlatform());
- // Native APK deliberately keeps the existing Supabase persistent session.
- if(native()){
-   console.info('[Bilal Connect] Native app: persistent login retained.');
-   return;
- }
- // A real OAuth callback must be allowed to finish creating its new session.
- const params=new URLSearchParams(window.location.search);
- const hash=window.location.hash||'';
- const oauthCallback=params.has('code')||/access_token=|error_description=/.test(hash);
- if(oauthCallback){
-   console.info('[Bilal Connect] OAuth callback: preserving callback session.');
-   return;
- }
- // Browser website: require sign-in on every fresh page load.
- // This is local to the browser origin and does not touch the APK WebView storage.
- const auth=document.getElementById('authView');
- const app=document.getElementById('appView');
- const gate=document.getElementById('bcStartupGate');
- function requireLoginView(){
-   auth?.classList.remove('hidden');
-   app?.classList.add('hidden');
-   document.getElementById('settingsTopBtn')?.classList.add('hidden');
-   if(gate)gate.hidden=true;
- }
- async function clearBrowserSession(){
-   requireLoginView();
-   try{
-     if(window.db?.auth){
-       const {error}=await window.db.auth.signOut({scope:'local'});
-       if(error)throw error;
-     }
-   }catch(error){
-     console.error('[Bilal Connect] Could not clear browser-only session:',error);
-     // Never reveal an old authenticated browser session if local sign-out failed.
-     requireLoginView();
-   }
-   window.me=null;
-   window.myProfile=null;
-   requireLoginView();
-   console.info('[Bilal Connect] Browser session cleared; login required.');
- }
- if(document.readyState==='loading'){
-   document.addEventListener('DOMContentLoaded',clearBrowserSession,{once:true});
- }else{
-   clearBrowserSession();
- }
-})();
-</script>
+
+
 
 
 <script id="bc-native-startup-watchdog-v1">
