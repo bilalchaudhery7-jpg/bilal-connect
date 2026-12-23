@@ -938,3 +938,31 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 #bc-status-file-name{overflow-wrap:anywhere!important}
 #bc-status-form button[type=submit]:disabled{opacity:.65!important;cursor:wait!important}
 @media(max-width:480px){.bc-status-preview-item{width:88px!important}.bc-status-preview-item img,.bc-status-preview-item video{height:72px!important}}
+
+
+/* Mobile chat controls: keep the WhatsApp header and composer visible and compact. */
+#chat .chat-head{display:flex!important;align-items:center;gap:clamp(4px,1.2vw,10px);min-width:0;flex-wrap:nowrap;overflow:visible}
+#chat .chat-head>.grow{flex:1 1 auto;min-width:48px}
+#chat .chat-head>.grow strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bc-chat-actions{display:flex!important;align-items:center;justify-content:flex-end;gap:clamp(2px,.7vw,7px);flex:0 0 auto;max-width:none!important;flex-wrap:nowrap}
+#bc-chat-actions button{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;min-width:34px;min-height:38px;padding:5px 7px;font-size:18px;line-height:1;border:0;background:transparent;color:var(--ink);white-space:nowrap}
+#bc-chat-actions .bc-chat-favorite-button{font-size:18px;min-width:30px;width:30px;padding:3px}
+#bc-chat-menu{position:absolute;right:8px;top:58px;z-index:60;min-width:190px;padding:7px;background:#202c33;border:1px solid #39464e;border-radius:12px;box-shadow:0 8px 28px #0008}
+#bc-chat-menu button{display:flex!important;width:100%;justify-content:flex-start;min-height:40px;padding:9px 12px;font-size:14px;color:#e9edef}
+#composer{display:flex!important;align-items:center;gap:6px;min-width:0;padding:8px 10px;flex-wrap:nowrap;overflow:visible}
+#composer #message-input{flex:1 1 80px;min-width:0;width:10px;height:48px;padding:0 14px;border-radius:28px;font-size:15px}
+#composer button{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 38px;width:38px;min-width:38px;height:40px;padding:0;border-radius:50%;font-size:19px;line-height:1;white-space:nowrap}
+#composer button.hidden{display:none!important}
+#composer button[type=submit]{flex-basis:44px;width:44px;min-width:44px;height:44px;border-radius:50%;font-size:21px}
+#composer input[type=file]{display:none!important}
+@media(max-width:760px){
+ #chat .chat-head{padding:8px 9px;gap:3px}
+ #chat .chat-head>.grow{min-width:35px}
+ #bc-chat-actions{gap:0}
+ #bc-chat-actions button{min-width:30px;min-height:36px;padding:4px;font-size:17px}
+ #bc-chat-actions .bc-chat-favorite-button{min-width:27px;width:27px}
+ #composer{gap:4px;padding:7px 8px}
+ #composer button{flex-basis:32px;width:32px;min-width:32px;height:36px;font-size:17px}
+ #composer button[type=submit]{flex-basis:40px;width:40px;min-width:40px;height:40px}
+ #composer #message-input{height:44px;padding:0 11px;font-size:14px}
+}
