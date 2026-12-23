@@ -303,7 +303,7 @@ async function bcSendPush(recipientId,eventType,body="",extra={}){
 }
 function setMsg(id,t,bad=false){$(id).textContent=t;$(id).className="small "+(bad?"error":"success")}
 function go(p){document.querySelectorAll(".section").forEach(x=>x.classList.remove("active"));$("page-"+p).classList.add("active");document.querySelectorAll(".navbtn").forEach(x=>x.classList.toggle("active",x.dataset.page===p));const f={home:loadFeed,chats:loadChatList,contacts:loadContacts,groups:loadGroups,statuses:()=>window.loadStatuses(),notifications:loadNotifications,profile:loadProfile,admin:()=>{if(!isAdmin())toast("Admin access required");else adminLoadOverview()}};if(f[p])f[p]()}
-document.querySelectorAll(".navbtn").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
+document.querySelectorAll(".navbtn").forEach(b=>b.addEventListener("click",()=>window.go(b.dataset.page)));
 function showApp(){$("authView").classList.add("hidden");if($("adminNav"))$("adminNav").style.display=isAdmin()?"block":"none";$("appView").classList.remove("hidden");$("settingsTopBtn").classList.remove("hidden");$("topUser").textContent=myProfile?.full_name||currentPhone()||"";$("miniName").textContent=myProfile?.full_name||"User";$("miniPhone").textContent=currentPhone()||"";$("miniAvatar").textContent=(myProfile?.full_name||"B").slice(0,1).toUpperCase();if(myProfile?.avatar_url)$("miniAvatar").style.backgroundImage=`url("${esc(myProfile.avatar_url)}")`;go("home");loadProfile();loadNotifications();window.loadStatuses()}
 function normalizePhone(value){let p=String(value||"").replace(/[\s()-]/g,"");if(p.startsWith("00"))p="+"+p.slice(2);if(!p.startsWith("+"))p="+"+p.replace(/^0+/,"");if(!/^\+[1-9]\d{7,14}$/.test(p))throw new Error("Phone number country code ke sath likhein, misal: +923001234567");return p}
 // Internal email-shaped identity lets Supabase Email/Password Auth authenticate a phone number without SMS.
@@ -2135,14 +2135,28 @@ body.dark-mode .chat-compose{background:#111b21}
 
     // Keep the chat page usable on narrow screens and restore the list with Back.
   window.backToChatList=function(){document.querySelector('.whatsapp-chat-shell')?.classList.remove('mobile-chat-open');};
-  window.go=function(page){
-    document.querySelectorAll('.section').forEach(x=>x.classList.remove('active'));
+  const bcPageLoads=new Map();
+  window.go=async function(page){
     const section=$('page-'+page);if(!section)return;
+    document.querySelectorAll('.section').forEach(x=>x.classList.remove('active'));
     section.classList.add('active');
     document.querySelectorAll('.navbtn[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
     if(page!=='chats')document.querySelector('.whatsapp-chat-shell')?.classList.remove('mobile-chat-open');
-    const loaders={home:loadFeed,chats:loadChatList,contacts:loadContacts,groups:loadGroups,statuses:loadStatuses,profile:loadProfile,notifications:loadNotifications,admin:()=>{if(isAdmin())adminLoadOverview();else toast('Admin access required');}};
-    if(loaders[page])loaders[page]();
+    const loaders={home:window.loadFeed||loadFeed,chats:window.loadChatList,contacts:window.loadContacts,groups:window.loadGroups,statuses:window.loadStatuses,profile:window.loadProfile,notifications:window.loadNotifications,admin:()=>{if(isAdmin())adminLoadOverview();else toast('Admin access required');},archived:window.loadArchivedChats,settings:window.bcUpdateSettingsSummary};
+    const loader=loaders[page];if(typeof loader!=='function')return;
+    if(bcPageLoads.has(page))return bcPageLoads.get(page);
+    const hosts={chats:'chatList',contacts:'contactsList',groups:'groupsList',statuses:'statusList',notifications:'notificationList'};
+    const host=$(hosts[page]||'');
+    const task=(async()=>{
+      try{
+        await Promise.race([Promise.resolve().then(()=>loader()),new Promise((_,reject)=>setTimeout(()=>reject(new Error('This section is taking too long. Check your connection and tap Retry.')),12000))]);
+      }catch(error){
+        console.error('[Bilal Connect] Page load failed:',page,error);
+        if(host)host.innerHTML='<div class="empty error">'+esc(error?.message||'Page load failed.')+'<button type="button" class="secondary" style="margin-top:8px" onclick="window.go(\''+page+'\')">Retry</button></div>';
+        else toast('Page load error: '+(error?.message||error));
+      }finally{bcPageLoads.delete(page);}
+    })();
+    bcPageLoads.set(page,task);return task;
   };
 
   // Do not pretend unsupported browser permissions are active.
@@ -5288,7 +5302,7 @@ window.adminLoadUsers=async function(){
   window.loadStatuses=async function(){
     if(!window.me)return;
     const host=$('statusList');
-    const {data:statuses,error}=await db.from('statuses').select('*,profiles:user_id(full_name,display_name,username,avatar_url)').order('created_at',{ascending:false}).limit(100);
+    const {data:statuses,error}=await db.from('statuses').select('*,profiles:user_id(full_name,display_name,username,avatar_url)').gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(100);
     if(error){host.innerHTML='<div class="empty error">'+esc(error.message)+'</div>';return;}
     if(!statuses?.length){host.innerHTML='<div class="empty">No active statuses. Apna pehla status share karein.</div>';return;}
     const ids=statuses.map(s=>Number(s.id));
@@ -6995,8 +7009,7 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
   }catch(e){console.error('[Bilal Connect] Chat sections:',e);}
   finally{busy=false;}
  }
- const original=window.loadChatList;
- if(typeof original==='function')window.loadChatList=async function(){const result=await original.apply(this,arguments);await refreshSections();return result;};
+ // Avoid a second loadChatList wrapper; folder refresh is handled once by the final wrapper.
  new MutationObserver(()=>{if(!busy)refreshSections();}).observe(host,{childList:true,subtree:true});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshSections();});
  window.bcRefreshChatSections=refreshSections;
@@ -7108,8 +7121,7 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  }
  const oldRefresh=window.bcRefreshChatSections;
  window.bcRefreshChatSections=async function(){if(typeof oldRefresh==='function')await oldRefresh();await hideSpecialFromMain();};
- const originalLoad=window.loadChatList;
- if(typeof originalLoad==='function')window.loadChatList=async function(){const result=await originalLoad.apply(this,arguments);await window.bcRefreshChatSections();return result;};
+ // Avoid another loadChatList wrapper; the final wrapper refreshes folders once.
  new MutationObserver(()=>{hideSpecialFromMain();}).observe(host,{childList:true,subtree:true});
  hideSpecialFromMain();
 })();

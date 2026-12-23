@@ -2,11 +2,7 @@
 name: Build Bilal Connect APK
 
 on:
-  # Build this isolated fix branch after the no-APK validation workflow passes.
-  push:
-    branches:
-      - main
-      - fix/full-post-share-and-user-groups
+  # APK builds are manual only; website fixes must never trigger an APK build.
   workflow_dispatch:
 
 permissions:
