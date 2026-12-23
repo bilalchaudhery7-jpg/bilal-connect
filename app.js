@@ -239,10 +239,12 @@ async function loadMessages(){
    const mime=btn.dataset.type&&btn.dataset.type!=='application/octet-stream'?btn.dataset.type:(el.tagName==='IMG'?'image/jpeg':el.tagName==='VIDEO'?'video/mp4':'audio/webm');
    const url=URL.createObjectURL(new Blob([plain],{type:mime}));
    el.controls=el.tagName!=='IMG';el.preload='metadata';el.src=url;el.dataset.objectUrl=url;el.load();
+   // Keep the original download as a fallback only; normal media plays inline like WhatsApp.
+   btn.hidden=true;
    el.classList.remove('bc-media-loading');
    if(el.tagName==='AUDIO'){el.setAttribute('playsinline','');el.volume=1;}
   }catch(e){
-   console.warn('Inline media preview failed',e);el.classList.remove('bc-media-loading');
+   console.warn('Inline media preview failed',e);el.classList.remove('bc-media-loading');btn.hidden=false;
    let note=wrap.querySelector('[data-preview-error]');
    if(!note){note=document.createElement('small');note.dataset.previewError='1';note.className='bc-media-error';wrap.insertBefore(note,btn);}
    note.textContent='Media preview failed: '+(e.message||'file unavailable')+'. Download original to open it.';
