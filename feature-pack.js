@@ -264,7 +264,7 @@
       const content = await decryptStatus(status);
       const { data: profile } = await db().from('bc_profiles').select('display_name,username').eq('user_id', status.user_id).maybeSingle();
       if (status.user_id !== me.id) {
-        await db().from('bc_status_views').upsert({ status_id: status.id, viewer_id: me.id }, { onConflict: 'status_id,viewer_id', ignoreDuplicates: true });
+        await db().from('bc_status_views').insert({ status_id: status.id, viewer_id: me.id });
       }
       let views = '';
       if (status.user_id === me.id) {
