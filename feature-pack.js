@@ -702,8 +702,14 @@
       $('bc-end-call').addEventListener('click', () => void closeCall(true));
     }
   };
+  // Expose a guarded, repeatable initializer so the main app can recover controls
+  // after cached-script restores, authentication, or a conversation DOM update.
+  window.BC_ENSURE_CHAT_CONTROLS = () => {
+    try { addControls(); return true; }
+    catch (error) { console.error('[BC chat controls mount]', error); return false; }
+  };
   window.addEventListener('bc:conversation-opened',event=>{
-    addControls();
+    window.BC_ENSURE_CHAT_CONTROLS?.();
     void syncChatActionButtons();
     const openedId=event.detail?.conversationId||currentConversation();if(openedId)void showChatLock(openedId);
     const button=$('bc-add-group-members');
@@ -716,7 +722,7 @@
       const sessionUser = window.BC_USER || await getUser();
       if (sessionUser) me = sessionUser;
       if (!me) return;
-      addControls();
+      window.BC_ENSURE_CHAT_CONTROLS?.();
       await loadStatuses();
     } catch (error) {
       console.warn('[BC status restore]', error);
@@ -727,11 +733,11 @@
   const init = async () => {
     await getUser();
     if (me) {
-      addControls();
+      window.BC_ENSURE_CHAT_CONTROLS?.();
       await ensureCallSubscription();
       await loadStatuses();
     }
-    const observer = new MutationObserver(() => { if (me) addControls(); });
+    const observer = new MutationObserver(() => { if (me) window.BC_ENSURE_CHAT_CONTROLS?.(); });
     observer.observe(document.body, { childList: true, subtree: true });
     window.addEventListener('online', () => {
       if (me && !window.BC_ACTIVE_CALL_CHANNEL) void ensureCallSubscription();
@@ -739,7 +745,7 @@
     db().auth.onAuthStateChange(async (_event, session) => {
       me = session?.user || null;
       if (me) {
-        addControls();
+        window.BC_ENSURE_CHAT_CONTROLS?.();
         await ensureCallSubscription();
       } else {
         await closeCall(false);
