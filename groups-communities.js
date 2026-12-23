@@ -19,4 +19,16 @@ async function joinInvite(){const code=new URLSearchParams(location.search).get(
 document.addEventListener('click',e=>{const g=e.target.closest('#bc-new-group'),c=e.target.closest('#bc-create-community'),m=e.target.closest('[data-menu-action]');if(g){e.preventDefault();e.stopImmediatePropagation();createGroup()}else if(c){e.preventDefault();e.stopImmediatePropagation();createCommunity()}else if(m?.dataset.menuAction==='new-group'){e.preventDefault();e.stopImmediatePropagation();createGroup()}else if(m?.dataset.menuAction==='new-community'){e.preventDefault();e.stopImmediatePropagation();document.querySelector('[data-view="communities"]')?.click();loadCommunities()}},true);
 document.querySelector('[data-view="communities"]')?.addEventListener('click',()=>setTimeout(loadCommunities,80));
 db().auth.onAuthStateChange((_e,s)=>{me=s?.user||null;if(me)setTimeout(joinInvite,500)});window.BC_LOAD_COMMUNITIES=loadCommunities;window.addEventListener('load',()=>{user().then(()=>{if(me)joinInvite()})});
+
+const decorateGroupPhotos=async()=>{
+ if(!me)return;
+ const rows=[...document.querySelectorAll('#side-list [data-conv]')];
+ const ids=rows.map(x=>x.dataset.conv);if(!ids.length)return;
+ const r=await db().from('bc_conversations').select('id,kind,group_avatar_path').in('id',ids).eq('kind','group');
+ for(const c of r.data||[]){if(!c.group_avatar_path)continue;const signed=await db().storage.from('bc-profile-media').createSignedUrl(c.group_avatar_path,3600);const url=signed.data?.signedUrl;if(!url)continue;const row=rows.find(x=>x.dataset.conv===c.id),av=row?.querySelector('.avatar');if(av)av.innerHTML='<img src="'+esc(url)+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">';}
+ const active=window.BC_ACTIVE_CONVERSATION;if(active){const c=(r.data||[]).find(x=>x.id===active);if(c?.group_avatar_path){const signed=await db().storage.from('bc-profile-media').createSignedUrl(c.group_avatar_path,3600);if(signed.data?.signedUrl&&$('peer-avatar'))$('peer-avatar').innerHTML='<img src="'+esc(signed.data.signedUrl)+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">';}}
+};
+const side=$('side-list');if(side)new MutationObserver(()=>{clearTimeout(decorateGroupPhotos.timer);decorateGroupPhotos.timer=setTimeout(()=>void decorateGroupPhotos(),120)}).observe(side,{childList:true,subtree:true});
+document.addEventListener('click',e=>{if(e.target.closest('[data-conv]'))setTimeout(()=>void decorateGroupPhotos(),250)},true);
+
 })();
