@@ -10,7 +10,7 @@
     const supplied = String(file?.type || '').toLowerCase();
     if (supplied && supplied !== 'application/octet-stream') return supplied;
     const ext = String(file?.name || '').toLowerCase().split('.').pop();
-    return ({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',avif:'image/avif',heic:'image/heic',heif:'image/heif',mp4:'video/mp4',m4v:'video/mp4',webm:'video/webm',mov:'video/quicktime',ogv:'video/ogg',3gp:'video/3gpp',mkv:'video/x-matroska',mp3:'audio/mpeg',m4a:'audio/mp4',ogg:'audio/ogg',opus:'audio/ogg',wav:'audio/wav',pdf:'application/pdf',txt:'text/plain'})[ext] || supplied || 'application/octet-stream';
+    return ({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',avif:'image/avif',heic:'image/heic',heif:'image/heif',mp4:'video/mp4',m4v:'video/mp4',webm:'video/webm',mov:'video/quicktime',ogv:'video/ogg','3gp':'video/3gpp',mkv:'video/x-matroska',mp3:'audio/mpeg',m4a:'audio/mp4',ogg:'audio/ogg',opus:'audio/ogg',wav:'audio/wav',pdf:'application/pdf',txt:'text/plain'})[ext] || supplied || 'application/octet-stream';
   };
 
   const toast = message => {
