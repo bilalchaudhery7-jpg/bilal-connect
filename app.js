@@ -52,7 +52,7 @@ async function loadPrivacySettings(){
  $('about-visibility').value=s?.about_visibility||'contacts';
  $('notifications-enabled').checked=s?.notifications_enabled??true;
  $('chat-wallpaper').value=s?.chat_wallpaper||'default';
- $('lock-pin-state').textContent=s?.lock_pin_hash?'A screen lock PIN is currently set.':'No screen lock PIN is set.';
+ $('lock-pin-state').textContent=s?.lock_pin_hash?'A screen lock PIN is currently set.':'No screen lock PIN is set.';$('settings-account-email').textContent=user.email||'';
  $('lock-pin').value='';
  msg.textContent='All settings loaded.';
 }
@@ -86,7 +86,7 @@ $('privacy-form').addEventListener('submit',async e=>{
 function msgToast(message){const node=$('toast');if(node){node.textContent=message;node.classList.add('show');setTimeout(()=>node.classList.remove('show'),2500)}}
 $('remove-lock-pin').addEventListener('click',async()=>{
  if(!user)return;
- const {error}=await db.from('bc_user_settings').upsert({user_id:user.id,lock_pin_hash:null,lock_pin_salt:null,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+ const {error}=await db.from('bc_user_settings').update({lock_pin_hash:null,lock_pin_salt:null,updated_at:new Date().toISOString()}).eq('user_id',user.id);
  if(error){$('settings-message').textContent=error.message;return}
  $('lock-pin-state').textContent='No screen lock PIN is set.';$('settings-message').textContent='Screen lock PIN removed.';
 });
