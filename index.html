@@ -7516,3 +7516,20 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  console.info('[Bilal Connect] Navigation hardening active.');
 })();
 </script>
+
+
+<script id="bilal-e2ee-fail-closed-final">
+(() => {
+  const blocked = (kind) => {
+    try { window.toast?.('Security lock: verified E2EE abhi ready nahi. ' + kind + ' send nahi hua.'); } catch (_) {}
+    console.warn('[Bilal Connect] Blocked legacy plaintext path:', kind);
+    return false;
+  };
+  window.BC_E2EE_READY = false;
+  window.sendMessage = async function(){ return blocked('Message'); };
+  window.sendChatAttachment = async function(input){ if(input) input.value=''; return blocked('Attachment'); };
+  window.toggleVoiceRecording = async function(){ return blocked('Voice message'); };
+  window.editMessage = async function(){ return blocked('Message edit'); };
+  window.deleteMessage = async function(){ return blocked('Message delete'); };
+})();
+</script>
