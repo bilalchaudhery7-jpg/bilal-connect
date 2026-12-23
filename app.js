@@ -12,10 +12,10 @@ async function requestPushOnSignup(){try{if(window.Capacitor?.isNativePlatform?.
 function onlyGmail(v){return /^[a-z0-9._%+-]+@gmail\.com$/i.test(v)}
 function showAuth(){user=null;window.BC_USER=null;window.BC_ACTIVE_CONVERSATION=null;$('app').classList.add('hidden');$('auth').classList.remove('hidden')}
 function showApp(){ window.BC_USER=user;window.BC_REFRESH_SIDEBAR=loadSidebar;$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('my-email').textContent=user.email||'';$('my-name').textContent=profile?.display_name||user.email.split('@')[0];$('my-handle').textContent='@'+(profile?.username||'member');$('my-avatar').textContent=($('my-name').textContent[0]||'B').toUpperCase();$('top-profile-name').textContent=$('my-name').textContent;$('top-profile-handle').textContent=$('my-handle').textContent;$('top-profile-avatar').textContent=$('my-avatar').textContent;loadSidebar();window.dispatchEvent(new Event('bc:authenticated')); }
-async function ensureProfile(){const {data,error}=await db.from('bc_profiles').select('*').eq('user_id',user.id).maybeSingle();if(error)throw error;if(data){profile=data;return}
+async function ensureProfile(){const {data,error}=await db.rpc('bc_get_profile',{p_user_id:user.id});if(error)throw error;const existing=Array.isArray(data)?data[0]:data;if(existing){profile=existing;return}
  const base=(user.user_metadata?.full_name||user.email.split('@')[0]).replace(/[^a-z0-9_]/gi,'').slice(0,18)||'member';
  const row={user_id:user.id,display_name:user.user_metadata?.full_name||user.email.split('@')[0],username:base+'_'+user.id.slice(0,5).toLowerCase(),about:''};
- const r=await db.from('bc_profiles').upsert(row,{onConflict:'user_id'}).select().single();if(r.error)throw r.error;profile=r.data;}
+ const r=await db.from('bc_profiles').upsert(row,{onConflict:'user_id'});if(r.error)throw r.error;profile={...row};}
 function authTabs(){document.querySelectorAll('[data-auth-tab]').forEach(b=>b.onclick=()=>{authMode=b.dataset.authTab;document.querySelectorAll('[data-auth-tab]').forEach(x=>x.classList.toggle('active',x===b));$('name-wrap').classList.toggle('hidden',authMode!=='signup');$('auth-submit').textContent=authMode==='signup'?'Create account':'Login';$('password').autocomplete=authMode==='signup'?'new-password':'current-password';setAuthMessage('')})}
 $('auth-form').addEventListener('submit',async e=>{e.preventDefault();const email=$('email').value.trim().toLowerCase(),password=$('password').value;if(!onlyGmail(email))return setAuthMessage('Please use a Gmail address ending in @gmail.com.',true);$('auth-submit').disabled=true;setAuthMessage('Please wait…');try{if(authMode==='signup'){const {data,error}=await db.auth.signUp({email,password,options:{data:{full_name:$('display-name').value.trim()},emailRedirectTo:location.origin+location.pathname}});if(error)throw error;if(data.session){user=data.user;await ensureProfile();await setupDevice();await requestPushOnSignup();showApp()}else setAuthMessage('Account created. Verify your Gmail inbox, then log in.')}else{const {data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;user=data.user;await ensureProfile();await setupDevice();showApp()}}catch(err){setAuthMessage(err.message||'Authentication failed',true)}finally{$('auth-submit').disabled=false}});
 $('google-login').onclick=async()=>{try{setAuthMessage('Opening Google…');const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:'select_account'}}});if(error)throw error}catch(e){setAuthMessage(e.message,true)}};
@@ -40,11 +40,12 @@ async function loadPrivacySettings(){
  const msg=$('settings-message');msg.textContent='Loading…';
  const [{data:s,error},{data:p, error:pe}]=await Promise.all([
   db.from('bc_user_settings').select('*').eq('user_id',user.id).maybeSingle(),
-  db.from('bc_profiles').select('display_name,about').eq('user_id',user.id).maybeSingle()
+  db.rpc('bc_get_profile',{p_user_id:user.id})
  ]);
  if(error||pe){msg.textContent=(error||pe).message;return}
- $('settings-display-name').value=p?.display_name||'';
- $('settings-about').value=p?.about||'';
+ const ownProfile=Array.isArray(p)?p[0]:p;
+ $('settings-display-name').value=ownProfile?.display_name||'';
+ $('settings-about').value=ownProfile?.about||'';
  $('read-receipts').checked=s?.read_receipts_enabled??true;
  $('online-visibility').value=s?.online_visibility||'contacts';
  $('last-seen').value=s?.last_seen_visibility||'contacts';
