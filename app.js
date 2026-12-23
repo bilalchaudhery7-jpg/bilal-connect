@@ -140,14 +140,14 @@ async function searchPeople(){
  const root=$('people-results');
  if(!q){root.innerHTML='<div class="empty">Enter the exact Gmail address, then tap Find account.</div>';return}
  if(!onlyGmail(q)){root.innerHTML='<div class="empty">Please enter a valid Gmail address ending in @gmail.com.</div>';return}
- root.innerHTML='<div class="empty">Checking verified Gmail account and discovery privacy…</div>';
+ root.innerHTML='<div class="empty">Checking your verified Gmail and searching the exact address…</div>';
  const result=await db.rpc('bc_find_user_by_email',{p_email:q});
  if(result.error){root.innerHTML='<div class="empty">Search failed: '+escapeHTML(result.error.message)+'</div>';return}
  const {data:contacts,error:contactsError}=await db.from('bc_contacts').select('contact_id').eq('user_id',user.id);
  if(contactsError){root.innerHTML='<div class="empty">'+escapeHTML(contactsError.message)+'</div>';return}
  const ids=new Set((contacts||[]).map(x=>x.contact_id));
  const data=(result.data||[]).filter(p=>!ids.has(p.user_id));
- root.innerHTML=data.map(p=>'<article class="bc-person-card"><button type="button" class="bc-profile-open" data-open-profile="'+p.user_id+'"><span class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</span><span class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small></span></button><div class="bc-person-actions"><button type="button" class="primary" data-add-contact="'+p.user_id+'">＋ Add to saved contacts</button></div></article>').join('')||'<div class="empty">No discoverable account found for this Gmail. Ask the person to sign in, open Settings → Contact discovery, turn on “Find me by Gmail”, and save their settings. Then search again.</div>';
+ root.innerHTML=data.map(p=>'<article class="bc-person-card"><button type="button" class="bc-profile-open" data-open-profile="'+p.user_id+'"><span class="bc-person-avatar">'+escapeHTML((p.display_name||p.username||'P')[0].toUpperCase())+'</span><span class="bc-person-details"><strong>'+escapeHTML(p.display_name||p.username)+'</strong><small>@'+escapeHTML(p.username||'')+'</small></span></button><div class="bc-person-actions"><button type="button" class="primary" data-add-contact="'+p.user_id+'">＋ Add to saved contacts</button></div></article>').join('')||'<div class="empty">No account found for this exact Gmail. Make sure the address is correct and the other account has completed Gmail verification.</div>';
 }
 async function loadMyContacts(){
  const root=$('people-results');root.innerHTML='<div class="empty">Loading your saved contacts…</div>';
