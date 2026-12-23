@@ -537,9 +537,12 @@
     if (error) { root.textContent = error.message; return; }
     const ids = (memberships || []).map(x => x.conversation_id);
     if (!ids.length) { root.innerHTML = '<p class="muted">No calls yet. Start an audio or video call from a chat.</p>'; return; }
-    const { data: calls, error: callError } = await db().from('bc_call_sessions').select('id,conversation_id,call_type,status,created_at,started_at,ended_at').in('conversation_id',ids).order('created_at',{ascending:false}).limit(100);
+    const { data: hiddenRows, error: hiddenError } = await db().from('bc_user_hidden_calls').select('call_id').eq('user_id',me.id);
+    if (hiddenError) { root.textContent = hiddenError.message; return; }
+    const hiddenIds = new Set((hiddenRows||[]).map(x=>x.call_id));
+    const { data: calls, error: callError } = await db().from('bc_call_sessions').select('id,conversation_id,call_type,status,created_at,started_at,ended_at').in('conversation_id',ids).order('created_at',{ascending:false}).limit(200);
     if (callError) { root.textContent = callError.message; return; }
-    const rows=calls||[];
+    const rows=(calls||[]).filter(x=>!hiddenIds.has(x.id)).slice(0,100);
     const convIds = [...new Set(rows.map(x => x.conversation_id))];
     const { data: conversations } = convIds.length ? await db().from('bc_conversations').select('id,title,kind').in('id',convIds) : {data:[]};
     const titles = new Map((conversations || []).map(x => [x.id,x.title || (x.kind==='group'?'Community call':'Direct call')]));
