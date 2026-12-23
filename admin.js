@@ -9,7 +9,7 @@
     ['welcome','chat','people-view','status-view','settings-view'].forEach(id=>$(id)?.classList.add('hidden'));
     $('admin-view')?.classList.remove('hidden');
     document.querySelector('.workspace')?.classList.remove('chat-open');
-    document.querySelectorAll('[data-view]').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('[data-view]').forEach(b=>b.classList.remove('active'));$('bc-admin-nav')?.classList.add('active');
     $('side-title').textContent='Admin dashboard';
     $('side-list').innerHTML='<div class="empty">Admin tools are open in the main panel.</div>';
     void loadAll();
@@ -23,7 +23,7 @@
   async function loadStats(){
     const {data,error}=await db().rpc('bc_admin_overview');
     if(error)throw error;
-    const labels=[['users','Users'],['devices','Active devices'],['conversations','Chats'],['messages','Encrypted messages'],['open_reports','Open reports'],['resolved_reports','Resolved']];
+    const labels=[['users','Users'],['devices','Active devices'],['conversations','Chats'],['groups','Communities'],['messages','Encrypted messages'],['statuses','Active statuses'],['calls','Calls'],['open_reports','Open reports'],['resolved_reports','Resolved']];
     $('bc-admin-stats').innerHTML=labels.map(([k,label])=>'<div class="bc-admin-stat"><strong>'+Number(data?.[k]||0).toLocaleString()+'</strong><small>'+label+'</small></div>').join('');
   }
   async function loadReports(){
@@ -37,9 +37,24 @@
     if(error)throw error;
     $('bc-admin-users').innerHTML=(data||[]).map(u=>'<article class="bc-admin-user"><div class="meta"><strong>'+esc(u.display_name)+'</strong><small>@'+esc(u.username||'')+' · Joined '+new Date(u.created_at).toLocaleDateString()+'</small></div></article>').join('')||'<div class="bc-admin-empty">No matching users.</div>';
   }
+  async function loadGroups(){
+    const {data,error}=await db().rpc('bc_admin_list_groups',{p_limit:100});
+    if(error)throw error;
+    $('bc-admin-groups').innerHTML=(data||[]).map(g=>'<article class="bc-admin-user"><div class="meta"><strong>'+esc(g.title)+'</strong><small>Owner '+esc(g.creator_name)+' · '+Number(g.members||0)+' members · '+new Date(g.created_at).toLocaleDateString()+'</small></div></article>').join('')||'<div class="bc-admin-empty">No communities yet.</div>';
+  }
+  async function loadStatuses(){
+    const {data,error}=await db().rpc('bc_admin_list_statuses',{p_limit:100});
+    if(error)throw error;
+    $('bc-admin-statuses').innerHTML=(data||[]).map(s=>'<article class="bc-admin-user"><div class="meta"><strong>'+esc(s.owner_name)+' · '+esc(s.media_type)+'</strong><small>Audience '+esc(s.audience)+' · '+new Date(s.created_at).toLocaleString()+' · expires '+new Date(s.expires_at).toLocaleString()+(s.shared_status_id?' · original post shared':'')+'</small></div></article>').join('')||'<div class="bc-admin-empty">No statuses found.</div>';
+  }
+  async function loadCalls(){
+    const {data,error}=await db().rpc('bc_admin_list_calls',{p_limit:100});
+    if(error)throw error;
+    $('bc-admin-calls').innerHTML=(data||[]).map(c=>'<article class="bc-admin-user"><div class="meta"><strong>'+esc(c.call_type)+' · '+esc(c.status)+'</strong><small>'+esc(c.initiator_name)+' · '+new Date(c.created_at).toLocaleString()+'</small></div></article>').join('')||'<div class="bc-admin-empty">No calls found.</div>';
+  }
   async function loadAll(){
     if(!enabled)return;
-    try{await Promise.all([loadStats(),loadReports(),loadUsers($('bc-admin-user-search')?.value||'')])}
+    try{await Promise.all([loadStats(),loadReports(),loadUsers($('bc-admin-user-search')?.value||''),loadGroups(),loadStatuses(),loadCalls()])}
     catch(e){toast('Admin data could not load: '+e.message)}
   }
   function init(){
