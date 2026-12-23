@@ -6623,9 +6623,9 @@ window.adminLoadUsers=async function(){
  function escText(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
  function showPage(p){if(typeof window.go==='function')window.go(p)}
  window.archiveCurrentChat=async function(){
-  if(!window.me||!window.activeChat)return toast('Pehle chat select karein.');
-  const chat=window.activeChat;
-  const payload={user_id:window.me.id,chat_type:chat.type,chat_id:String(chat.id),is_archived:true};
+  const uid=(typeof me!=='undefined'&&me)||window.me;const chat=(typeof activeChat!=='undefined'&&activeChat)||window.activeChat;
+  if(!uid||!chat)return toast('Pehle chat select karein.');window.me=uid;window.activeChat=chat;
+  const payload={user_id:uid.id,chat_type:chat.type,chat_id:String(chat.id),is_archived:true,updated_at:new Date().toISOString()};
   const {error}=await window.db.from('chat_preferences').upsert(payload,{onConflict:'user_id,chat_type,chat_id'});
   if(error)return toast('Archive nahi hui: '+error.message);
   toast('Chat Archived');
@@ -6635,9 +6635,9 @@ window.adminLoadUsers=async function(){
   await loadArchivedChats();
  };
  window.loadArchivedChats=async function(){
-  const host=$id('bcArchivedList');if(!host||!window.me)return;
+  const host=$id('bcArchivedList');const uid=(typeof me!=='undefined'&&me)||window.me;if(!host||!uid)return;window.me=uid;
   host.innerHTML='<div class="empty">Loading archived chats…</div>';
-  const {data:prefs,error}=await window.db.from('chat_preferences').select('chat_type,chat_id,is_archived,updated_at').eq('user_id',window.me.id).eq('is_archived',true).order('updated_at',{ascending:false});
+  const {data:prefs,error}=await window.db.from('chat_preferences').select('chat_type,chat_id,is_archived,updated_at').eq('user_id',uid.id).eq('is_archived',true).order('updated_at',{ascending:false});
   if(error){host.innerHTML='<p class="error">Could not load archived chats: '+escText(error.message)+'</p>';return}
   if(!prefs||!prefs.length){host.innerHTML='<div class="empty">No archived chats yet. Open a chat and tap the 📦 button to archive it.</div>';return}
   const directIds=[...new Set(prefs.filter(x=>x.chat_type==='direct').map(x=>String(x.chat_id)))];
@@ -6651,16 +6651,17 @@ window.adminLoadUsers=async function(){
   }).join('');
  };
  window.restoreArchivedChat=async function(kind,id){
-  const {error}=await window.db.from('chat_preferences').upsert({user_id:window.me.id,chat_type:kind,chat_id:String(id),is_archived:false},{onConflict:'user_id,chat_type,chat_id'});
+  const uid=(typeof me!=='undefined'&&me)||window.me;if(!uid)return toast('Please log in again.');window.me=uid;
+  const {error}=await window.db.from('chat_preferences').upsert({user_id:uid.id,chat_type:kind,chat_id:String(id),is_archived:false,updated_at:new Date().toISOString()},{onConflict:'user_id,chat_type,chat_id'});
   if(error)return toast('Restore failed: '+error.message);
   toast('Chat restored to main list');await loadArchivedChats();await loadChatList();
  };
  window.openArchivedChat=function(kind,id,name){
-  window.activeChat={type:kind,id:kind==='group'?Number(id):id,name:name};
+  const chat={type:kind,id:kind==='group'?Number(id):id,name:name};activeChat=chat;window.activeChat=chat;
   if($id('chatTitle'))$id('chatTitle').textContent=name;
   showPage('chats');
   if(typeof window.loadMessages==='function')window.loadMessages();
-  if(typeof window.subscribeChat==='function')window.subscribeChat();
+  if(typeof subscribeChat==='function')subscribeChat();
   document.querySelector('.whatsapp-chat-shell')?.classList.add('mobile-chat-open');
  };
  window.bcRequestNotificationPermission=async function(){
