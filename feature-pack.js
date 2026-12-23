@@ -148,6 +148,27 @@
       if (session?.status === 'ringing') await handleSignal(row);
     }
   };
+  const addGroupMembers = async () => {
+    const id=currentConversation();
+    if(!id) return toast('Open a group first.');
+    const {data:group,error:groupError}=await db().from('bc_conversations').select('id,kind,title').eq('id',id).single();
+    if(groupError)throw groupError;
+    if(group.kind!=='group')return toast('Open a group chat to add members.');
+    const names=prompt('Enter saved contact usernames separated by commas (without @):');
+    if(!names?.trim())return;
+    const usernames=[...new Set(names.split(',').map(s=>s.trim().replace(/^@/,'').toLowerCase()).filter(Boolean))];
+    const {data:people,error}=await db().from('bc_profiles').select('user_id,username').in('username',usernames).limit(100);
+    if(error)throw error;
+    const ids=(people||[]).filter(p=>p.user_id!==me.id).map(p=>p.user_id);
+    const missing=usernames.filter(n=>!(people||[]).some(p=>(p.username||'').toLowerCase()===n));
+    if(missing.length)toast('Not found: '+missing.join(', '));
+    if(!ids.length)return toast('No matching members found.');
+    const {data:added,error:addError}=await db().rpc('bc_add_group_members',{p_conversation_id:id,p_member_ids:ids});
+    if(addError)throw addError;
+    toast(Number(added||0)+' member(s) added.');
+    if(typeof window.BC_REFRESH_SIDEBAR==='function')await window.BC_REFRESH_SIDEBAR();
+    if(window.BC_LOAD_COMMUNITIES)await window.BC_LOAD_COMMUNITIES();
+  };
   const createGroup = async () => {
     const title = prompt('Group name?');
     if (!title?.trim()) return;
@@ -477,6 +498,13 @@
       });
       sideHeading.appendChild(archived);
     }
+    const groupAdd=$('bc-add-group-members');
+    if(groupAdd)groupAdd.onclick=()=>void addGroupMembers().catch(e=>toast(e.message||'Could not add group members'));
+    if(!groupAdd&&document.querySelector('.chat-head')){
+      const button=document.createElement('button');button.id='bc-add-group-members';button.type='button';button.className='ghost';button.textContent='＋ Add member';button.title='Add members to this group';button.hidden=true;
+      button.addEventListener('click',()=>void addGroupMembers().catch(e=>toast(e.message||'Could not add group members')));
+      document.querySelector('.chat-head').appendChild(button);
+    }
     const header = document.querySelector('.chat-head');
     if (header && !$('bc-chat-actions')) {
       const box = document.createElement('div'); box.id = 'bc-chat-actions'; box.className = 'bc-chat-actions';
@@ -540,6 +568,10 @@
       $('bc-end-call').addEventListener('click', () => void closeCall(true));
     }
   };
+  window.addEventListener('bc:conversation-opened',event=>{
+    const button=$('bc-add-group-members');
+    if(button)button.hidden=event.detail?.kind!=='group';
+  });
   const init = async () => {
     await getUser();
     if (me) {
