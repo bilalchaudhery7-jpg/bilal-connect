@@ -113,10 +113,11 @@
   const showIncomingCall = async row => {
     const payload=row.payload||{};
     const type=payload.call_type==='video'?'video':'audio';
-    let callerName='Bilal Connect user',avatarUrl='';
+    let callerName='Bilal Connect user',avatarUrl='',conversationId='';
     try{
       const {data:session}=await db().from('bc_call_sessions').select('conversation_id').eq('id',row.call_id).maybeSingle();
       if(session?.conversation_id){
+        conversationId=session.conversation_id;
         const {data:members}=await db().from('bc_conversation_members').select('user_id').eq('conversation_id',session.conversation_id);
         const peer=(members||[]).find(x=>x.user_id===row.sender_id);
         if(peer){
@@ -130,7 +131,7 @@
       document.getElementById('bc-incoming-call')?.remove();
       const overlay=document.createElement('section');overlay.id='bc-incoming-call';overlay.className='bc-incoming-call '+(type==='video'?'is-video':'is-audio');
       const avatar=avatarUrl?'<img class="bc-incoming-avatar" src="'+avatarUrl.replace(/"/g,'&quot;')+'" alt="">':'<div class="bc-incoming-avatar bc-incoming-avatar-fallback">'+String(callerName).trim().charAt(0).toUpperCase()+'</div>';
-      overlay.innerHTML='<div class="bc-incoming-top"><span>Bilal Connect</span><span class="bc-incoming-encryption">🔒 Private call</span></div><div class="bc-incoming-person">'+avatar+'<h1></h1><p></p><div class="bc-incoming-ringing"><i></i><i></i><i></i></div></div><div class="bc-incoming-actions"><button type="button" class="bc-incoming-decline"><span>✕</span><small>Decline</small></button><button type="button" class="bc-incoming-accept"><span>☎</span><small>Accept</small></button></div>';
+      overlay.innerHTML='<div class="bc-incoming-top"><span>Bilal Connect</span><span class="bc-incoming-encryption">🔒 End-to-end encrypted</span></div><div class="bc-incoming-person"><div class="bc-incoming-label">INCOMING '+(type==='video'?'VIDEO':'VOICE')+' CALL</div>'+avatar+'<h1></h1><p></p><div class="bc-incoming-ringing"><i></i><i></i><i></i></div></div><div class="bc-incoming-actions"><button type="button" class="bc-incoming-decline"><span>☎</span><small>Decline</small></button><button type="button" class="bc-incoming-message"><span>▤</span><small>Message</small></button><button type="button" class="bc-incoming-accept"><span>☎</span><small>Swipe up to accept</small></button></div>';
       overlay.querySelector('h1').textContent=callerName;
       overlay.querySelector('p').textContent=type==='video'?'Incoming video call…':'Incoming voice call…';
       document.body.appendChild(overlay);
@@ -138,6 +139,7 @@
       const finish=accepted=>{if(settled)return;settled=true;overlay.remove();resolve(accepted);};
       overlay.querySelector('.bc-incoming-decline').addEventListener('click',()=>finish(false));
       overlay.querySelector('.bc-incoming-accept').addEventListener('click',()=>finish(true));
+      overlay.querySelector('.bc-incoming-message').addEventListener('click',()=>finish('message'));
       overlay.addEventListener('keydown',e=>{if(e.key==='Escape')finish(false);});
       overlay.querySelector('.bc-incoming-accept').focus({preventScroll:true});
       if(navigator.vibrate)navigator.vibrate([250,150,250]);
@@ -147,6 +149,13 @@
     const payload=row.payload||{};
     call={id:row.call_id,peerId:row.sender_id,type:payload.call_type==='video'?'video':'audio'};
     const accepted=await showIncomingCall(row);
+    if(accepted==='message'){
+      await sendSignal('busy',{},row.sender_id,row.call_id);await closeCall(false);
+      document.querySelector('[data-view="chats"]')?.click();
+      const chatRow=conversationId?document.querySelector('[data-conv="'+conversationId+'"]'):null;
+      if(chatRow)chatRow.click();else toast('Open the caller chat from your Chats list.');
+      return;
+    }
     if(!accepted){await sendSignal('busy',{},row.sender_id,row.call_id);await closeCall(false);return;}
     $('bc-call-panel')?.classList.remove('hidden');
     $('bc-call-state').textContent='Connecting '+call.type+' call…';
