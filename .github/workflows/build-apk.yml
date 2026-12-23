@@ -5,6 +5,7 @@ on:
   # Build this isolated fix branch after the no-APK validation workflow passes.
   push:
     branches:
+      - main
       - fix/full-post-share-and-user-groups
   workflow_dispatch:
 
