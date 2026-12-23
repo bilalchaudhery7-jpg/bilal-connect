@@ -418,6 +418,7 @@ boot();
    row.hidden=!!(q&&!text.includes(q))||(filter==='groups'&&!isGroup)||(filter==='unread'&&!unread)||(filter==='favorites'&&!favorite);
   });
  }
+ window.BC_APPLY_CHAT_FILTER=applyListFilter;
  search?.addEventListener('input',applyListFilter);
  document.querySelectorAll('[data-chat-filter]').forEach(btn=>btn.addEventListener('click',()=>{
   filter=btn.dataset.chatFilter;
