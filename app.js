@@ -1,6 +1,6 @@
 'use strict';
 const SUPABASE_URL=window.BC_CONFIG.url, SUPABASE_KEY=window.BC_CONFIG.key;
-const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce',storage:window.localStorage}});
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce',storage:window.localStorage}});window.db=db;
 const $=id=>document.getElementById(id);let user=null,profile=null,view='chats',active=null,channel=null,device=null,identity=null,authMode='login';
 const enc=new TextEncoder(),dec=new TextDecoder();
 function toast(t){const n=$('toast');n.textContent=t;n.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>n.classList.remove('show'),2800)}
