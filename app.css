@@ -10,3 +10,11 @@
 .bc-call-panel audio{display:none}
 .bc-call-panel .danger{background:#b42318;color:#fff}
 @media(max-width:760px){.bc-chat-actions{max-width:45%;gap:0}.bc-chat-actions button{padding:6px;font-size:12px}.chat-head{gap:6px}}
+
+
+.bc-status-form{display:grid;gap:10px;max-width:620px;margin:16px 0 22px}
+.bc-status-form textarea{width:100%;min-height:100px;border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;resize:vertical}
+.bc-status-form label{display:grid;gap:6px;max-width:260px}
+.bc-status-form select{border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;color:var(--ink)}
+.bc-status-item{padding:14px;margin:10px 0;border:1px solid var(--line);border-radius:14px;background:#fbfdfc;overflow-wrap:anywhere}
+.bc-status-item p{white-space:pre-wrap}
