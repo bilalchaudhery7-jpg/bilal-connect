@@ -537,6 +537,27 @@
   window.BC_LOAD_COMMUNITIES = loadCommunities;
   window.BC_LOAD_CALLS = loadCallHistory;
   const chatLockKey = id => 'bc-chat-lock:' + me.id + ':' + id;
+  const appLockButton = $('bc-app-lock-toggle');
+  const refreshAppLockCount = async () => {
+    if(!me||!appLockButton)return;
+    const {data,error}=await db().from('bc_conversation_members').select('conversation_id').eq('user_id',me.id).limit(300);
+    if(error)return;
+    const count=(data||[]).filter(x=>!!localStorage.getItem(chatLockKey(x.conversation_id))).length;
+    const badge=$('bc-app-lock-count');if(badge)badge.textContent=String(count);
+  };
+  appLockButton?.addEventListener('click',async()=>{
+    if(window.BC_SHOW_LOCKED){window.BC_SHOW_LOCKED=false;appLockButton.classList.remove('selected');appLockButton.setAttribute('aria-pressed','false');appLockButton.querySelector('strong').textContent='App Lock';window.BC_SHOW_ARCHIVED=false;$('archived-toggle')?.classList.remove('selected');if(window.BC_REFRESH_SIDEBAR)await window.BC_REFRESH_SIDEBAR();return;}
+    const {data,error}=await db().from('bc_conversation_members').select('conversation_id').eq('user_id',me.id).limit(300);
+    if(error){toast(error.message);return;}
+    const locked=(data||[]).map(x=>localStorage.getItem(chatLockKey(x.conversation_id))).filter(Boolean);
+    if(!locked.length){toast('No locked chats yet. Open a chat, choose Lock chat, and set its PIN.');return;}
+    const pin=prompt('Enter your chat PIN to open App Lock:');if(pin===null)return;
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin)))).map(x=>x.toString(16).padStart(2,'0')).join('');
+    if(!locked.includes(hash)){toast('Incorrect PIN.');return;}
+    window.BC_SHOW_LOCKED=true;window.BC_SHOW_ARCHIVED=false;appLockButton.classList.add('selected');appLockButton.setAttribute('aria-pressed','true');appLockButton.querySelector('strong').textContent='Back to chats';$('archived-toggle')?.classList.remove('selected');if(window.BC_REFRESH_SIDEBAR)await window.BC_REFRESH_SIDEBAR();
+  });
+  window.addEventListener('bc:authenticated',()=>{window.BC_SHOW_LOCKED=false;void refreshAppLockCount();});
+
   const showChatLock = async id => {
     const stored=localStorage.getItem(chatLockKey(id));if(!stored||$('bc-chat-lock-overlay'))return;
     const overlay=document.createElement('div');overlay.id='bc-chat-lock-overlay';overlay.className='bc-chat-lock-overlay';
