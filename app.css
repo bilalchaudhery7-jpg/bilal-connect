@@ -283,3 +283,20 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 .settings-account-actions .danger{background:#b42318;color:#fff;padding:11px 18px;border-radius:10px}
 .top-actions #top-settings{background:#103d34;color:#00a884;border:1px solid #24584e;border-radius:22px;padding:8px 15px;font-weight:700}
 @media(max-width:760px){.top-actions #top-settings{font-size:13px;padding:8px 12px}}
+
+/* Updates, communities and call-history presentation */
+.bc-status-form{display:grid;gap:12px;max-width:680px;margin:16px 0 24px;padding:16px;background:#111b21;border:1px solid #263943;border-radius:16px}
+.bc-status-form textarea{min-height:86px;padding:12px;border:1px solid #2a3942;border-radius:12px;resize:vertical}
+.bc-status-form label{display:grid;gap:7px;color:#cbd5da}
+.bc-status-upload{display:inline-flex!important;align-items:center;justify-content:center;max-width:220px;padding:11px 14px;border:1px dashed #00a884;border-radius:12px;color:#00a884!important;cursor:pointer}
+.bc-status-upload input{max-width:100%;font-size:12px}
+.bc-status-item,.bc-community-card,.bc-call-history-item{display:block;width:100%;text-align:left;margin:12px 0;padding:14px;background:#172229;border:1px solid #2a3942;border-radius:14px;color:#e9edef}
+.bc-status-head,.bc-status-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.bc-status-head small,.bc-community-card small,.bc-call-history-item small{color:#8696a0}
+.bc-status-media{display:block;width:min(100%,520px);max-height:440px;object-fit:contain;background:#0b141a;border-radius:12px;margin:12px 0}
+.bc-status-shared{display:block;margin:8px 0;color:#00a884}
+.bc-status-foot{margin-top:12px}
+.bc-community-card{cursor:pointer}
+.bc-community-card strong,.bc-community-card small,.bc-community-card p,.bc-call-history-item strong,.bc-call-history-item small{display:block;margin:4px 0}
+.bc-admin-section{margin:20px 0;padding:16px;background:#111b21;border:1px solid #263943;border-radius:16px}
+.bc-admin-user,.bc-admin-report{padding:12px;border-bottom:1px solid #263943}
