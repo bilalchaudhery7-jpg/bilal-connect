@@ -573,9 +573,9 @@
           await syncChatActionButtons();
         }catch(error){toast(error.message||'Chat action failed.');}
       });
-      const audioCall=document.createElement('button');audioCall.type='button';audioCall.className='bc-chat-call-button';audioCall.title='Voice call';audioCall.setAttribute('aria-label','Voice call');audioCall.textContent='☎';audioCall.addEventListener('click',()=>void startCall('audio').catch(e=>toast(e.message||'Could not start voice call')));
-      const videoCall=document.createElement('button');videoCall.type='button';videoCall.className='bc-chat-call-button';videoCall.title='Video call';videoCall.setAttribute('aria-label','Video call');videoCall.textContent='▣';videoCall.addEventListener('click',()=>void startCall('video').catch(e=>toast(e.message||'Could not start video call')));
-      box.append(audioCall,videoCall,toggle,menu);header.appendChild(box);
+      const audioCall=document.createElement('button');audioCall.type='button';audioCall.className='bc-chat-call-button';audioCall.title='Voice call';audioCall.setAttribute('aria-label','Voice call');audioCall.textContent='☎';audioCall.title='Voice call';audioCall.addEventListener('click',()=>void startCall('audio').catch(e=>toast(e.message||'Could not start voice call')));
+      const videoCall=document.createElement('button');videoCall.type='button';videoCall.className='bc-chat-call-button';videoCall.title='Video call';videoCall.setAttribute('aria-label','Video call');videoCall.textContent='▣';videoCall.title='Video call';videoCall.addEventListener('click',()=>void startCall('video').catch(e=>toast(e.message||'Could not start video call')));
+      audioCall.classList.add('bc-chat-voice-call');videoCall.classList.add('bc-chat-video-call');toggle.classList.add('bc-chat-more');box.append(videoCall,audioCall,toggle,menu);header.appendChild(box);
     }
     const composer = $('composer');
     if (composer && !$('bc-attach')) {
