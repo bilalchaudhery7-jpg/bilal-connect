@@ -7335,3 +7335,47 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  }
 })();
 </script>
+
+
+<script id="bc-native-startup-watchdog-v1">
+(function(){
+ 'use strict';
+ const gate=document.getElementById('bcStartupGate');
+ if(!gate)return;
+ let finished=false;
+ const native=!!(window.Capacitor&&typeof window.Capacitor.isNativePlatform==='function'&&window.Capacitor.isNativePlatform());
+ // The native wrapper must show the app/login UI, never remain on the HTML loading cover.
+ async function recover(){
+  if(finished||gate.hidden)return;
+  try{
+   const auth=document.getElementById('authView'),app=document.getElementById('appView');
+   const {data,error}=await Promise.race([
+    window.db?.auth?.getSession()||Promise.resolve({data:{session:null}}),
+    new Promise((_,reject)=>setTimeout(()=>reject(new Error('Startup timeout')),5000))
+   ]);
+   if(!error&&data?.session?.user){
+    try{me=data.session.user;}catch(_){}
+    try{await window.ensureProfile?.();}catch(e){console.error('Startup profile recovery:',e);}
+    try{window.showApp?.();}catch(e){console.error('Startup app recovery:',e);}
+    if(app)app.classList.remove('hidden');
+    if(auth)auth.classList.add('hidden');
+   }else{
+    if(auth)auth.classList.remove('hidden');
+    if(app)app.classList.add('hidden');
+   }
+  }catch(e){
+   console.error('[Bilal Connect] Startup watchdog:',e);
+   const auth=document.getElementById('authView'),app=document.getElementById('appView');
+   if(auth)auth.classList.remove('hidden');
+   if(app)app.classList.add('hidden');
+  }finally{
+   finished=true;gate.hidden=true;
+  }
+ }
+ // Normal startup code gets 12 seconds; fallback prevents a permanent loading screen.
+ setTimeout(()=>{if(!gate.hidden)recover();},12000);
+ window.addEventListener('error',()=>{if(!gate.hidden)setTimeout(recover,1500);},{once:true});
+ window.addEventListener('unhandledrejection',()=>{if(!gate.hidden)setTimeout(recover,1500);},{once:true});
+ console.info('[Bilal Connect] Startup watchdog active; native=',native);
+})();
+</script>
