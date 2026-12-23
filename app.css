@@ -495,3 +495,5 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 [data-theme="light"] .bc-theme-choice[aria-pressed="true"]{background:#e1f4eb;color:#087c68;border-color:#9bd7c1}
 .bc-theme-setting small{line-height:1.45}
 @media(max-width:760px){.bubble{max-width:88%;padding:10px 12px}.bc-theme-options{display:grid;grid-template-columns:1fr 1fr}}
+
+.encrypted-attachment.has-inline-media{display:flex;flex-direction:column;align-items:flex-start;max-width:min(420px,78vw);min-width:0}.encrypted-attachment.has-inline-media .bc-chat-media{width:min(380px,76vw);max-width:100%;max-height:460px;object-fit:contain;background:#080f13;border-radius:12px}.encrypted-attachment.has-inline-media .bc-chat-audio{width:min(340px,76vw);max-width:100%;min-height:42px}.encrypted-attachment.has-inline-media [data-download]{font-size:12px;opacity:.82}.bc-status-media{max-width:100%;width:auto;max-height:min(68vh,620px);object-fit:contain}
