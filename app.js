@@ -99,8 +99,16 @@ async function loadSidebar() {
   (recentMessages||[]).forEach(m=>{if(m.sender_id!==user.id&&!readMap.get(m.id))unreadByConversation.set(m.conversation_id,(unreadByConversation.get(m.conversation_id)||0)+1)});
   // Favorites are per-user chat pins, separate from starred individual messages.
   const favoriteConversations=new Set(visibleMembers.filter(m=>m.favorite_at).map(m=>m.conversation_id));
+  // Reuse signed avatar URLs across sidebar refreshes. Re-signing on every
+  // refresh changes the URL and forces browsers to reload the same photo.
   const avatarUrls=new Map();
-  await Promise.all((profiles||[]).filter(p=>p.avatar_path).map(async p=>{const {data}=await db.storage.from('bc-profile-media').createSignedUrl(p.avatar_path,3600);if(data?.signedUrl)avatarUrls.set(p.user_id,data.signedUrl)}));
+  window.BC_AVATAR_URL_CACHE=window.BC_AVATAR_URL_CACHE||new Map();
+  await Promise.all((profiles||[]).filter(p=>p.avatar_path).map(async p=>{
+    const cached=window.BC_AVATAR_URL_CACHE.get(p.avatar_path);
+    if(cached&&cached.expiresAt>Date.now()+60000){avatarUrls.set(p.user_id,cached.url);return}
+    const {data,error}=await db.storage.from('bc-profile-media').createSignedUrl(p.avatar_path,3600);
+    if(!error&&data?.signedUrl){avatarUrls.set(p.user_id,data.signedUrl);window.BC_AVATAR_URL_CACHE.set(p.avatar_path,{url:data.signedUrl,expiresAt:Date.now()+3500000})}
+  }));
   // Deduplicate direct chats by peer user id. Keep groups distinct.
   const seenDirectPeers = new Set();
   const visibleConvs = (convs || []).filter(c => {
@@ -112,7 +120,7 @@ async function loadSidebar() {
     return true;
   });
   // One visible direct conversation per peer; legacy duplicate records are preserved.
-  $('side-list').innerHTML = visibleConvs.map(c => {
+  const nextSidebarHTML = visibleConvs.map(c => {
     const p = (profiles || []).find(x =>
       (all || []).some(a => a.conversation_id === c.id && a.user_id === x.user_id)
     );
@@ -127,6 +135,7 @@ async function loadSidebar() {
       (c.kind === 'group' ? 'Group conversation' : 'Encrypted conversation') +
       '</small></div>'+(count?'<span class="bc-unread-count">'+count+'</span>':'')+'</div>';
   }).join('') || '<div class="empty">No chats yet.</div>';
+  const sideList=$('side-list');if(sideList.innerHTML!==nextSidebarHTML)sideList.innerHTML=nextSidebarHTML;
   document.querySelectorAll('[data-conv]').forEach(el => {
     el.onclick = () => openConversation(el.dataset.conv);
   });
