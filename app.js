@@ -55,19 +55,18 @@ async function loadSidebar() {
   const { data: all } = await db.from('bc_conversation_members')
     .select('conversation_id,user_id').in('conversation_id', ids);
   const others = [...new Set((all || []).filter(x => x.user_id !== user.id).map(x => x.user_id))];
-  const [{ data: profiles }, { data: contacts }, { data: recentMessages }, { data: starredRows }] = await Promise.all([
+  const [{ data: profiles }, { data: contacts }, { data: recentMessages }] = await Promise.all([
     others.length ? db.from('bc_profiles').select('user_id,display_name,username,avatar_path').in('user_id', others) : Promise.resolve({ data: [] }),
     db.from('bc_contacts').select('contact_id').eq('user_id', user.id),
-    db.from('bc_messages').select('id,conversation_id,sender_id').in('conversation_id', ids).is('deleted_at',null).order('sent_at',{ascending:false}).limit(500),
-    db.from('bc_starred_messages').select('message_id').eq('user_id',user.id).limit(500)
+    db.from('bc_messages').select('id,conversation_id,sender_id').in('conversation_id', ids).is('deleted_at',null).order('sent_at',{ascending:false}).limit(500)
   ]);
   const mids=(recentMessages||[]).map(m=>m.id);
   const {data: receipts}=mids.length?await db.from('bc_message_receipts').select('message_id,read_at').eq('user_id',user.id).in('message_id',mids):{data:[]};
   const readMap=new Map((receipts||[]).map(r=>[r.message_id,r.read_at]));
   const unreadByConversation=new Map();
   (recentMessages||[]).forEach(m=>{if(m.sender_id!==user.id&&!readMap.get(m.id))unreadByConversation.set(m.conversation_id,(unreadByConversation.get(m.conversation_id)||0)+1)});
-  const starredIds=new Set((starredRows||[]).map(x=>x.message_id));
-  const favoriteConversations=new Set((recentMessages||[]).filter(m=>starredIds.has(m.id)).map(m=>m.conversation_id));
+  // Favorites are per-user chat pins, separate from starred individual messages.
+  const favoriteConversations=new Set(visibleMembers.filter(m=>m.pinned_at).map(m=>m.conversation_id));
   const avatarUrls=new Map();
   await Promise.all((profiles||[]).filter(p=>p.avatar_path).map(async p=>{const {data}=await db.storage.from('bc-profile-media').createSignedUrl(p.avatar_path,3600);if(data?.signedUrl)avatarUrls.set(p.user_id,data.signedUrl)}));
   // Deduplicate direct chats by peer user id. Keep groups distinct.
@@ -90,7 +89,7 @@ async function loadSidebar() {
     const count=unreadByConversation.get(c.id)||0;
     const favorite=favoriteConversations.has(c.id);
     return '<div class="person ' + (active?.id === c.id ? 'active' : '') +
-      '" data-conv="' + c.id + '" data-favorite="'+(favorite?'1':'')+'"><div class="avatar">' +
+      '" data-conv="' + c.id + '" data-kind="'+escapeHTML(c.kind)+'" data-favorite="'+(favorite?'1':'')+'"><div class="avatar">' +
       (photo?'<img src="'+escapeHTML(photo)+'" alt="">':escapeHTML(name[0] || 'C')) + '</div><div class="details"><strong>' +
       escapeHTML(name) + '</strong><small>' +
       (c.kind === 'group' ? 'Group conversation' : 'Encrypted conversation') +
@@ -99,10 +98,26 @@ async function loadSidebar() {
   document.querySelectorAll('[data-conv]').forEach(el => {
     el.onclick = () => openConversation(el.dataset.conv);
   });
+  window.BC_APPLY_CHAT_FILTER?.();
 }
 function escapeHTML(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function openConversation(id){document.querySelector('.workspace')?.classList.remove('mobile-view-open');window.BC_ACTIVE_CONVERSATION=id;const {data:c,error}=await db.from('bc_conversations').select('*').eq('id',id).single();if(error)return toast(error.message);active=c;$('welcome').classList.add('hidden');$('people-view').classList.add('hidden');$('profile-view')?.classList.add('hidden');$('status-view').classList.add('hidden');$('settings-view').classList.add('hidden');$('chat').classList.remove('hidden');document.querySelector('.workspace').classList.add('chat-open');const {data:members}=await db.from('bc_conversation_members').select('user_id').eq('conversation_id',id);const peer=(members||[]).find(x=>x.user_id!==user.id);const {data:p}=peer?await db.from('bc_profiles').select('display_name,username,avatar_path').eq('user_id',peer.user_id).maybeSingle():{data:null};$('chat-title').textContent=c.title||p?.display_name||'Private chat';let photo='';if(p?.avatar_path){const signed=await db.storage.from('bc-profile-media').createSignedUrl(p.avatar_path,3600);photo=signed.data?.signedUrl||'';}$('peer-avatar').innerHTML=photo?'<img src="'+escapeHTML(photo)+'" alt="">':escapeHTML(($('chat-title').textContent[0]||'?').toUpperCase());$('chat-title').onclick=()=>peer&&openProfile(peer.user_id);$('peer-avatar').onclick=()=>peer&&openProfile(peer.user_id);await loadMessages();const {data:incoming}=await db.from('bc_messages').select('id').eq('conversation_id',id).neq('sender_id',user.id).is('deleted_at',null).limit(100);if(incoming?.length){const now=new Date().toISOString();for(const m of incoming){const {data:receipt}=await db.from('bc_message_receipts').select('message_id').eq('message_id',m.id).eq('user_id',user.id).maybeSingle();if(receipt)await db.from('bc_message_receipts').update({read_at:now}).eq('message_id',m.id).eq('user_id',user.id);else await db.from('bc_message_receipts').insert({message_id:m.id,user_id:user.id,read_at:now,delivered_at:now});}}if(channel)await db.removeChannel(channel);channel=db.channel('bc-chat-'+id).on('postgres_changes',{event:'*',schema:'public',table:'bc_messages',filter:'conversation_id=eq.'+id},()=>loadMessages()).on('postgres_changes',{event:'INSERT',schema:'public',table:'bc_message_envelopes',filter:'recipient_device_id=eq.'+device},()=>{if(active?.id===id)void loadMessages()}).subscribe();await loadSidebar()}
+async function openConversation(id){document.querySelector('.workspace')?.classList.remove('mobile-view-open');window.BC_ACTIVE_CONVERSATION=id;const {data:c,error}=await db.from('bc_conversations').select('*').eq('id',id).single();if(error)return toast(error.message);active=c;const favBtn=$('favorite-current-chat');if(favBtn){const {data:myMember}=await db.from('bc_conversation_members').select('pinned_at').eq('user_id',user.id).eq('conversation_id',id).maybeSingle();const fav=!!myMember?.pinned_at;favBtn.textContent=fav?'★ Favorited':'☆ Favorite';favBtn.setAttribute('aria-pressed',String(fav));favBtn.title=fav?'Remove from favorites':'Add to favorites';} $('welcome').classList.add('hidden');$('people-view').classList.add('hidden');$('profile-view')?.classList.add('hidden');$('status-view').classList.add('hidden');$('settings-view').classList.add('hidden');$('chat').classList.remove('hidden');document.querySelector('.workspace').classList.add('chat-open');const {data:members}=await db.from('bc_conversation_members').select('user_id').eq('conversation_id',id);const peer=(members||[]).find(x=>x.user_id!==user.id);const {data:p}=peer?await db.from('bc_profiles').select('display_name,username,avatar_path').eq('user_id',peer.user_id).maybeSingle():{data:null};$('chat-title').textContent=c.title||p?.display_name||'Private chat';let photo='';if(p?.avatar_path){const signed=await db.storage.from('bc-profile-media').createSignedUrl(p.avatar_path,3600);photo=signed.data?.signedUrl||'';}$('peer-avatar').innerHTML=photo?'<img src="'+escapeHTML(photo)+'" alt="">':escapeHTML(($('chat-title').textContent[0]||'?').toUpperCase());$('chat-title').onclick=()=>peer&&openProfile(peer.user_id);$('peer-avatar').onclick=()=>peer&&openProfile(peer.user_id);await loadMessages();const {data:incoming}=await db.from('bc_messages').select('id').eq('conversation_id',id).neq('sender_id',user.id).is('deleted_at',null).limit(100);if(incoming?.length){const now=new Date().toISOString();for(const m of incoming){const {data:receipt}=await db.from('bc_message_receipts').select('message_id').eq('message_id',m.id).eq('user_id',user.id).maybeSingle();if(receipt)await db.from('bc_message_receipts').update({read_at:now}).eq('message_id',m.id).eq('user_id',user.id);else await db.from('bc_message_receipts').insert({message_id:m.id,user_id:user.id,read_at:now,delivered_at:now});}}if(channel)await db.removeChannel(channel);channel=db.channel('bc-chat-'+id).on('postgres_changes',{event:'*',schema:'public',table:'bc_messages',filter:'conversation_id=eq.'+id},()=>loadMessages()).on('postgres_changes',{event:'INSERT',schema:'public',table:'bc_message_envelopes',filter:'recipient_device_id=eq.'+device},()=>{if(active?.id===id)void loadMessages()}).subscribe();await loadSidebar()}
 
+async function setChatFavorite(conversationId, makeFavorite){
+ const result=await db.from('bc_conversation_members').update({pinned_at:makeFavorite?new Date().toISOString():null}).eq('user_id',user.id).eq('conversation_id',conversationId);
+ if(result.error)throw result.error;
+ await loadSidebar();
+ const button=$('favorite-current-chat');
+ if(button){button.textContent=makeFavorite?'★ Favorited':'☆ Favorite';button.setAttribute('aria-pressed',String(makeFavorite));button.title=makeFavorite?'Remove from favorites':'Add to favorites';}
+}
+$('favorite-current-chat')?.addEventListener('click',async()=>{
+ if(!active||!user)return;
+ const isFavorite=$('favorite-current-chat').getAttribute('aria-pressed')==='true';
+ $('favorite-current-chat').disabled=true;
+ try{await setChatFavorite(active.id,!isFavorite);toast(isFavorite?'Removed from favorites.':'Added to favorites.');}
+ catch(e){toast(e.message||'Could not update favorite status');}
+ finally{$('favorite-current-chat').disabled=false;}
+});
 async function clearOneChat(conversationId, quiet=false){
  if(!user||!conversationId)throw new Error('Open a chat first.');
  const now=new Date().toISOString();
@@ -397,7 +412,7 @@ boot();
   const q=(search?.value||'').trim().toLowerCase();
   document.querySelectorAll('#side-list .person').forEach(row=>{
    const text=row.textContent.toLowerCase();
-   const isGroup=row.querySelector('small')?.textContent.toLowerCase().includes('group conversation')||false;
+   const isGroup=row.dataset.kind==='group';
    const unread=!!row.querySelector('.bc-unread-count');
    const favorite=row.dataset.favorite==='1';
    row.hidden=!!(q&&!text.includes(q))||(filter==='groups'&&!isGroup)||(filter==='unread'&&!unread)||(filter==='favorites'&&!favorite);
