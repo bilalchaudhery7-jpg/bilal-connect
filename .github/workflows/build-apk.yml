@@ -2,7 +2,9 @@
 name: Build Bilal Connect APK
 
 on:
-  # APK builds are manual only; website fixes must never trigger an APK build.
+  push:
+    branches:
+      - rebuild-new-site
   workflow_dispatch:
 
 permissions:
