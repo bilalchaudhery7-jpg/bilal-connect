@@ -94,6 +94,11 @@
       document.addEventListener('click', event => {
         if (event.target.closest?.('[data-page="notifications"]')) setTimeout(addButton, 0);
       });
+      document.addEventListener('change', event => {
+        if (event.target?.id === 'notifications-enabled' && event.target.checked) {
+          window.bcEnablePushNotifications?.().catch(error => console.warn('[Bilal Connect Push] Permission prompt failed:', error));
+        }
+      });
     } catch (error) {
       console.error('[Bilal Connect Push] OneSignal initialization failed:', error);
       resolveReady(null);
