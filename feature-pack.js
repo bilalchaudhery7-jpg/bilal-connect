@@ -430,7 +430,7 @@
       const owner = status.user_id === me.id ? 'Your update' : (profile?.display_name || profile?.username || 'Contact');
       const shared = status.shared_status_id ? '<small class="bc-status-shared">↗ Shared original post</small>' : '';
       const caption = parsed.caption || (parsed.kind === 'text' ? parsed.caption : '');
-      rows.push('<article class="bc-status-item"><div class="bc-status-head"><strong>' + escapeHTML(owner) + '</strong><small>' + new Date(status.created_at).toLocaleString() + '</small></div>' + shared + mediaHtml + (caption ? '<p>' + escapeHTML(caption) + '</p>' : '') + '<div class="bc-status-foot"><small class="muted">Expires ' + new Date(status.expires_at).toLocaleTimeString() + views + '</small><button type="button" class="ghost bc-share-status" data-share-status="' + status.id + '">↗ Share original post</button></div></article>');
+      rows.push('<article class="bc-status-item"><div class="bc-status-head"><strong>' + escapeHTML(owner) + '</strong><small>' + new Date(status.created_at).toLocaleString() + '</small></div>' + shared + mediaHtml + (caption ? '<p>' + escapeHTML(caption) + '</p>' : '') + '<div class="bc-status-foot"><small class="muted">Expires ' + new Date(status.expires_at).toLocaleTimeString() + views + '</small><span class="bc-status-actions"><button type="button" class="ghost bc-share-status" data-share-status="' + status.id + '">↗ Share original post</button>' + (status.user_id === me.id ? '<button type="button" class="bc-delete-status" data-delete-status="' + status.id + '">Delete</button>' : '') + '</span></div></article>');
     }
     root.innerHTML = rows.join('') || '<p class="muted">No active updates yet. Share a text, photo or video update.</p>';
   };
@@ -597,6 +597,26 @@
       $('bc-status-audience').addEventListener('change', () => $('bc-status-selected').classList.toggle('hidden', $('bc-status-audience').value !== 'selected'));
       $('bc-status-form').addEventListener('submit', event => { event.preventDefault(); const submit = $('bc-status-form').querySelector('button[type="submit"]'); submit.disabled = true; void publishStatusFromForm().catch(e => toast(e.message || e)).finally(() => { submit.disabled = false; }); });
       $('bc-status-list').addEventListener('click', event => { const button = event.target.closest('[data-share-status]'); if (!button) return; const item = statusCache.get(button.dataset.shareStatus); if (!item) return; button.disabled = true; void shareOriginalStatus(item.status, item.content).catch(e => toast(e.message || e)).finally(() => { button.disabled = false; }); });
+      $('bc-status-list').addEventListener('click', async event => {
+        const button = event.target.closest('[data-delete-status]');
+        if (!button) return;
+        const id = button.dataset.deleteStatus;
+        const item = statusCache.get(id);
+        if (!item || item.status.user_id !== me.id) return toast('You can delete only your own update.');
+        if (!confirm('Delete this active status? It will disappear for everyone who can see it.')) return;
+        button.disabled = true;
+        try {
+          const { error } = await db().from('bc_statuses').delete().eq('id', id).eq('user_id', me.id);
+          if (error) throw error;
+          if (item.status.media_path) await db().storage.from('bc-status-media').remove([item.status.media_path]);
+          statusCache.delete(id);
+          toast('Status deleted.');
+          await loadStatuses();
+        } catch (error) {
+          button.disabled = false;
+          toast(error.message || 'Could not delete status.');
+        }
+      });
       const statusNav = document.querySelector('[data-view="status"]');
       statusNav?.addEventListener('click', () => void loadStatuses());
     }
