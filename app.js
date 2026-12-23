@@ -5,8 +5,14 @@ const firebaseConfig={apiKey:"AIzaSyBWhfEvNJ-S9ogq_Kmyn77YgddGbQP3EcI",authDomai
 delete firebaseConfig.appId; // Android app ID is not a Web App ID; Firebase Auth uses the existing project credentials.
 const ADMIN_EMAIL="bilalchaudhery7@gmail.com",app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
 let oneSignal=null;
-window.OneSignalDeferred=window.OneSignalDeferred||[];
-window.OneSignalDeferred.push(async OneSignal=>{try{await OneSignal.init({appId:"1616c016-50f8-4d54-92d0-0fdfaac0ddf0",serviceWorkerPath:"/bilal-connect/push/onesignal/OneSignalSDKWorker.js",serviceWorkerParam:{scope:"/bilal-connect/push/onesignal/"}});oneSignal=OneSignal;if(currentUser)await OneSignal.login(currentUser.uid);}catch(e){console.warn("OneSignal setup issue",e);}});
+const PUSH_APP_ID="1616c016-50f8-4d54-92d0-0fdfaac0ddf0";
+const nativeApp=!!window.Capacitor?.isNativePlatform?.();
+if(nativeApp){
+  (async()=>{try{const mod=await import("https://esm.sh/@onesignal/capacitor-plugin@1.3.0?bundle");const sdk=mod.default||mod.OneSignal;await sdk.initialize(PUSH_APP_ID);oneSignal=sdk;if(currentUser)await sdk.login(currentUser.uid);}catch(e){console.warn("OneSignal native setup issue",e)}})();
+}else{
+  window.OneSignalDeferred=window.OneSignalDeferred||[];
+  window.OneSignalDeferred.push(async sdk=>{try{await sdk.init({appId:PUSH_APP_ID,serviceWorkerPath:"/bilal-connect/push/onesignal/OneSignalSDKWorker.js",serviceWorkerParam:{scope:"/bilal-connect/push/onesignal/"}});oneSignal=sdk;if(currentUser)await sdk.login(currentUser.uid);}catch(e){console.warn("OneSignal web setup issue",e)}});
+}
 const $=id=>document.getElementById(id);let currentUser=null,activeChat=null,stopMessages=null,stopChats=null,timer;
 const toast=m=>{const e=$("toast");e.textContent=m;e.classList.add("show");clearTimeout(timer);timer=setTimeout(()=>e.classList.remove("show"),3000)},isGmail=e=>typeof e==="string"&&/^[^\s@]+@gmail\.com$/i.test(e),initials=n=>(n||"B").trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase();
 function signedOut(){ $("welcomeView").hidden=false;$("chatView").hidden=true;$("signinGate").hidden=true;$("signOutBtn").hidden=true;$("myName").textContent="Welcome";$("myEmail").textContent="Sign in to continue";$("myAvatar").textContent="B";$("chatList").innerHTML='<div class="empty-list"><div class="empty-icon">✦</div><strong>Your conversations</strong><p>Sign in to start connecting.</p></div>'; }
