@@ -6311,9 +6311,14 @@ window.adminLoadUsers=async function(){
     if (root?.matches?.('video.bc-video-preview')) makePoster(root);
     root?.querySelectorAll?.('video.bc-video-preview').forEach(makePoster);
   };
-  scan(document);
-  new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(scan)))
-    .observe(document.documentElement, { childList: true, subtree: true });
+  const videoObserver = new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(scan)));
+  ['feedList','statusList'].forEach(id => {
+    const root = document.getElementById(id);
+    if (root) {
+      scan(root);
+      videoObserver.observe(root, { childList: true, subtree: true });
+    }
+  });
   console.info('[Bilal Connect] Original video thumbnail capture enabled for posts and statuses.');
 })();
 </script>
