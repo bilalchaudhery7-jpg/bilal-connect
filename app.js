@@ -36,11 +36,12 @@ async function openConversation(id){window.BC_ACTIVE_CONVERSATION=id;const {data
 async function loadMessages(){
  if(!active)return;
  const [{data,error},{data:calls,error:callError}]=await Promise.all([
-  db.from('bc_messages').select('id,conversation_id,sender_id,ciphertext,nonce,sent_at,message_type,edited_at,reply_to').eq('conversation_id',active.id).is('deleted_at',null).order('sent_at',{ascending:true}).limit(150),
-  db.from('bc_call_sessions').select('id,initiated_by,call_type,status,created_at,started_at,ended_at').eq('conversation_id',active.id).order('created_at',{ascending:true}).limit(100)
+  db.from('bc_messages').select('id,conversation_id,sender_id,ciphertext,nonce,sent_at,message_type,edited_at,reply_to').eq('conversation_id',active.id).is('deleted_at',null).order('sent_at',{ascending:false}).limit(50),
+  db.from('bc_call_sessions').select('id,initiated_by,call_type,status,created_at,started_at,ended_at').eq('conversation_id',active.id).order('created_at',{ascending:false}).limit(30)
  ]);
  if(error){$('messages').innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';return}
- const messages=data||[];
+ const messages=(data||[]).reverse();
+ const recentCalls=(calls||[]).reverse();
  const {data:starred}=messages.length?await db.from('bc_starred_messages').select('message_id').eq('user_id',user.id).in('message_id',messages.map(m=>m.id)):{data:[]};
  const starredIds=new Set((starred||[]).map(x=>x.message_id));
  const {data:reactions}=messages.length?await db.from('bc_message_reactions').select('message_id,reaction,user_id').in('message_id',messages.map(m=>m.id)):{data:[]};
@@ -63,7 +64,7 @@ async function loadMessages(){
   const html='<div class="bubble '+(m.sender_id===user.id?'mine':'')+'" data-message-id="'+m.id+'">'+bodyHTML+'<div class="message-tools"><button type="button" class="message-tool" data-star="'+m.id+'">'+(starredIds.has(m.id)?'★':'☆')+'</button><button type="button" class="message-tool" data-react="'+m.id+'">☺</button></div>'+(summary?'<small class="reaction-summary">'+escapeHTML(summary)+'</small>':'')+'<time>'+new Date(m.sent_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'</time></div>';
   timeline.push({at:new Date(m.sent_at).getTime(),html});
  }
- if(!callError)for(const c of (calls||[])){
+ if(!callError)for(const c of recentCalls){
   const outgoing=c.initiated_by===user.id;
   const label=c.call_type==='video'?'Video call':'Voice call';
   const icon=c.call_type==='video'?'📹':'📞';
