@@ -48,13 +48,16 @@
     pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
     pc.onicecandidate = event => { if (event.candidate) void addIce(event.candidate).catch(e => toast(e.message)); };
     pc.ontrack = event => {
-      let audio = $('bc-remote-audio');
-      if (!audio) {
-        audio = document.createElement('audio'); audio.id = 'bc-remote-audio'; audio.autoplay = true; audio.playsInline = true;
-        $('bc-call-panel').appendChild(audio);
+      let media = call?.type === 'video' ? $('bc-remote-video') : $('bc-remote-audio');
+      if (!media) {
+        media = document.createElement(call?.type === 'video' ? 'video' : 'audio');
+        media.id = call?.type === 'video' ? 'bc-remote-video' : 'bc-remote-audio';
+        media.autoplay = true; media.playsInline = true;
+        if (call?.type === 'video') media.className = 'bc-call-remote-video';
+        $('bc-call-panel').appendChild(media);
       }
-      audio.srcObject = event.streams[0];
-      void audio.play().catch(() => toast('Tap the call panel to enable speaker audio.'));
+      media.srcObject = event.streams[0];
+      void media.play().catch(() => toast('Tap the call panel to enable call audio.'));
     };
     pc.onconnectionstatechange = () => {
       const status = $('bc-call-state');
@@ -497,7 +500,7 @@
     const chat = $('chat');
     if (chat && !$('bc-call-panel')) {
       const panel = document.createElement('div'); panel.id = 'bc-call-panel'; panel.className = 'bc-call-panel hidden';
-      panel.innerHTML = '<strong id="bc-call-state">Call</strong><video id="bc-local-video" autoplay playsinline muted></video><button id="bc-end-call" type="button" class="danger">End call</button>';
+      panel.innerHTML = '<strong id="bc-call-state">Call</strong><div class="bc-call-video-grid"><video id="bc-local-video" autoplay playsinline muted></video><video id="bc-remote-video" autoplay playsinline></video></div><button id="bc-end-call" type="button" class="danger">End call</button>';
       chat.insertBefore(panel, $('messages'));
       $('bc-end-call').addEventListener('click', () => void closeCall(true));
     }
