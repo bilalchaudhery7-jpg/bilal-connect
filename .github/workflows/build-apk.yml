@@ -85,23 +85,27 @@ jobs:
           done
           node --check sw.js
 
-      - name: Verify full-post share and user-created group regressions
+      - name: Verify current Bilal Connect app requirements
         run: |
           node - <<'NODE'
           const fs = require('fs');
           const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
           const html = fs.readFileSync('index.html', 'utf8');
-          for (const name of ['@capacitor/core', '@capacitor/filesystem', '@capacitor/share']) {
+          const js = fs.readFileSync('app.js', 'utf8');
+          const required = ['@capacitor/core', '@capacitor/android', '@capacitor/filesystem', '@capacitor/share', '@onesignal/capacitor-plugin'];
+          for (const name of required) {
             if (!pkg.dependencies?.[name] && !pkg.devDependencies?.[name]) throw new Error('Missing dependency: ' + name);
+            console.log('PASS dependency ' + name);
           }
           const checks = [
-            ['Native plugin registry checked before CDN import', html.indexOf('const nativePlugins=window.Capacitor?.Plugins||{};') < html.indexOf("import('@capacitor/filesystem')", html.indexOf('const loadNativeSharePlugins'))],
-            ['Native Share receives media file URIs', html.includes("Share.share({title:'Bilal Connect post',text:shareText,files:uris")],
-            ['Share never falls back to media URL text', /Never fall back to copying or sharing media URLs/.test(html)],
-            ['Any authenticated user can start group creation', html.includes("if(!me?.id)return toast('Pehle Gmail account se login karein.')")],
-            ['Creator membership is verified after creation', /owner membership verify nahi hui/.test(html)],
-            ['Group settings entry is rendered', html.includes('Members / Settings')],
-            ['Group edits go through owner-checked RPC', html.includes("p_action:'edit_group'")]
+            ['Supabase client is configured', html.includes('window.BC_CONFIG=') && html.includes('supabase-js@2')],
+            ['Gmail-only account validation exists', js.includes('function onlyGmail(')],
+            ['Device key registration exists', js.includes('async function setupDevice(')],
+            ['Encrypted message send and receive exist', js.includes('async function encryptForConversation(') && js.includes('async function decryptMessage(')],
+            ['Conversation membership RPC is used', js.includes("db.rpc('bc_create_conversation'")],
+            ['Realtime chat subscription exists', js.includes("postgres_changes")],
+            ['Status navigation is present', html.includes('data-view="status"')],
+            ['OneSignal web and native integration files are loaded', html.includes('onesignal-client.js') && html.includes('onesignal-native.js')]
           ];
           for (const [label, ok] of checks) { console.log((ok ? 'PASS ' : 'FAIL ') + label); if (!ok) process.exitCode = 1; }
           NODE
