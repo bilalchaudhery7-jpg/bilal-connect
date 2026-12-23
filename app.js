@@ -199,10 +199,13 @@ async function loadMessages(){
    const meta=JSON.parse(plain);
    if(meta?.kind==='attachment'&&meta.path&&meta.key&&meta.iv){
     mediaMeta=meta;
-    const type=String(meta.type||'').toLowerCase();
-    const mediaTag=type.startsWith('image/')?'<img class="bc-chat-media" data-preview-media alt="'+escapeHTML(meta.name||'Shared image')+'">':
-      type.startsWith('video/')?'<video class="bc-chat-media" data-preview-media controls playsinline preload="metadata"></video>':
-      (type.startsWith('audio/')||m.message_type==='voice')?'<audio class="bc-chat-audio" data-preview-media controls preload="metadata"></audio>':'';
+    const type=String(meta.type||'').toLowerCase(),name=String(meta.name||'').toLowerCase();
+    const inferredImage=type.startsWith('image/')||m.message_type==='image'||/\\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name);
+    const inferredVideo=type.startsWith('video/')||m.message_type==='video'||/\\.(mp4|m4v|webm|mov|ogv)$/i.test(name);
+    const inferredAudio=type.startsWith('audio/')||['audio','voice'].includes(m.message_type)||/\\.(mp3|m4a|ogg|opus|wav|webm)$/i.test(name);
+    const mediaTag=inferredImage?'<img class="bc-chat-media" data-preview-media alt="'+escapeHTML(meta.name||'Shared image')+'">':
+      inferredVideo?'<video class="bc-chat-media" data-preview-media controls playsinline preload="metadata"></video>':
+      inferredAudio?'<audio class="bc-chat-audio" data-preview-media controls playsinline preload="metadata"></audio>':'';
     const mediaPrimary=!!mediaTag;
     bodyHTML='<div class="encrypted-attachment '+(mediaPrimary?'has-inline-media':'')+'" data-attachment-preview>'+mediaTag+(mediaPrimary?'':'<strong>'+escapeHTML(meta.name||'Attachment')+'</strong><small>'+escapeHTML(meta.type||'Encrypted file')+' · '+Math.ceil((meta.size||0)/1024)+' KB</small>')+'<button type="button" class="message-tool" data-download="1" data-path="'+escapeHTML(meta.path)+'" data-key="'+meta.key+'" data-iv="'+meta.iv+'" data-name="'+escapeHTML(meta.name||'attachment')+'" data-type="'+escapeHTML(meta.type||'application/octet-stream')+'">Download original</button>';
    }
@@ -222,17 +225,27 @@ async function loadMessages(){
  }
  timeline.sort((a,b)=>a.at-b.at);
  $('messages').innerHTML=timeline.map(x=>x.html).join('')||'<div class="empty">No messages yet. Send the first encrypted message.</div>';
- document.querySelectorAll('[data-preview-media]').forEach(async el=>{
+ const loadEncryptedPreview=async el=>{
   const wrap=el.closest('[data-attachment-preview]'),btn=wrap?.querySelector('[data-download]');if(!btn)return;
   try{
+   el.classList.add('bc-media-loading');
    const {data:file,error:downloadError}=await db.storage.from('bc-encrypted-media').download(btn.dataset.path);if(downloadError)throw downloadError;
+   if(!file)throw new Error('Encrypted media file is missing from storage.');
    const raw=await crypto.subtle.importKey('raw',un64(btn.dataset.key),{name:'AES-GCM'},false,['decrypt']);
    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(btn.dataset.iv)},raw,await file.arrayBuffer());
-   const url=URL.createObjectURL(new Blob([plain],{type:btn.dataset.type}));
-   el.controls=true;el.preload='metadata';el.src=url;el.dataset.objectUrl=url;el.load();
+   const mime=btn.dataset.type&&btn.dataset.type!=='application/octet-stream'?btn.dataset.type:(el.tagName==='IMG'?'image/jpeg':el.tagName==='VIDEO'?'video/mp4':'audio/webm');
+   const url=URL.createObjectURL(new Blob([plain],{type:mime}));
+   el.controls=el.tagName!=='IMG';el.preload='metadata';el.src=url;el.dataset.objectUrl=url;el.load();
+   el.classList.remove('bc-media-loading');
    if(el.tagName==='AUDIO'){el.setAttribute('playsinline','');el.volume=1;}
-  }catch(e){console.warn('Inline media preview failed',e);const note=document.createElement('small');note.textContent='Preview could not load: '+(e.message||'media unavailable')+'. Use Download original.';el.replaceWith(note);}
- });
+  }catch(e){
+   console.warn('Inline media preview failed',e);el.classList.remove('bc-media-loading');
+   let note=wrap.querySelector('[data-preview-error]');
+   if(!note){note=document.createElement('small');note.dataset.previewError='1';note.className='bc-media-error';wrap.insertBefore(note,btn);}
+   note.textContent='Media preview failed: '+(e.message||'file unavailable')+'. Download original to open it.';
+  }
+ };
+ document.querySelectorAll('[data-preview-media]').forEach(el=>void loadEncryptedPreview(el));
  document.querySelectorAll('[data-star]').forEach(b=>b.onclick=async()=>{const id=b.dataset.star;const existing=starredIds.has(id);const result=existing?await db.from('bc_starred_messages').delete().eq('message_id',id).eq('user_id',user.id):await db.from('bc_starred_messages').insert({message_id:id,user_id:user.id});if(result.error)toast(result.error.message);else await loadMessages()});
  document.querySelectorAll('[data-react]').forEach(b=>b.onclick=async()=>{const emoji=prompt('Reaction emoji?','👍');if(!emoji)return;const {error}=await db.from('bc_message_reactions').insert({message_id:b.dataset.react,user_id:user.id,reaction:emoji});if(error&&error.code!=='23505')toast(error.message);else await loadMessages()});
  document.querySelectorAll('[data-download]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const {data:file,error}=await db.storage.from('bc-encrypted-media').download(b.dataset.path);if(error)throw error;const raw=await crypto.subtle.importKey('raw',un64(b.dataset.key),{name:'AES-GCM'},false,['decrypt']);const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(b.dataset.iv)},raw,await file.arrayBuffer());const url=URL.createObjectURL(new Blob([plain],{type:b.dataset.type}));const a=document.createElement('a');a.href=url;a.download=b.dataset.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(e){toast('Attachment: '+e.message)}finally{b.disabled=false}});
