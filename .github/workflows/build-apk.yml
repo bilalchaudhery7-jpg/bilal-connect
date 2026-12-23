@@ -7,6 +7,7 @@ on:
     branches:
       - main
       - fix/full-post-share-and-user-groups
+      - fix/webview-navigation-and-startup
   workflow_dispatch:
 
 permissions:
