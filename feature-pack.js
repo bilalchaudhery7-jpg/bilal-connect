@@ -282,6 +282,13 @@
       const group = document.createElement('button'); group.id = 'bc-new-group'; group.className = 'round'; group.title = 'Create group'; group.textContent = '👥';
       group.addEventListener('click', () => void createGroup().catch(e => toast(e.message)));
       sideHeading.appendChild(group);
+      const archived = document.createElement('button'); archived.id = 'bc-show-archived'; archived.className = 'round'; archived.title = 'Show archived chats'; archived.textContent = '🗂';
+      archived.addEventListener('click', () => {
+        window.BC_SHOW_ARCHIVED = !window.BC_SHOW_ARCHIVED;
+        archived.title = window.BC_SHOW_ARCHIVED ? 'Show active chats' : 'Show archived chats';
+        if (typeof window.BC_REFRESH_SIDEBAR === 'function') void window.BC_REFRESH_SIDEBAR();
+      });
+      sideHeading.appendChild(archived);
     }
     const header = document.querySelector('.chat-head');
     if (header && !$('bc-chat-actions')) {
