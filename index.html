@@ -7012,3 +7012,61 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  addManageActions();window.addEventListener('load',addManageActions);
 })();
 </script>
+
+<style id="bc-chat-folders-only-v1">
+#bcChatSections{display:flex!important;flex-direction:column;gap:6px;margin:8px 0 12px}
+#bcChatSections .bc-chat-section{border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;overflow:visible}
+#bcChatSections .bc-chat-section-head{cursor:pointer;border-radius:10px;padding:13px 14px;background:var(--soft,#f1f4f5);display:flex;justify-content:space-between;align-items:center}
+#bcChatSections .bc-chat-section-body{display:none!important}
+#bcChatSections .bc-chat-section.bc-folder-open .bc-chat-section-body{display:block!important;padding:4px 0 8px}
+#bcChatSections .bc-chat-section.bc-folder-open .bc-chat-section-head{background:rgba(18,140,126,.14)}
+#bcChatSections .bc-chat-section-body .chat-row{display:flex!important}
+#chatList .chat-row.bc-hidden-special-chat{display:none!important}
+#bcChatSections .bc-folder-hint{font-size:12px;color:var(--muted);font-weight:500}
+</style>
+<script id="bc-chat-folders-only-v1">
+(function(){
+ const host=document.getElementById('chatList'),root=document.getElementById('bcChatSections');
+ if(!host||!root)return;
+ const locked=root.querySelector('#bcLockedRows')?.closest('.bc-chat-section');
+ const archived=root.querySelector('#bcArchivedRows')?.closest('.bc-chat-section');
+ function makeFolder(section,label){
+  if(!section||section.dataset.bcFolderReady)return;
+  section.dataset.bcFolderReady='1';
+  const head=section.querySelector('.bc-chat-section-head');if(!head)return;
+  head.setAttribute('role','button');head.setAttribute('tabindex','0');
+  const toggle=()=>{const open=section.classList.toggle('bc-folder-open');head.setAttribute('aria-expanded',String(open));};
+  head.addEventListener('click',toggle);
+  head.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
+  const title=head.querySelector('span');if(title)title.textContent=label;
+  const hint=document.createElement('span');hint.className='bc-folder-hint';hint.textContent='Tap to view ▾';head.appendChild(hint);
+ }
+ makeFolder(locked,'🔒 Locked Chats');
+ makeFolder(archived,'📦 Archived Chats');
+ // Show only folder rows initially; content appears only after tapping its folder.
+ locked?.classList.remove('bc-folder-open');archived?.classList.remove('bc-folder-open');
+ const uid=()=>((typeof me!=='undefined'&&me)||window.me||null);
+ function localLocks(){try{return JSON.parse(localStorage.getItem('bc_chat_locks_v1:'+(uid()?.id||'guest'))||'{}')}catch(_){return {}}}
+ async function hideSpecialFromMain(){
+  const u=uid();if(!u?.id)return;
+  const locks=localLocks(),lockedKeys=new Set(Object.keys(locks));
+  let archivedKeys=new Set();
+  try{
+   const {data,error}=await window.db.from('chat_preferences').select('chat_type,chat_id').eq('user_id',u.id).eq('is_archived',true);
+   if(!error)archivedKeys=new Set((data||[]).map(x=>u.id+'|'+x.chat_type+'|'+String(x.chat_id)));
+  }catch(e){console.warn('Archived filter:',e);}
+  host.querySelectorAll('.chat-row').forEach(row=>{
+   const kind=row.dataset.bcChatKind,id=row.dataset.bcChatId;
+   if(!kind||!id)return;
+   const k=u.id+'|'+kind+'|'+id;
+   row.classList.toggle('bc-hidden-special-chat',lockedKeys.has(k)||archivedKeys.has(k));
+  });
+ }
+ const oldRefresh=window.bcRefreshChatSections;
+ window.bcRefreshChatSections=async function(){if(typeof oldRefresh==='function')await oldRefresh();await hideSpecialFromMain();};
+ const originalLoad=window.loadChatList;
+ if(typeof originalLoad==='function')window.loadChatList=async function(){const result=await originalLoad.apply(this,arguments);await window.bcRefreshChatSections();return result;};
+ new MutationObserver(()=>{hideSpecialFromMain();}).observe(host,{childList:true,subtree:true});
+ hideSpecialFromMain();setInterval(hideSpecialFromMain,2500);
+})();
+</script>
