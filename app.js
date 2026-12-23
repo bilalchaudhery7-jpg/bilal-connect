@@ -330,8 +330,9 @@ async function loadMyContacts(){
  const {data:contacts,error}=await db.from('bc_contacts').select('contact_id,created_at').eq('user_id',user.id).order('created_at',{ascending:false}).limit(300);
  if(error){root.innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';return}
  const ids=(contacts||[]).map(c=>c.contact_id);
- if(!ids.length){root.innerHTML='<div class="empty">No saved contacts yet. Choose Add contact to find someone.</div>';return}
- const {data:profiles,error:profileError}=await db.from('bc_profiles').select('user_id,display_name,username').in('user_id',ids);
+ const profileQuery=ids.length?await db.from('bc_profiles').select('user_id,display_name,username').in('user_id',ids):{data:[],error:null};
+ const profiles=profileQuery.data;
+ const profileError=profileQuery.error;
  if(profileError){root.innerHTML='<div class="empty">'+escapeHTML(profileError.message)+'</div>';return}
  const phoneResult=await db.from('bc_phone_contacts').select('id,contact_name,phone_number').eq('user_id',user.id).order('created_at',{ascending:false}).limit(300);
  if(phoneResult.error){root.innerHTML='<div class="empty">'+escapeHTML(phoneResult.error.message)+'</div>';return}
