@@ -8,6 +8,7 @@ on:
       - main
       - fix/full-post-share-and-user-groups
       - fix/full-site-performance-and-auth
+      - fix/chat-receipts-polling-and-runtime-cleanup
   workflow_dispatch:
 
 permissions:
