@@ -41,10 +41,8 @@
       if (localStream) localStream.getTracks().forEach(track => track.stop());
       pc = null; localStream = null; call = null; pendingIceCandidates = [];
       $('bc-call-panel')?.classList.add('hidden');
-      if (window.BC_ACTIVE_CALL_CHANNEL) {
-        await db().removeChannel(window.BC_ACTIVE_CALL_CHANNEL);
-        window.BC_ACTIVE_CALL_CHANNEL = null;
-      }
+      // Keep the per-user incoming-call subscription alive between calls.
+      // It is removed only when the user signs out.
     } catch (error) { console.warn('[BC call cleanup]', error); }
   };
   const addIce = async candidate => {
@@ -108,7 +106,13 @@
     if (!row || row.recipient_id !== me?.id || seenSignals.has(row.id)) return;
     seenSignals.add(row.id);
     try {
-      if (row.signal_type === 'offer') return await acceptOffer(row);
+      if (row.signal_type === 'offer') {
+        if (call && call.id !== row.call_id) {
+          await sendSignal('busy', {}, row.sender_id, row.call_id);
+          return;
+        }
+        return await acceptOffer(row);
+      }
       if (!call || call.id !== row.call_id) return;
       if (row.signal_type === 'answer' && pc && !pc.currentRemoteDescription) {
         await pc.setRemoteDescription(row.payload.description);
@@ -144,10 +148,16 @@
   };
   const ensureCallSubscription = async () => {
     if (!me) return;
-    if (window.BC_ACTIVE_CALL_CHANNEL) await db().removeChannel(window.BC_ACTIVE_CALL_CHANNEL);
+    if (window.BC_ACTIVE_CALL_CHANNEL) return;
     window.BC_ACTIVE_CALL_CHANNEL = db().channel('bc-calls-' + me.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bc_call_signals', filter: 'recipient_id=eq.' + me.id }, payload => void handleSignal(payload.new))
-      .subscribe();
+      .subscribe((status, error) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.warn('[BC calls] Realtime subscription:', status, error || '');
+          window.BC_ACTIVE_CALL_CHANNEL = null;
+          setTimeout(() => { if (me && navigator.onLine) void ensureCallSubscription(); }, 2500);
+        }
+      });
     const since = new Date(Date.now() - 90000).toISOString();
     const { data } = await db().from('bc_call_signals').select('*').eq('recipient_id', me.id).eq('signal_type', 'offer').gt('created_at', since).order('created_at', { ascending: true }).limit(5);
     for (const row of (data || [])) {
@@ -629,6 +639,9 @@
     }
     const observer = new MutationObserver(() => { if (me) addControls(); });
     observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('online', () => {
+      if (me && !window.BC_ACTIVE_CALL_CHANNEL) void ensureCallSubscription();
+    });
     db().auth.onAuthStateChange(async (_event, session) => {
       me = session?.user || null;
       if (me) {
