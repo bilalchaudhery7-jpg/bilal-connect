@@ -193,6 +193,18 @@
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(status.nonce), additionalData: new TextEncoder().encode(status.id) }, await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['decrypt']), un64(status.ciphertext));
     return new TextDecoder().decode(plain);
   };
+  const parseStatusPayload = value => {
+    try { const parsed = JSON.parse(value); return parsed && typeof parsed === 'object' ? parsed : { kind: 'text', caption: value }; }
+    catch (_) { return { kind: 'text', caption: value }; }
+  };
+  const downloadStatusMedia = async payload => {
+    if (!payload?.media?.path || !payload.media.key || !payload.media.iv) throw new Error('Original media metadata is missing.');
+    const { data, error } = await db().storage.from('bc-encrypted-media').download(payload.media.path);
+    if (error) throw error;
+    const key = await crypto.subtle.importKey('raw', un64(payload.media.key), { name: 'AES-GCM' }, false, ['decrypt']);
+    const clear = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(payload.media.iv) }, key, await data.arrayBuffer());
+    return new Blob([clear], { type: payload.media.type || 'application/octet-stream' });
+  };
   const statusAudienceIds = async (audience, usernames) => {
     if (audience === 'all') {
       const { data, error } = await db().from('bc_profiles').select('user_id').limit(1000);
@@ -218,64 +230,130 @@
     if (memberError) throw memberError;
     return [...new Set([me.id, ...(members || []).map(x => x.user_id)])];
   };
-  const publishTextStatus = async () => {
-    const text = $('bc-status-text')?.value.trim();
-    const audience = $('bc-status-audience')?.value || 'contacts';
-    if (!text) return toast('Status text likhein.');
-    const ids = await statusAudienceIds(audience, $('bc-status-selected')?.value || '');
+  const publishStatus = async ({ text, file = null, audience = 'contacts', selected = '', sharedStatusId = null } = {}) => {
+    const caption = String(text || '').trim();
+    if (!caption && !file && !sharedStatusId) throw new Error('Write a status or choose a photo/video.');
+    if (file && file.size > 48 * 1024 * 1024) throw new Error('Status media limit is 48 MB.');
+    if (file && !(file.type.startsWith('image/') || file.type.startsWith('video/'))) throw new Error('Choose an image or video file.');
+    const ids = await statusAudienceIds(audience, selected);
     const { data: devices, error } = await db().from('bc_devices').select('id,user_id,identity_key_public,signed_prekey_public,signed_prekey_signature').in('user_id', ids).is('revoked_at', null);
     if (error) throw error;
-    if (!devices?.some(d => d.user_id === me.id && d.id === window.BC_GET_CRYPTO?.()?.device)) throw new Error('Apna encryption device dobara login karke register karein.');
-    const statusId = crypto.randomUUID(), iv = crypto.getRandomValues(new Uint8Array(12));
-    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt','decrypt']);
-    const raw = await crypto.subtle.exportKey('raw', key);
-    const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(statusId) }, key, new TextEncoder().encode(text));
-    const { error: insertError } = await db().from('bc_statuses').insert({ id: statusId, user_id: me.id, ciphertext: b64(cipher), nonce: b64(iv), audience, expires_at: new Date(Date.now()+24*60*60*1000).toISOString() });
+    if (!devices?.some(d => d.user_id === me.id && d.id === window.BC_GET_CRYPTO?.()?.device)) throw new Error('Sign in again on this device to register its encryption keys.');
+    const statusId = crypto.randomUUID();
+    const statusKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt','decrypt']);
+    const rawStatusKey = await crypto.subtle.exportKey('raw', statusKey);
+    const statusIv = crypto.getRandomValues(new Uint8Array(12));
+    let mediaPath = null, mediaPayload = null, encryptedMedia = null;
+    if (file) {
+      const mediaKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt','decrypt']);
+      const rawMediaKey = await crypto.subtle.exportKey('raw', mediaKey);
+      const mediaIv = crypto.getRandomValues(new Uint8Array(12));
+      encryptedMedia = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: mediaIv }, mediaKey, await file.arrayBuffer());
+      mediaPath = 'status/' + me.id + '/' + statusId + '.bin';
+      mediaPayload = { path: mediaPath, name: file.name, type: file.type, size: file.size, key: b64(rawMediaKey), iv: b64(mediaIv) };
+    }
+    const payload = file ? JSON.stringify({ kind: 'media', caption, media: mediaPayload }) : caption;
+    const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: statusIv, additionalData: new TextEncoder().encode(statusId) }, statusKey, new TextEncoder().encode(payload));
+    const mediaType = file ? (file.type.startsWith('video/') ? 'video' : 'image') : (sharedStatusId ? 'shared_post' : 'text');
+    const { error: insertError } = await db().from('bc_statuses').insert({
+      id: statusId, user_id: me.id, ciphertext: b64(cipher), nonce: b64(statusIv),
+      media_path: mediaPath, media_type: mediaType, shared_status_id: sharedStatusId,
+      audience, expires_at: new Date(Date.now()+24*60*60*1000).toISOString()
+    });
     if (insertError) throw insertError;
-    if (audience === 'selected') {
-      const selectedIds = ids.filter(id => id !== me.id);
-      if (selectedIds.length) {
-        const { error: audienceError } = await db().from('bc_status_audience').insert(selectedIds.map(viewer_id => ({ status_id: statusId, viewer_id })));
-        if (audienceError) throw audienceError;
+    try {
+      if (file && encryptedMedia) {
+        const { error: uploadError } = await db().storage.from('bc-encrypted-media').upload(mediaPath, new Blob([encryptedMedia], { type: 'application/octet-stream' }), { contentType: 'application/octet-stream', upsert: false });
+        if (uploadError) throw uploadError;
       }
+      if (audience === 'selected') {
+        const selectedIds = ids.filter(id => id !== me.id);
+        if (selectedIds.length) {
+          const { error: audienceError } = await db().from('bc_status_audience').insert(selectedIds.map(viewer_id => ({ status_id: statusId, viewer_id })));
+          if (audienceError) throw audienceError;
+        }
+      }
+      const envelopes = [];
+      for (const recipient of (devices || [])) {
+        if (!recipient.identity_key_public || !recipient.signed_prekey_public || !recipient.signed_prekey_signature) continue;
+        const envelope = await makeStatusEnvelope(rawStatusKey, recipient, statusId);
+        if (envelope) envelopes.push(envelope);
+      }
+      if (!envelopes.length) throw new Error('Recipient device keys are missing. Status has not been shared.');
+      const { error: envError } = await db().from('bc_status_envelopes').insert(envelopes);
+      if (envError) throw envError;
+    } catch (error) {
+      if (mediaPath) await db().storage.from('bc-encrypted-media').remove([mediaPath]);
+      await db().from('bc_statuses').delete().eq('id', statusId);
+      throw error;
     }
-    const envelopes = [];
-    for (const recipient of (devices || [])) {
-      if (!recipient.identity_key_public || !recipient.signed_prekey_public || !recipient.signed_prekey_signature) continue;
-      const envelope = await makeStatusEnvelope(raw, recipient, statusId);
-      if (envelope) envelopes.push(envelope);
-    }
-    if (!envelopes.length) throw new Error('Recipient device keys missing; status was saved but could not be shared yet.');
-    const { error: envError } = await db().from('bc_status_envelopes').insert(envelopes);
-    if (envError) throw envError;
-    $('bc-status-text').value = '';
-    toast('Encrypted status shared. It expires in 24 hours.');
+    toast(sharedStatusId ? 'Original post shared to Updates.' : 'Status shared. It expires in 24 hours.');
     await loadStatuses();
   };
+  const publishStatusFromForm = async () => {
+    const file = $('bc-status-file')?.files?.[0] || null;
+    await publishStatus({
+      text: $('bc-status-text')?.value || '',
+      file,
+      audience: $('bc-status-audience')?.value || 'contacts',
+      selected: $('bc-status-selected')?.value || ''
+    });
+    $('bc-status-text').value = '';
+    if ($('bc-status-file')) $('bc-status-file').value = '';
+    if ($('bc-status-file-name')) $('bc-status-file-name').textContent = 'No photo or video selected';
+  };
+  const shareOriginalStatus = async (status, plainContent) => {
+    const parsed = parseStatusPayload(plainContent);
+    let file = null;
+    const caption = parsed.caption || '';
+    if (parsed.kind === 'media' && parsed.media) {
+      const blob = await downloadStatusMedia(parsed);
+      file = new File([blob], parsed.media.name || 'shared-status-media', { type: parsed.media.type || blob.type });
+    }
+    await publishStatus({ text: caption, file, audience: 'contacts', sharedStatusId: status.id });
+  };
+  const statusCache = new Map();
   const loadStatuses = async () => {
     if (!me) return;
     const root = $('bc-status-list');
     if (!root) return;
-    root.textContent = 'Loading statuses…';
-    const { data, error } = await db().from('bc_statuses').select('id,user_id,ciphertext,nonce,audience,expires_at,created_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(100);
+    root.textContent = 'Loading updates…';
+    statusCache.clear();
+    const { data, error } = await db().from('bc_statuses')
+      .select('id,user_id,ciphertext,nonce,media_path,media_type,shared_status_id,audience,expires_at,created_at')
+      .gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(100);
     if (error) { root.textContent = error.message; return; }
     const rows = [];
     for (const status of (data || [])) {
       const content = await decryptStatus(status);
+      if (content.startsWith('[Status is not shared') || content.startsWith('[This device')) continue;
+      const parsed = parseStatusPayload(content);
+      statusCache.set(status.id, { status, content });
       const { data: profile } = await db().from('bc_profiles').select('display_name,username').eq('user_id', status.user_id).maybeSingle();
-      if (status.user_id !== me.id) {
-        await db().from('bc_status_views').insert({ status_id: status.id, viewer_id: me.id });
-      }
       let views = '';
       if (status.user_id === me.id) {
         const { count } = await db().from('bc_status_views').select('*', { count: 'exact', head: true }).eq('status_id', status.id);
         views = '<small class="muted"> · ' + (count || 0) + ' views</small>';
+      } else {
+        await db().from('bc_status_views').upsert({ status_id: status.id, viewer_id: me.id }, { onConflict: 'status_id,viewer_id', ignoreDuplicates: true });
       }
-      rows.push('<article class="bc-status-item"><strong>' + (status.user_id === me.id ? 'Your status' : (profile?.display_name || profile?.username || 'Contact')) + '</strong><p>' + escapeHTML(content) + '</p><small class="muted">' + new Date(status.created_at).toLocaleString() + ' · expires ' + new Date(status.expires_at).toLocaleTimeString() + '</small>' + views + '</article>');
+      let mediaHtml = '';
+      if (parsed.kind === 'media' && parsed.media) {
+        try {
+          const blob = await downloadStatusMedia(parsed);
+          const objectUrl = URL.createObjectURL(blob);
+          mediaHtml = status.media_type === 'video'
+            ? '<video class="bc-status-media" controls playsinline preload="metadata" src="' + objectUrl + '"></video>'
+            : '<img class="bc-status-media" alt="Shared status photo" src="' + objectUrl + '">';
+        } catch (_) { mediaHtml = '<p class="muted">Media could not be opened on this device.</p>'; }
+      }
+      const owner = status.user_id === me.id ? 'Your update' : (profile?.display_name || profile?.username || 'Contact');
+      const shared = status.shared_status_id ? '<small class="bc-status-shared">↗ Shared original post</small>' : '';
+      const caption = parsed.caption || (parsed.kind === 'text' ? parsed.caption : '');
+      rows.push('<article class="bc-status-item"><div class="bc-status-head"><strong>' + escapeHTML(owner) + '</strong><small>' + new Date(status.created_at).toLocaleString() + '</small></div>' + shared + mediaHtml + (caption ? '<p>' + escapeHTML(caption) + '</p>' : '') + '<div class="bc-status-foot"><small class="muted">Expires ' + new Date(status.expires_at).toLocaleTimeString() + views + '</small><button type="button" class="ghost bc-share-status" data-share-status="' + status.id + '">↗ Share original post</button></div></article>');
     }
-    root.innerHTML = rows.join('') || '<p class="muted">No active statuses yet.</p>';
+    root.innerHTML = rows.join('') || '<p class="muted">No active updates yet. Share a text, photo or video update.</p>';
   };
-
 
   const uploadEncryptedFile = async (file, forcedType = null) => {
     const conversationId = window.BC_ACTIVE_CONVERSATION;
@@ -371,9 +449,11 @@
     }
     const statusView = $('status-view');
     if (statusView && !$('bc-status-form')) {
-      statusView.innerHTML = '<h2>Status</h2><p class="muted">Text statuses are encrypted for recipient devices and expire after 24 hours.</p><form id="bc-status-form" class="bc-status-form"><textarea id="bc-status-text" maxlength="700" placeholder="Write a status update…" required></textarea><label>Who can see it?<select id="bc-status-audience"><option value="contacts">My contacts</option><option value="all">Everyone</option><option value="selected">Selected usernames</option></select></label><input id="bc-status-selected" class="hidden" placeholder="user1, user2"><button class="primary" type="submit">Share encrypted status</button></form><div id="bc-status-list"></div>';
+      statusView.innerHTML = '<h2>Updates</h2><p class="muted">Share text, original posts, photos and videos. Updates are encrypted for recipient devices and expire after 24 hours.</p><form id="bc-status-form" class="bc-status-form"><textarea id="bc-status-text" maxlength="700" placeholder="What is happening? Add a caption…"></textarea><label class="bc-status-upload">＋ Add photo or video<input id="bc-status-file" type="file" accept="image/*,video/*"></label><small id="bc-status-file-name" class="muted">No photo or video selected</small><label>Who can see it?<select id="bc-status-audience"><option value="contacts">My contacts</option><option value="all">Everyone</option><option value="selected">Selected usernames</option></select></label><input id="bc-status-selected" class="hidden" placeholder="user1, user2"><button class="primary" type="submit">Share update</button></form><div id="bc-status-list"></div>';
+      $('bc-status-file').addEventListener('change', () => { const file = $('bc-status-file').files?.[0]; $('bc-status-file-name').textContent = file ? file.name : 'No photo or video selected'; });
       $('bc-status-audience').addEventListener('change', () => $('bc-status-selected').classList.toggle('hidden', $('bc-status-audience').value !== 'selected'));
-      $('bc-status-form').addEventListener('submit', event => { event.preventDefault(); void publishTextStatus().catch(e => toast(e.message || e)); });
+      $('bc-status-form').addEventListener('submit', event => { event.preventDefault(); const submit = $('bc-status-form').querySelector('button[type="submit"]'); submit.disabled = true; void publishStatusFromForm().catch(e => toast(e.message || e)).finally(() => { submit.disabled = false; }); });
+      $('bc-status-list').addEventListener('click', event => { const button = event.target.closest('[data-share-status]'); if (!button) return; const item = statusCache.get(button.dataset.shareStatus); if (!item) return; button.disabled = true; void shareOriginalStatus(item.status, item.content).catch(e => toast(e.message || e)).finally(() => { button.disabled = false; }); });
       const statusNav = document.querySelector('[data-view="status"]');
       statusNav?.addEventListener('click', () => void loadStatuses());
     }
