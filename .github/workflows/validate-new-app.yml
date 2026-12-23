@@ -19,6 +19,7 @@ jobs:
           node --check app.js
           node --check feature-pack.js
           node --check message-controls.js
+          node --check admin.js
           node --check sw.js
       - name: HTML and asset checks
         run: |
@@ -53,4 +54,6 @@ jobs:
           grep -q 'reply_to' app.js
           grep -q 'bc_message_receipts' message-controls.js
           grep -q 'data-edit' message-controls.js || grep -q "textContent='Edit'" message-controls.js
+          grep -q 'bc_admin_overview' admin.js
+          grep -q 'bc_is_admin' supabase/bilal-connect-admin-console.sql
           echo "Supabase auth, conversation, encrypted-envelope and session wiring found"
