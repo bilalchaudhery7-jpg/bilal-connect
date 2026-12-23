@@ -83,6 +83,7 @@ jobs:
           for file in /tmp/bilal-connect-inline-js/*.js; do
             node --check "$file"
           done
+          node --check app.js
           node --check sw.js
 
       - name: Verify current Bilal Connect app requirements
@@ -105,6 +106,8 @@ jobs:
             ['Conversation membership RPC is used', js.includes("db.rpc('bc_create_conversation'")],
             ['Realtime chat subscription exists', js.includes("postgres_changes")],
             ['Status navigation is present', html.includes('data-view="status"')],
+            ['Privacy settings screen is present', html.includes('id="settings-view"') && html.includes('id="privacy-form"')],
+            ['Privacy settings are persisted in Supabase', js.includes("db.from('bc_user_settings').upsert")],
             ['OneSignal web and native integration files are loaded', html.includes('onesignal-client.js') && html.includes('onesignal-native.js')]
           ];
           for (const [label, ok] of checks) { console.log((ok ? 'PASS ' : 'FAIL ') + label); if (!ok) process.exitCode = 1; }
