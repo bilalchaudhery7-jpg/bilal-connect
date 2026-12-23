@@ -73,7 +73,7 @@ async function loadSidebar() {
     return;
   }
   const visibleMembers = (members || [])
-    .filter(x => {const locked=!!localStorage.getItem('bc-chat-lock:'+user.id+':'+x.conversation_id);if(window.BC_SHOW_LOCKED)return locked;if(locked)return false;return window.BC_SHOW_ARCHIVED?!!x.archived_at:!x.archived_at;})
+    .filter(x => {const locked=!!localStorage.getItem('bc-app-lock-chat:'+user.id+':'+x.conversation_id)||!!localStorage.getItem('bc-chat-lock:'+user.id+':'+x.conversation_id);if(window.BC_SHOW_LOCKED)return locked;if(locked)return false;return window.BC_SHOW_ARCHIVED?!!x.archived_at:!x.archived_at;})
     .sort((a, b) => Number(!!b.pinned_at) - Number(!!a.pinned_at));
   const ids = visibleMembers.map(x => x.conversation_id);
   if (!ids.length) {
