@@ -302,9 +302,64 @@ async function bcSendPush(recipientId,eventType,body="",extra={}){
   }catch(error){console.warn("[Bilal Connect] Push request error:",error);}
 }
 function setMsg(id,t,bad=false){$(id).textContent=t;$(id).className="small "+(bad?"error":"success")}
-function go(p){document.querySelectorAll(".section").forEach(x=>x.classList.remove("active"));$("page-"+p).classList.add("active");document.querySelectorAll(".navbtn").forEach(x=>x.classList.toggle("active",x.dataset.page===p));const f={home:loadFeed,chats:loadChatList,contacts:loadContacts,groups:loadGroups,statuses:()=>window.loadStatuses(),notifications:loadNotifications,profile:loadProfile,admin:()=>{if(!isAdmin())toast("Admin access required");else adminLoadOverview()}};if(f[p])f[p]()}
+const bcPageLoadPromises=new Map();
+function go(p){
+  const page=String(p||'');
+  const section=$('page-'+page);
+  if(!section){console.warn('[Bilal Connect] Unknown page:',page);return Promise.resolve(false);}
+  document.querySelectorAll('.section').forEach(x=>x.classList.remove('active'));
+  section.classList.add('active');
+  document.querySelectorAll('.navbtn').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
+  const loaders={
+    home:()=> (window.loadFeed||loadFeed)(),
+    chats:()=> (window.loadChatList||loadChatList)(),
+    contacts:()=> (window.loadContacts||loadContacts)(),
+    groups:()=> (window.loadGroups||loadGroups)(),
+    statuses:()=> (window.loadStatuses||loadStatuses)(),
+    notifications:()=> (window.loadNotifications||loadNotifications)(),
+    profile:()=> (window.loadProfile||loadProfile)(),
+    admin:()=>{if(!isAdmin())return toast('Admin access required');return (window.adminLoadOverview||adminLoadOverview)();},
+    archived:()=>window.loadArchivedChats?.(),
+    settings:()=>window.loadSettings?.()
+  };
+  const loader=loaders[page];
+  if(!loader)return Promise.resolve(true);
+  if(bcPageLoadPromises.has(page))return bcPageLoadPromises.get(page);
+  const task=Promise.resolve().then(loader).catch(error=>{
+    console.error('[Bilal Connect] Page load failed:',page,error);
+    if(section.classList.contains('active'))toast('Page load failed. Please try again.');
+    return false;
+  }).finally(()=>{if(bcPageLoadPromises.get(page)===task)bcPageLoadPromises.delete(page);});
+  bcPageLoadPromises.set(page,task);
+  return task;
+}
 document.querySelectorAll(".navbtn").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
-function showApp(){$("authView").classList.add("hidden");if($("adminNav"))$("adminNav").style.display=isAdmin()?"block":"none";$("appView").classList.remove("hidden");$("settingsTopBtn").classList.remove("hidden");$("topUser").textContent=myProfile?.full_name||currentPhone()||"";$("miniName").textContent=myProfile?.full_name||"User";$("miniPhone").textContent=currentPhone()||"";$("miniAvatar").textContent=(myProfile?.full_name||"B").slice(0,1).toUpperCase();if(myProfile?.avatar_url)$("miniAvatar").style.backgroundImage=`url("${esc(myProfile.avatar_url)}")`;go("home");loadProfile();loadNotifications();window.loadStatuses()}
+function showApp(){
+  $("authView").classList.add("hidden");
+  if($("adminNav"))$("adminNav").style.display=isAdmin()?"block":"none";
+  $("appView").classList.remove("hidden");
+  $("settingsTopBtn").classList.remove("hidden");
+  $("topUser").textContent=myProfile?.full_name||currentPhone()||"";
+  $("miniName").textContent=myProfile?.full_name||"User";
+  $("miniPhone").textContent=currentPhone()||"";
+  $("miniAvatar").textContent=(myProfile?.full_name||"B").slice(0,1).toUpperCase();
+  if(myProfile?.avatar_url)$("miniAvatar").style.backgroundImage=`url("${esc(myProfile.avatar_url)}")`;
+  const uid=me?.id||'';
+  if(!uid)return;
+  if(window.__bcInitialLoadsUser===uid)return;
+  window.__bcInitialLoadsUser=uid;
+  void go("home");
+  // Stagger secondary screens so startup does not flood the WebView/database.
+  const deferred=[
+    [350,()=> (window.loadProfile||loadProfile)()],
+    [750,()=> (window.loadNotifications||loadNotifications)()],
+    [1150,()=> (window.loadStatuses||loadStatuses)()]
+  ];
+  deferred.forEach(([delay,load])=>setTimeout(()=>{
+    if(me?.id!==uid)return;
+    Promise.resolve().then(load).catch(error=>console.warn('[Bilal Connect] Deferred startup load failed:',error));
+  },delay));
+}
 function normalizePhone(value){let p=String(value||"").replace(/[\s()-]/g,"");if(p.startsWith("00"))p="+"+p.slice(2);if(!p.startsWith("+"))p="+"+p.replace(/^0+/,"");if(!/^\+[1-9]\d{7,14}$/.test(p))throw new Error("Phone number country code ke sath likhein, misal: +923001234567");return p}
 // Internal email-shaped identity lets Supabase Email/Password Auth authenticate a phone number without SMS.
 // It is not a deliverable email address and must never be shown as the user's contact email.
@@ -4961,10 +5016,22 @@ window.adminLoadUsers=async function(){
     (likesRes.data||[]).forEach(x=>{likeCounts[x.post_id]=(likeCounts[x.post_id]||0)+1;if(x.user_id===window.me.id)liked[x.post_id]=true;});
     (commentsRes.data||[]).forEach(x=>commentCounts[x.post_id]=(commentCounts[x.post_id]||0)+1);
     const summaries={};
-    await Promise.all(authorIds.map(async id=>{
-      const r=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
-      summaries[id]=r.error?{}:(r.data?.[0]||{});
-    }));
+    // Bound parallel profile-summary RPCs: a feed with many different authors
+    // must not launch dozens of simultaneous requests and stall Android WebView.
+    let summaryIndex=0;
+    const summaryWorkers=Array.from({length:Math.min(4,authorIds.length)},async()=>{
+      while(summaryIndex<authorIds.length){
+        const id=authorIds[summaryIndex++];
+        try{
+          const r=await db.rpc('get_profile_social_summary_v2',{p_profile_id:id});
+          summaries[id]=r.error?{}:(r.data?.[0]||{});
+        }catch(error){
+          console.warn('[Bilal Connect] Profile summary unavailable:',id,error?.message||error);
+          summaries[id]={};
+        }
+      }
+    });
+    await Promise.all(summaryWorkers);
     const renderMedia = (p) => {
       const items = mediaByPost[p.id] || [];
       if (!items.length && p.media_url) items.push({media_url:p.media_url,media_type:p.media_type||'image'});
