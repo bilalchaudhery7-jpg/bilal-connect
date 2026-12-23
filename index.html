@@ -152,7 +152,7 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
 </head>
 <body>
 <header class="topbar"><div class="brand"><div class="logo">B</div>Bilal Connect</div><div class="row"><span id="topUser" class="muted small"></span><button id="themeToggle" class="secondary" type="button" onclick="toggleDarkMode()" aria-label="Toggle dark mode">🌙 Dark</button><button id="settingsTopBtn" class="secondary hidden" type="button" onclick="go('settings')">⚙️ Settings</button></div></header>
-<div id="authView" class="auth-wrap panel">
+<div id="authView" class="auth-wrap panel hidden">
 <h1>Welcome to Bilal Connect</h1><p class="muted">Connect, chat and share with people.</p>
 <div class="notice">Bilal Connect mein apne Gmail address aur password se login ya account create karein.</div>
 <div class="field"><label>Gmail Address</label><input id="authPhone" type="email" placeholder="yourname@gmail.com" autocomplete="username"></div>
@@ -6750,5 +6750,102 @@ window.adminLoadUsers=async function(){
   if(action==="lock"){await window.bcSetChatLock();return;}
  };
  document.addEventListener("click",function(e){const menu=document.getElementById("bcChatControlsMenu"),trigger=document.getElementById("bcChatControlsButton");if(menu&&!menu.hidden&&!menu.contains(e.target)&&!trigger?.contains(e.target))menu.hidden=true;});
+})();
+</script>
+
+<style id="bc-startup-and-multiselect-v1">
+#bcChatBulkBar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px;margin:8px 0;border:1px solid var(--line);border-radius:12px}
+#bcChatBulkBar[hidden]{display:none}
+.bc-chat-pick{width:20px;height:20px;flex:0 0 20px;accent-color:#128c7e}
+#chatList .chat-row.bc-picked{outline:2px solid #128c7e;background:rgba(18,140,126,.10)}
+#bcStartupGate{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:var(--bg,#f4f6f8);color:var(--ink,#172033);font:600 16px system-ui}
+#bcStartupGate[hidden]{display:none}
+</style>
+<div id="bcStartupGate">Bilal Connect loading…</div>
+<script id="bc-startup-and-multiselect-v1">
+(function(){
+ 'use strict';
+ const $=id=>document.getElementById(id),gate=$('bcStartupGate'),auth=$('authView'),app=$('appView');
+ const revealAuth=()=>{auth?.classList.remove('hidden');app?.classList.add('hidden');$('settingsTopBtn')?.classList.add('hidden');if(gate)gate.hidden=true;};
+ const revealApp=()=>{auth?.classList.add('hidden');app?.classList.remove('hidden');if(gate)gate.hidden=true;};
+ async function restoreAtStartup(){
+  try{
+   if(!window.db?.auth)throw new Error('Authentication service unavailable');
+   const {data,error}=await window.db.auth.getSession();if(error)throw error;
+   const user=data?.session?.user;
+   if(!user){revealAuth();return;}
+   if(!/^[^\s@]+@gmail\.com$/i.test(String(user.email||''))||!user.email_confirmed_at){
+    await window.db.auth.signOut();window.me=null;window.myProfile=null;revealAuth();return;
+   }
+   window.me=user;await window.ensureProfile();
+   if(!window.myProfile&&typeof window.loadProfile==='function')await window.loadProfile();
+   if(!window.myProfile)throw new Error('Profile restore failed');
+   window.showApp();
+   if(typeof window.setupCallListener==='function')await window.setupCallListener();
+   revealApp();
+  }catch(e){console.error('[Bilal Connect] Startup restore failed:',e);revealAuth();}
+ }
+ if(document.readyState==='complete')restoreAtStartup();else window.addEventListener('load',restoreAtStartup,{once:true});
+
+ const selected=new Map(),chatList=$('chatList');
+ function syncBulk(){
+  const bar=$('bcChatBulkBar');if(!bar)return;bar.hidden=selected.size===0;
+  const count=$('bcChatBulkCount');if(count)count.textContent=selected.size+' selected';
+  chatList?.querySelectorAll('.chat-row').forEach(row=>{
+   const key=row.dataset.bcChatKey||'';row.classList.toggle('bc-picked',selected.has(key));
+   const cb=row.querySelector('.bc-chat-pick');if(cb)cb.checked=selected.has(key);
+  });
+ }
+ function decorate(){
+  if(!chatList)return;
+  chatList.querySelectorAll('.chat-row').forEach(row=>{
+   if(row.querySelector('.bc-chat-pick'))return;
+   const onclick=row.getAttribute('onclick')||'';
+   const m=onclick.match(/(openDirectChat|openGroupChat)\(['"]([^'"]+)['"]\)/);if(!m)return;
+   const kind=m[1]==='openGroupChat'?'group':'direct',id=String(m[2]),key=kind+'|'+id;
+   row.dataset.bcChatKey=key;row.dataset.bcChatKind=kind;row.dataset.bcChatId=id;
+   const cb=document.createElement('input');cb.type='checkbox';cb.className='bc-chat-pick';cb.setAttribute('aria-label','Select chat');
+   cb.addEventListener('click',e=>e.stopPropagation());
+   cb.addEventListener('change',()=>{if(cb.checked)selected.set(key,{kind,id});else selected.delete(key);syncBulk();});
+   row.insertBefore(cb,row.firstChild);
+  });syncBulk();
+ }
+ const oldLoad=window.loadChatList;
+ if(typeof oldLoad==='function')window.loadChatList=async function(){const result=await oldLoad.apply(this,arguments);decorate();return result;};
+ if(chatList&&window.MutationObserver)new MutationObserver(decorate).observe(chatList,{childList:true,subtree:true});
+ function ensureBar(){
+  if($('bcChatBulkBar'))return;
+  const heading=document.querySelector('#chatListPane .chat-list-heading');if(!heading)return;
+  const bar=document.createElement('div');bar.id='bcChatBulkBar';bar.hidden=true;
+  bar.innerHTML='<strong id="bcChatBulkCount">0 selected</strong><button type="button" class="secondary" id="bcBulkArchive">📦 Archive</button><button type="button" class="secondary" id="bcBulkLock">🔒 Lock</button><button type="button" class="secondary" id="bcBulkCancel">Cancel</button>';
+  heading.insertAdjacentElement('afterend',bar);
+  $('bcBulkArchive').addEventListener('click',()=>runBulk('archive'));
+  $('bcBulkLock').addEventListener('click',()=>runBulk('lock'));
+  $('bcBulkCancel').addEventListener('click',()=>{selected.clear();syncBulk();});
+ }
+ async function runBulk(action){
+  if(!selected.size)return toast('Pehle chat select karein.');
+  const uid=window.me;if(!uid?.id)return toast('Login session nahi mili.');
+  const items=[...selected.values()];
+  if(action==='archive'){
+   const now=new Date().toISOString(),payload=items.map(x=>({user_id:uid.id,chat_type:x.kind,chat_id:String(x.id),is_archived:true,updated_at:now}));
+   const {error}=await window.db.from('chat_preferences').upsert(payload,{onConflict:'user_id,chat_type,chat_id'});
+   if(error)return toast('Archive failed: '+error.message);
+   toast(items.length+' chat(s) archived.');selected.clear();syncBulk();await window.loadChatList?.();await window.loadArchivedChats?.();return;
+  }
+  const pin=prompt('Selected chats ke liye 4–8 digit PIN banayein:');if(pin===null)return;
+  if(!/^\d{4,8}$/.test(pin))return toast('PIN 4 se 8 digits ka hona chahiye.');
+  const again=prompt('PIN dobara enter karein:');if(again===null)return;if(pin!==again)return toast('PIN match nahi hua.');
+  try{
+   if(!window.crypto?.subtle)throw new Error('Secure PIN storage supported nahi.');
+   const hashBuffer=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin));
+   const hash=Array.from(new Uint8Array(hashBuffer)).map(x=>x.toString(16).padStart(2,'0')).join('');
+   const storageKey='bc_chat_locks_v1:'+uid.id,locks=JSON.parse(localStorage.getItem(storageKey)||'{}'),now=new Date().toISOString();
+   for(const x of items)locks[uid.id+'|'+x.kind+'|'+x.id]={hash,created_at:now};
+   localStorage.setItem(storageKey,JSON.stringify(locks));toast(items.length+' chat(s) locked on this device.');selected.clear();syncBulk();
+  }catch(e){toast(e.message||'Chat lock nahi lag saka.');}
+ }
+ ensureBar();decorate();window.addEventListener('load',()=>{ensureBar();decorate();});
+ window.bcRunChatControl=async function(action){const menu=$('bcChatControlsMenu');if(menu)menu.hidden=true;if(action==='archived'){window.go?.('archived');return;}await runBulk(action);};
 })();
 </script>
