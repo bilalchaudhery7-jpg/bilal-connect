@@ -7086,3 +7086,178 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  new MutationObserver(removeDuplicateControls).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
+
+
+<!-- Targeted fixes: single chat list, long-press selection, folder-only special chats, reliable auth gate -->
+<style id="bc-final-chat-fixes-v2">
+#bcChatControlsButton,#bcChatControlsMenu,#bcChatBulkBar{display:none!important}
+#bcChatBulkBarV2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px;margin:8px 0;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+#bcChatBulkBarV2[hidden]{display:none!important}
+#chatList .chat-row.bc-v2-selected{outline:2px solid #128c7e;background:rgba(18,140,126,.12)}
+#chatList .bc-inline-actions,#chatList .bc-chat-pick{display:none!important}
+#bcChatSections .bc-chat-section-body{display:none!important}
+#bcChatSections .bc-chat-section.bc-folder-open .bc-chat-section-body{display:block!important}
+</style>
+<script id="bc-final-chat-fixes-v2">
+(function(){
+ 'use strict';
+ const $=id=>document.getElementById(id);
+ const host=$('chatList');
+ if(!host)return;
+ // Remove the redundant controls strip and the per-row action buttons.
+ $('bcChatControlsButton')?.remove();
+ $('bcChatControlsMenu')?.remove();
+ document.querySelectorAll('#chatList .bc-inline-actions,#chatList .bc-chat-pick').forEach(n=>n.remove());
+ // One selection toolbar, shown only after a long-press selection.
+ const selected=new Map();
+ let bar=$('bcChatBulkBarV2');
+ if(!bar){
+  bar=document.createElement('div');bar.id='bcChatBulkBarV2';bar.hidden=true;
+  bar.innerHTML='<strong id="bcChatBulkCountV2">0 selected</strong><button type="button" class="secondary" id="bcBulkArchiveV2">📦 Archive</button><button type="button" class="secondary" id="bcBulkLockV2">🔒 Lock</button><button type="button" class="secondary" id="bcBulkCancelV2">Cancel</button>';
+  host.parentNode.insertBefore(bar,host);
+ }
+ const keyFor=row=>{const m=(row.getAttribute('onclick')||'').match(/(openDirectChat|openGroupChat)\(['"]([^'"]+)['"]\)/);if(!m)return null;return {kind:m[1]==='openGroupChat'?'group':'direct',id:String(m[2]),key:(m[1]==='openGroupChat'?'group':'direct')+'|'+String(m[2])};};
+ function paint(){
+  bar.hidden=selected.size===0;
+  $('bcChatBulkCountV2').textContent=selected.size+' selected';
+  host.querySelectorAll('.chat-row').forEach(row=>{const d=keyFor(row);row.classList.toggle('bc-v2-selected',!!d&&selected.has(d.key));});
+ }
+ function toggle(row){
+  const d=keyFor(row);if(!d)return;
+  if(selected.has(d.key))selected.delete(d.key);else selected.set(d.key,d);
+  paint();
+ }
+ let timer=null,longPressed=false;
+ host.addEventListener('pointerdown',e=>{
+  const row=e.target.closest('.chat-row');if(!row||e.target.closest('button,a,input'))return;
+  longPressed=false;clearTimeout(timer);
+  timer=setTimeout(()=>{longPressed=true;toggle(row);},550);
+ });
+ ['pointerup','pointercancel','pointerleave'].forEach(ev=>host.addEventListener(ev,()=>clearTimeout(timer)));
+ host.addEventListener('click',e=>{
+  const row=e.target.closest('.chat-row');if(!row)return;
+  if(longPressed){e.preventDefault();e.stopPropagation();longPressed=false;return;}
+  if(selected.size){e.preventDefault();e.stopPropagation();toggle(row);}
+ },true);
+ $('bcBulkCancelV2').onclick=()=>{selected.clear();paint();};
+ async function bulk(action){
+  if(!selected.size)return;
+  const u=(typeof me!=='undefined'&&me)||window.me;if(!u?.id)return toast('Login session nahi mili.');
+  const items=[...selected.values()];
+  if(action==='archive'){
+   const now=new Date().toISOString();
+   const payload=items.map(x=>({user_id:u.id,chat_type:x.kind,chat_id:x.id,is_archived:true,updated_at:now}));
+   const {error}=await window.db.from('chat_preferences').upsert(payload,{onConflict:'user_id,chat_type,chat_id'});
+   if(error)return toast('Archive failed: '+error.message);
+   toast(items.length+' chat(s) archived.');selected.clear();paint();
+   await window.loadChatList?.();await window.bcRefreshChatSections?.();return;
+  }
+  const pin=prompt('Selected chats ke liye 4–8 digit PIN banayein:');if(pin===null)return;
+  if(!/^\d{4,8}$/.test(pin))return toast('PIN 4 se 8 digits ka hona chahiye.');
+  const again=prompt('PIN dobara enter karein:');if(again===null)return;if(pin!==again)return toast('PIN match nahi hua.');
+  try{
+   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin));
+   const hash=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
+   const sk='bc_chat_locks_v1:'+u.id,locks=JSON.parse(localStorage.getItem(sk)||'{}'),now=new Date().toISOString();
+   items.forEach(x=>locks[u.id+'|'+x.kind+'|'+x.id]={needsPin:true,created_at:now});
+   localStorage.setItem(sk,JSON.stringify(locks));
+   toast(items.length+' chat(s) locked.');selected.clear();paint();await window.bcRefreshChatSections?.();await window.loadChatList?.();
+  }catch(err){toast(err.message||'Lock nahi lag saka.');}
+ }
+ $('bcBulkArchiveV2').onclick=()=>bulk('archive');
+ $('bcBulkLockV2').onclick=()=>bulk('lock');
+ // Folder contents are built only inside their own collapsible folders.
+ function lockMap(){const u=(typeof me!=='undefined'&&me)||window.me;try{return u?.id?JSON.parse(localStorage.getItem('bc_chat_locks_v1:'+u.id)||'{}'):{};}catch(_){return {};}}
+ function makeActionRow(kind,id,name,avatar,actionLabel,action){
+  const row=document.createElement('div');row.className='chat-row';
+  row.innerHTML=(avatar||'<div class="avatar">👤</div>')+'<span class="chat-row-info"><span class="chat-row-name"></span><span class="chat-row-preview">'+actionLabel+'</span></span>';
+  row.querySelector('.chat-row-name').textContent=name||'Chat';
+  const btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent=actionLabel==='Locked chat'?'Open':'Open Chat';
+  btn.onclick=e=>{e.stopPropagation();action(kind,id,name);};row.append(btn);return row;
+ }
+ async function refreshFolders(){
+  const root=$('bcChatSections'),u=(typeof me!=='undefined'&&me)||window.me;if(!root||!u?.id)return;
+  const lockedBox=$('bcLockedRows'),archivedBox=$('bcArchivedRows');
+  if(lockedBox){
+   lockedBox.innerHTML='';
+   const locks=lockMap(),entries=Object.keys(locks).map(k=>{
+    const p=k.split('|');return p.length>=3&&p[0]===u.id?{kind:p[1],id:p.slice(2).join('|')}:null;
+   }).filter(Boolean);
+   for(const x of entries){
+    let name='Chat',avatar='';
+    if(x.kind==='direct'){
+     const {data}=await window.db.from('profiles').select('id,full_name,display_name,username,avatar_url').eq('id',x.id).maybeSingle();
+     if(data){name=data.full_name||data.display_name||data.username||'Contact';avatar=typeof memberAvatar==='function'?memberAvatar(data):'';}
+    }else{
+     const {data}=await window.db.from('groups').select('id,name').eq('id',x.id).maybeSingle();if(data)name=data.name||'Group';
+    }
+    lockedBox.append(makeActionRow(x.kind,x.id,name,avatar,'Locked chat',(kind,id)=>{kind==='group'?window.openGroupChat(id):window.openDirectChat(id);}));
+   }
+   if(!entries.length)lockedBox.innerHTML='<div class="bc-section-empty">No locked chats</div>';
+   $('bcLockedCount').textContent=String(entries.length);
+  }
+  // Ensure folder rows are collapsed by default; users open them deliberately.
+  root.querySelectorAll('.bc-chat-section').forEach(s=>{if(!s.dataset.bcV2Opened)s.classList.remove('bc-folder-open');});
+  hideSpecial();
+ }
+ let hideBusy=false;
+ async function hideSpecial(){
+  if(hideBusy)return;hideBusy=true;
+  try{
+   const u=(typeof me!=='undefined'&&me)||window.me;if(!u?.id)return;
+   const locks=lockMap(),locked=new Set(Object.keys(locks));
+   const {data:prefs,error}=await window.db.from('chat_preferences').select('chat_type,chat_id').eq('user_id',u.id).eq('is_archived',true);
+   const archived=new Set(!error?(prefs||[]).map(p=>u.id+'|'+p.chat_type+'|'+String(p.chat_id)):[]);
+   host.querySelectorAll('.chat-row').forEach(row=>{
+    const d=keyFor(row);if(!d)return;
+    const full=u.id+'|'+d.kind+'|'+d.id;
+    row.style.display=(locked.has(full)||archived.has(full))?'none':'';
+   });
+  }catch(e){console.warn('Special chat filtering:',e);}finally{hideBusy=false;}
+ }
+ const oldRefresh=window.bcRefreshChatSections;
+ window.bcRefreshChatSections=async function(){if(typeof oldRefresh==='function')await oldRefresh();await refreshFolders();};
+ const oldLoad=window.loadChatList;
+ if(typeof oldLoad==='function')window.loadChatList=async function(){const r=await oldLoad.apply(this,arguments);paint();await window.bcRefreshChatSections();return r;};
+ // Re-render folder list and hide archived/locked rows after every chat list refresh.
+ const mo=new MutationObserver(()=>{host.querySelectorAll('.bc-inline-actions,.bc-chat-pick').forEach(n=>n.remove());hideSpecial();});
+ mo.observe(host,{childList:true,subtree:true});
+ root?.querySelectorAll('.bc-chat-section').forEach(section=>{
+  const head=section.querySelector('.bc-chat-section-head');
+  if(head&&!head.dataset.bcV2Click){
+   head.dataset.bcV2Click='1';
+   head.addEventListener('click',()=>{section.dataset.bcV2Opened='1';});
+  }
+ });
+ window.addEventListener('load',()=>{paint();window.bcRefreshChatSections?.();});
+ refreshFolders();
+})();
+</script>
+<script id="bc-auth-session-gate-v2">
+(function(){
+ const auth=document.getElementById('authView'),app=document.getElementById('appView'),gate=document.getElementById('bcStartupGate');
+ const showLogin=()=>{auth?.classList.remove('hidden');app?.classList.add('hidden');document.getElementById('settingsTopBtn')?.classList.add('hidden');if(gate)gate.hidden=true;};
+ const showMain=()=>{auth?.classList.add('hidden');app?.classList.remove('hidden');if(gate)gate.hidden=true;};
+ async function restore(){
+  try{
+   const {data,error}=await window.db.auth.getSession();if(error)throw error;
+   const user=data?.session?.user;
+   if(!user){showLogin();return;}
+   if(!/^[^\s@]+@gmail\.com$/i.test(String(user.email||''))||!user.email_confirmed_at){await window.db.auth.signOut();showLogin();return;}
+   me=user;
+   try{await window.ensureProfile();}catch(e){console.warn('Profile restore will retry after app opens:',e);}
+   try{if(typeof window.loadProfile==='function')await window.loadProfile();}catch(e){console.warn(e);}
+   window.showApp?.();showMain();
+   window.setupCallListener?.();
+  }catch(e){
+   console.error('Auth restore:',e);
+   // Do not send an existing session to Login merely because profile loading failed.
+   const {data}=await window.db.auth.getSession().catch(()=>({data:null}));
+   if(data?.session?.user){me=data.session.user;window.showApp?.();showMain();}
+   else showLogin();
+  }
+ }
+ if(document.readyState==='complete')restore();else window.addEventListener('load',restore,{once:true});
+ window.db?.auth?.onAuthStateChange?.((_event,session)=>{if(session){me=session.user;}else{me=null;showLogin();}});
+})();
+</script>
