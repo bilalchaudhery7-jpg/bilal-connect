@@ -51,7 +51,12 @@
     const {data,error}=await db().rpc('bc_admin_list_calls',{p_limit:200});
     if(error)throw error;
     const rows=data||[];
-    $('bc-admin-calls').innerHTML=(rows.length?rows.map(c=>'<article class="bc-admin-user"><div class="meta"><strong>'+esc(c.call_type)+' call · '+esc(c.status)+'</strong><small>'+esc(c.initiator_name)+' · '+new Date(c.created_at).toLocaleString()+'</small></div><button type="button" class="danger" data-delete-call="'+esc(c.id)+'">Delete</button></article>').join(''):'<div class="bc-admin-empty">No calls found.</div>');
+    $('bc-admin-calls').innerHTML=(rows.length?'<label class="bc-admin-call-select-all"><input type="checkbox" id="bc-admin-select-all-calls"> Select all visible calls</label><div class="bc-admin-call-list">'+rows.map(c=>'<article class="bc-admin-user"><label class="bc-admin-call-row"><input type="checkbox" data-admin-call-select value="'+esc(c.id)+'"><span class="meta"><strong>'+esc(c.call_type)+' call · '+esc(c.status)+'</strong><small>'+esc(c.initiator_name)+' · '+new Date(c.created_at).toLocaleString()+'</small></span></label><button type="button" class="danger" data-delete-call="'+esc(c.id)+'">Delete</button></article>').join('')+'</div>':'<div class="bc-admin-empty">No calls found.</div>');
+    const selectAll=$('bc-admin-select-all-calls'),selectedDelete=$('bc-admin-delete-all-calls');
+    const callChecks=[...document.querySelectorAll('[data-admin-call-select]')];
+    const syncSelection=()=>{const count=callChecks.filter(x=>x.checked).length;if(selectedDelete){selectedDelete.disabled=!count;selectedDelete.textContent='Delete selected ('+count+')';}if(selectAll){selectAll.checked=count===callChecks.length&&count>0;selectAll.indeterminate=count>0&&count<callChecks.length;}};
+    callChecks.forEach(x=>x.addEventListener('change',syncSelection));
+    if(selectAll)selectAll.onchange=()=>{callChecks.forEach(x=>x.checked=selectAll.checked);syncSelection();};
     document.querySelectorAll('[data-delete-call]').forEach(button=>button.onclick=async()=>{
       if(!confirm('Delete this call record permanently?'))return;
       button.disabled=true;
@@ -59,13 +64,13 @@
       if(error){toast('Call could not be deleted: '+error.message);button.disabled=false;return}
       toast('Call record deleted.');await loadCalls();await loadStats();
     });
-    const bulk=$('bc-admin-delete-all-calls');
-    if(bulk){bulk.disabled=!rows.length;bulk.onclick=async()=>{
-      if(!rows.length||!confirm('Permanently delete ALL call history records? This cannot be undone.'))return;
-      bulk.disabled=true;
-      const {data:deleted,error}=await db().rpc('bc_admin_delete_all_calls');
-      if(error){toast('Call history could not be cleared: '+error.message);bulk.disabled=false;return}
-      toast(Number(deleted||0)+' call record(s) deleted.');await loadCalls();await loadStats();
+    if(selectedDelete){selectedDelete.disabled=true;selectedDelete.textContent='Delete selected (0)';selectedDelete.onclick=async()=>{
+      const selected=callChecks.filter(x=>x.checked).map(x=>x.value);
+      if(!selected.length||!confirm('Permanently delete '+selected.length+' selected call record(s) for all affected users? This cannot be undone.'))return;
+      selectedDelete.disabled=true;
+      const {data:deleted,error}=await db().rpc('bc_admin_delete_calls',{p_call_ids:selected});
+      if(error){toast('Selected calls could not be deleted: '+error.message);syncSelection();return}
+      toast(Number(deleted||0)+' selected call record(s) deleted.');await loadCalls();await loadStats();
     };}
   }
   async function loadAll(){
