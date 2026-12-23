@@ -5,7 +5,7 @@
   "description": "Bilal Connect fresh rebuild",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --check app.js && node scripts/smoke-test.mjs"
+    "test": "node --check app.js && node --check functions/index.js && node scripts/smoke-test.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^7.0.0",
