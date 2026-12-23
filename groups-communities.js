@@ -88,7 +88,7 @@ const openGroupManager=async()=>{
     bindPicker(add);
     add.querySelector('#bcx-member-find').onclick=async()=>{
       const button=add.querySelector('#bcx-member-find'),email=add.querySelector('#bcx-member-email').value.trim().toLowerCase();
-      if(!/^[^\\s@]+@gmail\\.com$/.test(email))return toast('Enter a valid Gmail address.');
+      if(!/^[^\s@]+@gmail\.com$/.test(email))return toast('Enter a valid Gmail address.');
       button.disabled=true;
       try{
         const found=await db().rpc('bc_find_user_by_email',{p_email:email});
