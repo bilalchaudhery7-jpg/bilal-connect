@@ -925,3 +925,16 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
  #composer #bc-voice-note,#composer>button[type=submit]{flex-basis:43px!important;width:43px!important;min-width:43px!important;height:43px!important}
  #composer #message-input{font-size:14px!important;padding:0 10px!important}
 }
+
+
+/* Status gallery picker, original-media previews and multi-upload layout. */
+.bc-status-upload{position:relative!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:46px!important;max-width:100%!important;padding:11px 16px!important;border:1px dashed #00a884!important;border-radius:12px!important;color:#00a884!important;background:#102a29!important;cursor:pointer!important;font-weight:650!important}
+.bc-status-upload input[type=file]{display:block!important;max-width:100%!important;margin-top:6px!important;color:#b8c7ce!important;font-size:12px!important}
+.bc-status-preview{display:flex!important;flex-wrap:wrap!important;gap:10px!important;align-items:flex-start!important;max-width:100%!important}
+.bc-status-preview:empty{display:none!important}
+.bc-status-preview-item{display:grid!important;gap:5px!important;width:104px!important;min-width:0!important;padding:6px!important;border:1px solid #2a3942!important;border-radius:10px!important;background:#202c33!important}
+.bc-status-preview-item img,.bc-status-preview-item video{display:block!important;width:100%!important;height:84px!important;object-fit:cover!important;border-radius:7px!important;background:#0b141a!important}
+.bc-status-preview-item small{overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;color:#b8c7ce!important;font-size:10px!important}
+#bc-status-file-name{overflow-wrap:anywhere!important}
+#bc-status-form button[type=submit]:disabled{opacity:.65!important;cursor:wait!important}
+@media(max-width:480px){.bc-status-preview-item{width:88px!important}.bc-status-preview-item img,.bc-status-preview-item video{height:72px!important}}
