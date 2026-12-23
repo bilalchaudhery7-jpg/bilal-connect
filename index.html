@@ -7261,3 +7261,57 @@ body.dark-mode #chatList .bc-inline-actions .bc-archive-action{background:#29343
  window.db?.auth?.onAuthStateChange?.((_event,session)=>{if(session){me=session.user;}else{me=null;showLogin();}});
 })();
 </script>
+
+
+<script id="bc-web-fresh-login-native-persistent-v1">
+(function(){
+ 'use strict';
+ const native=()=>!!(window.Capacitor&&typeof window.Capacitor.isNativePlatform==='function'&&window.Capacitor.isNativePlatform());
+ // Native APK deliberately keeps the existing Supabase persistent session.
+ if(native()){
+   console.info('[Bilal Connect] Native app: persistent login retained.');
+   return;
+ }
+ // A real OAuth callback must be allowed to finish creating its new session.
+ const params=new URLSearchParams(window.location.search);
+ const hash=window.location.hash||'';
+ const oauthCallback=params.has('code')||/access_token=|error_description=/.test(hash);
+ if(oauthCallback){
+   console.info('[Bilal Connect] OAuth callback: preserving callback session.');
+   return;
+ }
+ // Browser website: require sign-in on every fresh page load.
+ // This is local to the browser origin and does not touch the APK WebView storage.
+ const auth=document.getElementById('authView');
+ const app=document.getElementById('appView');
+ const gate=document.getElementById('bcStartupGate');
+ function requireLoginView(){
+   auth?.classList.remove('hidden');
+   app?.classList.add('hidden');
+   document.getElementById('settingsTopBtn')?.classList.add('hidden');
+   if(gate)gate.hidden=true;
+ }
+ async function clearBrowserSession(){
+   requireLoginView();
+   try{
+     if(window.db?.auth){
+       const {error}=await window.db.auth.signOut({scope:'local'});
+       if(error)throw error;
+     }
+   }catch(error){
+     console.error('[Bilal Connect] Could not clear browser-only session:',error);
+     // Never reveal an old authenticated browser session if local sign-out failed.
+     requireLoginView();
+   }
+   window.me=null;
+   window.myProfile=null;
+   requireLoginView();
+   console.info('[Bilal Connect] Browser session cleared; login required.');
+ }
+ if(document.readyState==='loading'){
+   document.addEventListener('DOMContentLoaded',clearBrowserSession,{once:true});
+ }else{
+   clearBrowserSession();
+ }
+})();
+</script>
