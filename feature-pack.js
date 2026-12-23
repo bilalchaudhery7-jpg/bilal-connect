@@ -27,6 +27,9 @@
   const closeCall = async (notifyPeer = true) => {
     try {
       if (notifyPeer && call?.peerId) await sendSignal('hangup', {}, call.peerId);
+      if (call?.id) {
+        await db().from('bc_call_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', call.id);
+      }
       if (pc) pc.close();
       if (localStream) localStream.getTracks().forEach(track => track.stop());
       pc = null; localStream = null; call = null;
@@ -123,8 +126,12 @@
     window.BC_ACTIVE_CALL_CHANNEL = db().channel('bc-calls-' + me.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bc_call_signals', filter: 'recipient_id=eq.' + me.id }, payload => void handleSignal(payload.new))
       .subscribe();
-    const { data } = await db().from('bc_call_signals').select('*').eq('recipient_id', me.id).order('created_at', { ascending: false }).limit(10);
-    for (const row of (data || []).reverse()) if (row.signal_type === 'offer') void handleSignal(row);
+    const since = new Date(Date.now() - 90000).toISOString();
+    const { data } = await db().from('bc_call_signals').select('*').eq('recipient_id', me.id).eq('signal_type', 'offer').gt('created_at', since).order('created_at', { ascending: true }).limit(5);
+    for (const row of (data || [])) {
+      const { data: session } = await db().from('bc_call_sessions').select('status').eq('id', row.call_id).maybeSingle();
+      if (session?.status === 'ringing') await handleSignal(row);
+    }
   };
   const createGroup = async () => {
     const title = prompt('Group name?');
@@ -192,15 +199,24 @@
   };
   const init = async () => {
     await getUser();
-    if (!me) return;
-    addControls();
-    await ensureCallSubscription();
-    const observer = new MutationObserver(() => addControls());
+    if (me) {
+      addControls();
+      await ensureCallSubscription();
+    }
+    const observer = new MutationObserver(() => { if (me) addControls(); });
     observer.observe(document.body, { childList: true, subtree: true });
     db().auth.onAuthStateChange(async (_event, session) => {
       me = session?.user || null;
-      if (me) await ensureCallSubscription();
-      else { await closeCall(false); if (window.BC_ACTIVE_CALL_CHANNEL) await db().removeChannel(window.BC_ACTIVE_CALL_CHANNEL); }
+      if (me) {
+        addControls();
+        await ensureCallSubscription();
+      } else {
+        await closeCall(false);
+        if (window.BC_ACTIVE_CALL_CHANNEL) {
+          await db().removeChannel(window.BC_ACTIVE_CALL_CHANNEL);
+          window.BC_ACTIVE_CALL_CHANNEL = null;
+        }
+      }
     });
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(() => void init().catch(e => console.warn('[BC feature pack]', e)), 100));
