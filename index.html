@@ -151,7 +151,7 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 </head>
 <body>
-<header class="topbar"><div class="brand"><div class="logo">B</div>Bilal Connect</div><div class="row"><span id="topUser" class="muted small"></span><button id="themeToggle" class="secondary" type="button" onclick="toggleDarkMode()" aria-label="Toggle dark mode">🌙 Dark</button><button id="settingsTopBtn" class="secondary hidden" type="button" onclick="go(\'settings\')">⚙️ Settings</button></div></header>
+<header class="topbar"><div class="brand"><div class="logo">B</div>Bilal Connect</div><div class="row"><span id="topUser" class="muted small"></span><button id="themeToggle" class="secondary" type="button" onclick="toggleDarkMode()" aria-label="Toggle dark mode">🌙 Dark</button><button id="settingsTopBtn" class="secondary hidden" type="button" onclick="go('settings')">⚙️ Settings</button></div></header>
 <div id="authView" class="auth-wrap panel">
 <h1>Welcome to Bilal Connect</h1><p class="muted">Connect, chat and share with people.</p>
 <div class="notice">Bilal Connect mein apne Gmail address aur password se login ya account create karein.</div>
@@ -178,7 +178,7 @@ body.dark-mode input,body.dark-mode textarea,body.dark-mode select{background:#2
 <div class="card chat-start-card"><div class="row between"><div><h2 style="margin:0">Chats</h2><p class="small muted" style="margin:4px 0 0">Private messages · Voice & video calls</p></div><span class="pill">Bilal Connect</span></div><div class="chat-new-row"><input id="chatPhone" type="email" placeholder="Enter registered Gmail address"><button onclick="startChatByPhone()">Find user</button></div><p class="small muted">Gmail se registered user search karein. Har user ki apni alag chat hogi.</p></div>
 <div class="card whatsapp-chat-shell">
   <div id="chatListPane" class="chat-list-pane">
-    <div class="chat-list-heading"><strong>Messages</strong><div class="row" style="gap:6px"><button class="secondary" type="button" onclick="go(\'archived\')" title="Open archived chats">📦 Archived</button><button class="secondary" onclick="loadChatList()" title="Refresh chats">↻</button></div></div>
+    <div class="chat-list-heading"><strong>Messages</strong><div class="row" style="gap:6px"><button class="secondary" type="button" onclick="go('archived')" title="Open archived chats">📦 Archived</button><button class="secondary" onclick="loadChatList()" title="Refresh chats">↻</button></div></div>
     <input id="chatListSearch" class="chat-search" placeholder="Search chats..." oninput="filterChatRows(this.value)">
     <div id="chatList"><div class="empty">Chats load ho rahi hain...</div></div>
   </div>
