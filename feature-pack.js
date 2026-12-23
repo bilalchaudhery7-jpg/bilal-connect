@@ -4,7 +4,7 @@
    across restrictive mobile/carrier networks. */
 (() => {
   const db = () => window.db;
-  let me = null, call = null, pc = null, localStream = null, signalChannel = null, seenSignals = new Set();
+  let me = null, call = null, pc = null, localStream = null, signalChannel = null, seenSignals = new Set(), pendingIceCandidates = [];
   const $ = id => document.getElementById(id);
   const toast = message => {
     const node = $('toast');
@@ -32,7 +32,7 @@
       }
       if (pc) pc.close();
       if (localStream) localStream.getTracks().forEach(track => track.stop());
-      pc = null; localStream = null; call = null;
+      pc = null; localStream = null; call = null; pendingIceCandidates = [];
       $('bc-call-panel')?.classList.add('hidden');
       if (window.BC_ACTIVE_CALL_CHANNEL) {
         await db().removeChannel(window.BC_ACTIVE_CALL_CHANNEL);
@@ -82,6 +82,7 @@
     }
     await createPeer(row.sender_id);
     await pc.setRemoteDescription(payload.description);
+    for (const candidate of pendingIceCandidates.splice(0)) await pc.addIceCandidate(candidate);
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     await sendSignal('answer', { description: pc.localDescription }, row.sender_id, row.call_id);
@@ -95,8 +96,10 @@
       if (!call || call.id !== row.call_id) return;
       if (row.signal_type === 'answer' && pc && !pc.currentRemoteDescription) {
         await pc.setRemoteDescription(row.payload.description);
+        for (const candidate of pendingIceCandidates.splice(0)) await pc.addIceCandidate(candidate);
       } else if (row.signal_type === 'ice' && pc && row.payload) {
-        await pc.addIceCandidate(row.payload);
+        if (pc.remoteDescription) await pc.addIceCandidate(row.payload);
+        else pendingIceCandidates.push(row.payload);
       } else if (['hangup','busy'].includes(row.signal_type)) {
         toast(row.signal_type === 'busy' ? 'The other user is busy.' : 'Call ended.');
         await closeCall(false);
