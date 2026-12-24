@@ -243,9 +243,11 @@
         }
       })
       .subscribe((status, error) => {
+        window.BC_CALLS_REALTIME_READY = status === 'SUBSCRIBED';
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           console.warn('[BC calls] Realtime subscription:', status, error || '');
           window.BC_ACTIVE_CALL_CHANNEL = null;
+          window.BC_CALLS_REALTIME_READY = false;
           setTimeout(() => { if (me && navigator.onLine) void ensureCallSubscription(); }, 2500);
         }
       });
@@ -262,7 +264,8 @@
   let lastCallSignalPoll = new Date(Date.now() - 90000).toISOString();
   const pollCallRecovery = async () => {
     if (!me || !navigator.onLine) return;
-    try {
+    const realtimeReady = window.BC_CALLS_REALTIME_READY === true;
+    if (!realtimeReady) try {
       const { data: rows, error } = await db().from('bc_call_signals')
         .select('*').eq('recipient_id', me.id).gt('created_at', lastCallSignalPoll)
         .order('created_at', { ascending: true }).limit(30);
