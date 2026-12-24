@@ -32,6 +32,9 @@
     if (error) throw error;
   };
   let closingCallIds = new Set();
+  let callRingTimer = null;
+  let callDisconnectTimer = null;
+  const clearCallTimers = () => { if(callRingTimer){clearTimeout(callRingTimer);callRingTimer=null;} if(callDisconnectTimer){clearTimeout(callDisconnectTimer);callDisconnectTimer=null;} };
   const closeCall = async (notifyPeer = true) => {
     const ending = call;
     if (!ending || !ending.id || closingCallIds.has(ending.id)) {
@@ -44,6 +47,7 @@
       return;
     }
     const endingId = ending.id;
+    clearCallTimers();
     closingCallIds.add(endingId);
     const peerId = ending.peerId;
     const activePc = pc;
@@ -99,10 +103,32 @@
         });
       }
     };
+    const activePeer = pc;
     pc.onconnectionstatechange = () => {
+      if (pc !== activePeer || !call) return;
       const status = $('bc-call-state');
-      if (status) status.textContent = 'Call: ' + pc.connectionState;
-      if (['failed','closed'].includes(pc.connectionState)) void closeCall(false);
+      if (status) status.textContent = 'Call: ' + activePeer.connectionState;
+      if (activePeer.connectionState === 'connected') {
+        if (callDisconnectTimer) { clearTimeout(callDisconnectTimer); callDisconnectTimer = null; }
+        if (call) call.connectedAt = Date.now();
+      } else if (activePeer.connectionState === 'disconnected') {
+        if (callDisconnectTimer) clearTimeout(callDisconnectTimer);
+        callDisconnectTimer = setTimeout(() => {
+          if (pc === activePeer && call && activePeer.connectionState !== 'connected') {
+            toast('Connection lost. Ending call.');
+            void closeCall(true);
+          }
+        }, 12000);
+      } else if (['failed','closed'].includes(activePeer.connectionState)) {
+        void closeCall(true);
+      }
+    };
+    pc.oniceconnectionstatechange = () => {
+      if (pc !== activePeer || !call) return;
+      if (activePeer.iceConnectionState === 'failed') {
+        toast('Call network connection failed. Check network or TURN configuration.');
+        void closeCall(true);
+      }
     };
     localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: call.type === 'video' });
     localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
@@ -172,6 +198,7 @@
       const answer=await pc.createAnswer();
       await pc.setLocalDescription(answer);
       await sendSignal('answer',{description:pc.localDescription},row.sender_id,row.call_id);
+      clearCallTimers();
       const {error:updateError}=await db().from('bc_call_sessions').update({status:'accepted'}).eq('id',row.call_id);
       if(updateError)console.warn('[BC call accepted status]',updateError.message);
       if ($('bc-call-state')) $('bc-call-state').textContent='Connected · '+call.type+' call';
@@ -193,6 +220,7 @@
       }
       if (!call || call.id !== row.call_id) return;
       if (row.signal_type === 'answer' && pc && !pc.currentRemoteDescription) {
+        clearCallTimers();
         await pc.setRemoteDescription(row.payload.description);
         for (const candidate of pendingIceCandidates.splice(0)) await pc.addIceCandidate(candidate);
       } else if (row.signal_type === 'ice' && pc && row.payload) {
@@ -225,6 +253,13 @@
       await pc.setLocalDescription(offer);
       await sendSignal('offer', { description: pc.localDescription, call_type: type }, peer.user_id);
       if ($('bc-call-state')) $('bc-call-state').textContent = 'Calling…';
+      clearCallTimers();
+      const ringingCallId = call.id;
+      callRingTimer = setTimeout(async () => {
+        if (!call || call.id !== ringingCallId || call.connectedAt) return;
+        toast('No answer. Call ended.');
+        await closeCall(true);
+      }, 45000);
     } catch(error) {
       await closeCall(false);
       throw error;
