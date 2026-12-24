@@ -257,3 +257,12 @@ img,video,iframe,canvas,svg{max-width:100%}
 .mobile-bottom-nav button[hidden]{display:none!important}
 #more-menu-panel{z-index:10050;pointer-events:auto}
 #more-menu{position:relative;z-index:10051;touch-action:manipulation}
+
+
+/* Mobile three-dot menu: keep it directly below the fixed app header and above all app layers */
+@media(max-width:700px){
+  #more-menu-panel{top:72px!important;right:10px!important;z-index:20000!important;max-height:calc(100dvh - 90px)!important;overflow-y:auto!important;pointer-events:auto!important;}
+  #more-menu{position:relative!important;z-index:20001!important;min-width:44px;min-height:44px;padding:8px!important;touch-action:manipulation;-webkit-tap-highlight-color:transparent;}
+}
+#more-menu-panel[hidden]{display:none!important;visibility:hidden!important;pointer-events:none!important}
+#more-menu-panel:not([hidden]){display:grid!important;visibility:visible!important;pointer-events:auto!important}
