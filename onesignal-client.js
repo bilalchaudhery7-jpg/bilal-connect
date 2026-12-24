@@ -3,6 +3,7 @@
  */
 (() => {
   'use strict';
+  if (window.Capacitor?.isNativePlatform?.()) return;
   const APP_ID = '1616c016-50f8-4d54-92d0-0fdfaac0ddf0';
   const WORKER_PATH = '/bilal-connect/push/onesignal/OneSignalSDKWorker.js';
   const WORKER_SCOPE = '/bilal-connect/push/onesignal/';
