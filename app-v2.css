@@ -3,3 +3,5 @@
 .message-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}.message-actions button{font-size:11px;padding:4px 7px;border-radius:7px;background:#30434a}.message-actions button:hover{background:#075e54}.reaction-summary{display:block;margin-top:5px;font-size:14px}.bubble em{opacity:.75}
 
 .chat-list-row{border-bottom:1px solid #26343b}.chat-list-row .list-item{border:0}.chat-list-actions{display:flex;gap:6px;padding:0 0 8px 58px}.chat-list-actions button{font-size:11px;padding:5px 9px;background:#263a40;color:#d5e4e8}.chat-list-actions button:hover{background:#075e54}
+
+.chat-search-tools{padding:10px 14px;border-bottom:1px solid var(--border);display:grid;grid-template-columns:1fr auto;gap:8px}.chat-search-tools input{min-width:0}.chat-search-tools #chat-search-results{grid-column:1/-1;max-height:180px;overflow:auto}.message-actions button{font-size:12px;padding:4px 7px}
