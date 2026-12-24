@@ -5,6 +5,7 @@
 (() => {
   const db = () => window.db;
   let me = null, call = null, pc = null, localStream = null, signalChannel = null, seenSignals = new Set(), pendingIceCandidates = [];
+  const earlyIceCandidates = new Map();
   const $ = id => document.getElementById(id);
   const mediaMime = file => {
     const supplied = String(file?.type || '').toLowerCase();
@@ -174,6 +175,9 @@
   const acceptOffer = async row => {
     const payload=row.payload||{};
     call={id:row.call_id,peerId:row.sender_id,type:payload.call_type==='video'?'video':'audio'};
+    const earlyCandidates=earlyIceCandidates.get(row.call_id)||[];
+    if(earlyCandidates.length)pendingIceCandidates.push(...earlyCandidates);
+    earlyIceCandidates.delete(row.call_id);
     const accepted=await showIncomingCall(row);
     if(accepted==='message'){
       let conversationId = null;
@@ -220,14 +224,22 @@
         }
         return await acceptOffer(row);
       }
+      if (row.signal_type === 'ice') {
+        if (!call || call.id !== row.call_id) {
+          const queued=earlyIceCandidates.get(row.call_id)||[];
+          queued.push(row.payload);
+          earlyIceCandidates.set(row.call_id,queued.slice(-80));
+          return;
+        }
+        if (pc?.remoteDescription) await pc.addIceCandidate(row.payload);
+        else pendingIceCandidates.push(row.payload);
+        return;
+      }
       if (!call || call.id !== row.call_id) return;
       if (row.signal_type === 'answer' && pc && !pc.currentRemoteDescription) {
         clearCallTimers();
         await pc.setRemoteDescription(row.payload.description);
         for (const candidate of pendingIceCandidates.splice(0)) await pc.addIceCandidate(candidate);
-      } else if (row.signal_type === 'ice' && pc && row.payload) {
-        if (pc.remoteDescription) await pc.addIceCandidate(row.payload);
-        else pendingIceCandidates.push(row.payload);
       } else if (['hangup','busy'].includes(row.signal_type)) {
         toast(row.signal_type === 'busy' ? 'The other user is busy.' : 'Call ended.');
         await closeCall(false);
@@ -235,6 +247,7 @@
     } catch (error) { toast('Call error: ' + (error.message || error)); await closeCall(false); }
   };
   const startCall = async type => {
+    if (call) throw new Error('A call is already active. End it before starting another call.');
     const conversationId = currentConversation();
     if (!conversationId) return toast('Open a chat first.');
     if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) return toast('This browser does not support calls. Open the installed Android app or a supported browser.');
@@ -328,8 +341,9 @@
   let lastCallSignalPoll = new Date(Date.now() - 90000).toISOString();
   const pollCallRecovery = async () => {
     if (!me || !navigator.onLine) return;
-    const realtimeReady = window.BC_CALLS_REALTIME_READY === true;
-    if (!realtimeReady) try {
+    // Poll even while Realtime is connected: mobile browsers can silently suspend
+    // a websocket while still reporting a subscribed channel. seenSignals deduplicates both paths.
+    try {
       const { data: rows, error } = await db().from('bc_call_signals')
         .select('*').eq('recipient_id', me.id).gt('created_at', lastCallSignalPoll)
         .order('created_at', { ascending: true }).limit(30);
@@ -878,11 +892,11 @@
         composer.insertBefore(emoji,input||composer.firstChild);composer.appendChild(panel);
         document.addEventListener('click',e=>{if(!panel.contains(e.target)&&e.target!==emoji)panel.classList.add('hidden');});
       }
-      if (!$('bc-attach')) {const b=document.createElement('button');b.id='bc-attach';b.type='button';b.className='ghost';b.textContent='📎';b.title='Attach photo, video, audio or file';b.setAttribute('aria-label','Attach media');b.addEventListener('click',()=>$('bc-file-picker')?.click());composer.insertBefore(b,submit||null);}
-      if (!$('bc-file-picker')) {const p=document.createElement('input');p.id='bc-file-picker';p.type='file';p.accept='image/*,video/*,audio/*,application/pdf,text/plain';p.multiple=true;p.className='hidden';p.addEventListener('change',async()=>{const files=[...(p.files||[])];if(!files.length)return;const b=$('bc-attach');if(b)b.disabled=true;try{for(const file of files)await uploadEncryptedFile(file);}catch(error){toast(error.message||'File could not be sent');}finally{if(b)b.disabled=false;p.value='';}});composer.appendChild(p);}
-      if (!$('bc-camera')) {const b=document.createElement('button');b.id='bc-camera';b.type='button';b.className='ghost';b.textContent='📷';b.title='Camera';b.setAttribute('aria-label','Camera');b.addEventListener('click',()=>$('bc-camera-picker')?.click());composer.insertBefore(b,submit||null);}
-      if (!$('bc-camera-picker')) {const p=document.createElement('input');p.id='bc-camera-picker';p.type='file';p.accept='image/*,video/*';p.setAttribute('capture','environment');p.className='hidden';p.addEventListener('change',async()=>{const file=p.files?.[0];if(!file)return;const b=$('bc-camera');if(b)b.disabled=true;try{await uploadEncryptedFile(file);}catch(error){toast(error.message||'Media could not be sent');}finally{if(b)b.disabled=false;p.value='';}});composer.appendChild(p);}
-      if (!$('bc-voice-note')) {const b=document.createElement('button');b.id='bc-voice-note';b.type='button';b.className='ghost';b.textContent='🎙';b.title='Record voice message';b.setAttribute('aria-label','Record voice message');b.addEventListener('click',()=>void toggleVoiceRecording(b).catch(error=>toast(error.message||'Voice recording failed')));composer.appendChild(b);}
+      if (!$('bc-attach')) {const b=document.createElement('button');b.id='bc-attach';b.type='button';b.className='ghost';b.textContent='📎';b.title='Attach photo, video, audio or file';b.setAttribute('aria-label','Attach media');composer.insertBefore(b,submit||null);}
+      if (!$('bc-file-picker')) {const p=document.createElement('input');p.id='bc-file-picker';p.type='file';p.accept='image/*,video/*,audio/*,application/pdf,text/plain';p.multiple=true;p.className='hidden';composer.appendChild(p);}
+      if (!$('bc-camera')) {const b=document.createElement('button');b.id='bc-camera';b.type='button';b.className='ghost';b.textContent='📷';b.title='Camera';b.setAttribute('aria-label','Camera');composer.insertBefore(b,submit||null);}
+      if (!$('bc-camera-picker')) {const p=document.createElement('input');p.id='bc-camera-picker';p.type='file';p.accept='image/*,video/*';p.setAttribute('capture','environment');p.className='hidden';composer.appendChild(p);}
+      if (!$('bc-voice-note')) {const b=document.createElement('button');b.id='bc-voice-note';b.type='button';b.className='ghost';b.textContent='🎙';b.title='Record voice message';b.setAttribute('aria-label','Record voice message');composer.appendChild(b);}
       if (input && submit && !input.dataset.bcComposerModeBound) {
         input.dataset.bcComposerModeBound='1';
         const sync=()=>{const hasText=!!input.value.trim();$('bc-voice-note')?.classList.toggle('hidden',hasText);submit.classList.toggle('hidden',!hasText);};

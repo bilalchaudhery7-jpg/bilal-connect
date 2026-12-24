@@ -3,14 +3,14 @@
  * authenticated user's JWT subject so one account never reads another
  * account's cached private responses.
  */
-const SHELL_CACHE = "bilal-connect-shell-v45";
+const SHELL_CACHE = "bilal-connect-shell-v46";
 const DATA_CACHE_PREFIX = "bilal-connect-data-v1-";
 const APP_SHELL = [
   "./", "./index.html",
   "./app.css?v=whatsapp-chat-composer-callmenu-20261224f",
-  "./app.js?v=mobile-actions-stable-20261224m",
+  "./app.js?v=chat-rebuild-controls-20261224a",
   "./header-menu.js?v=bilal-connect-whatsapp-menu-20261223",
-  "./feature-pack.js?v=mobile-actions-stable-20261224m",
+  "./feature-pack.js?v=chat-rebuild-controls-20261224a",
   "./groups-communities.js?v=verified-gmail-community-groups-20261224",
   "./message-controls.js?v=reply-preview-20261224",
   "./admin.js?v=bulk-call-select-20261224",
