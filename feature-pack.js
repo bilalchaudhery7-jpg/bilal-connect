@@ -256,6 +256,22 @@
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       await sendSignal('offer', { description: pc.localDescription, call_type: type }, peer.user_id);
+      // Also wake the recipient when their browser tab is backgrounded or suspended.
+      // The existing send-push Edge Function validates membership and sends a short-lived call alert.
+      try {
+        const { error: pushError } = await db().functions.invoke('send-push', {
+          body: {
+            recipient_id: peer.user_id,
+            event_type: 'incoming_call',
+            call_id: call.id,
+            is_video: type === 'video',
+            sender_name: me.user_metadata?.full_name || me.email?.split('@')[0] || 'Bilal Connect'
+          }
+        });
+        if (pushError) console.warn('[BC incoming call push]', pushError.message);
+      } catch (pushError) {
+        console.warn('[BC incoming call push]', pushError);
+      }
       if ($('bc-call-state')) $('bc-call-state').textContent = 'Calling…';
       clearCallTimers();
       const ringingCallId = call.id;
