@@ -1019,3 +1019,10 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
  #chat .chat-head>.grow strong{font-size:13px!important}
  #chat #bc-chat-actions .bc-chat-call-button{flex-basis:32px!important;width:32px!important;min-width:32px!important;height:36px!important;font-size:20px!important}
 }
+
+/* Permanent composer controls are part of index.html, not late injected. */
+#composer{display:flex!important;align-items:center!important;gap:5px!important;min-width:0!important}
+#composer #message-input{flex:1 1 auto!important;min-width:0!important}
+#composer #bc-attach,#composer #bc-camera,#composer #bc-voice-note{display:inline-flex!important;visibility:visible!important;opacity:1!important;align-items:center!important;justify-content:center!important;flex:0 0 36px!important;width:36px!important;min-width:36px!important;height:40px!important;padding:0!important;border:0!important;background:transparent!important;color:#d7e4e2!important;font-size:20px!important}
+#composer #bc-file-picker,#composer #bc-camera-picker{display:none!important}
+@media(max-width:420px){#composer{gap:2px!important;padding:7px 5px!important}#composer #bc-attach,#composer #bc-camera,#composer #bc-voice-note{flex-basis:31px!important;width:31px!important;min-width:31px!important;height:38px!important;font-size:18px!important}#composer #message-input{font-size:13px!important;padding:10px 7px!important}}
