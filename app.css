@@ -1003,3 +1003,19 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
 #bc-attach,#bc-voice-note{min-width:46px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:12px;background:#f1f7f5;color:var(--green);font-size:18px}
 #bc-attach:hover,#bc-voice-note:hover,.bc-profile-call-button:hover{background:#dff1eb}
 @media(max-width:760px){.bc-profile-call-actions{grid-template-columns:1fr 1fr}.bc-profile-call-button{font-size:13px;padding:9px 7px}.composer{align-items:center;gap:6px}.composer #bc-attach,.composer #bc-camera,.composer #bc-voice-note{flex:0 0 42px;min-width:42px;padding:7px}}
+
+
+/* Permanent, responsive chat controls. These exist in index.html and do not
+   depend on feature-pack.js injecting the visible buttons. */
+#chat .chat-head{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:clamp(3px,1vw,9px)!important;min-width:0!important;overflow:visible!important}
+#chat .chat-head>.grow{flex:1 1 0!important;min-width:28px!important}
+#chat #bc-chat-actions{display:flex!important;visibility:visible!important;opacity:1!important;position:relative!important;z-index:20!important;flex:0 0 auto!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-end!important;gap:2px!important;max-width:none!important;margin-left:auto!important;overflow:visible!important}
+#chat #bc-chat-actions .bc-chat-call-button{display:inline-flex!important;visibility:visible!important;opacity:1!important;flex:0 0 38px!important;width:38px!important;min-width:38px!important;height:40px!important;align-items:center!important;justify-content:center!important;padding:0!important;border:0!important;border-radius:50%!important;background:transparent!important;color:#00d6a0!important;font-size:22px!important;line-height:1!important}
+@media(max-width:420px){
+ #chat .chat-head{padding:7px 5px!important;gap:2px!important}
+ #chat .chat-head>.chat-back{flex:0 0 28px!important;width:28px!important}
+ #chat #peer-avatar{flex:0 0 34px!important;width:34px!important;height:34px!important}
+ #chat .chat-head>.grow{flex:1 1 0!important;min-width:24px!important}
+ #chat .chat-head>.grow strong{font-size:13px!important}
+ #chat #bc-chat-actions .bc-chat-call-button{flex-basis:32px!important;width:32px!important;min-width:32px!important;height:36px!important;font-size:20px!important}
+}
