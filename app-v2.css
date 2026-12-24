@@ -7,3 +7,7 @@
 .chat-search-tools{padding:10px 14px;border-bottom:1px solid var(--border);display:grid;grid-template-columns:1fr auto;gap:8px}.chat-search-tools input{min-width:0}.chat-search-tools #chat-search-results{grid-column:1/-1;max-height:180px;overflow:auto}.message-actions button{font-size:12px;padding:4px 7px}
 
 #voice-note{min-width:44px;height:44px;border-radius:50%;padding:0;background:#30434a;color:#e9edef;font-size:18px}#voice-note:active{background:#a83232}#composer audio{max-width:100%}.bubble audio{display:block;width:min(280px,65vw);height:38px}
+
+
+/* Status composer and media cards */
+.status-upload{display:flex;align-items:center;gap:12px;padding:12px;border:1px dashed #49616a;border-radius:10px;color:#c5d3d8;cursor:pointer}.status-upload input{max-width:100%;border:0!important;padding:4px!important;background:transparent!important}.page-card #status-form{margin:12px 0 22px}.page-card #status-body{min-height:92px;resize:vertical}.page-card #status-audience{width:100%}#status-list{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));align-items:start}#status-list .bubble{width:100%;max-width:none;min-width:0;padding:14px}#status-list .bubble img,#status-list .bubble video{display:block;width:100%;max-height:360px;object-fit:contain;background:#071014;margin:10px 0}#status-list .bubble p{white-space:pre-wrap;overflow-wrap:anywhere}#status-list .bubble>button{margin-top:8px;background:#30434a;font-size:12px}
