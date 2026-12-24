@@ -875,6 +875,45 @@
       if(cameraPicker)composer.appendChild(cameraPicker);
       if(emoji){const panel=$('bc-emoji-panel');if(panel)composer.appendChild(panel);}
     }
+    // Bind both pre-existing HTML controls and dynamically-created controls.
+    if (composer && !composer.dataset.bcActionDelegationBound) {
+      composer.dataset.bcActionDelegationBound = '1';
+      composer.addEventListener('click', event => {
+        const button = event.target.closest('#bc-attach,#bc-camera,#bc-voice-note');
+        if (!button) return;
+        event.preventDefault();
+        if (button.id === 'bc-attach') $('bc-file-picker')?.click();
+        if (button.id === 'bc-camera') $('bc-camera-picker')?.click();
+        if (button.id === 'bc-voice-note') void toggleVoiceRecording(button).catch(error => toast(error.message || 'Voice recording failed'));
+      });
+      composer.addEventListener('change', async event => {
+        const picker = event.target;
+        if (picker.id !== 'bc-file-picker' && picker.id !== 'bc-camera-picker') return;
+        const files = picker.id === 'bc-file-picker' ? Array.from(picker.files || []) : [picker.files?.[0]].filter(Boolean);
+        if (!files.length) return;
+        const button = $(picker.id === 'bc-file-picker' ? 'bc-attach' : 'bc-camera');
+        if (button) button.disabled = true;
+        try { for (const file of files) await uploadEncryptedFile(file); }
+        catch (error) { toast(error.message || 'Media could not be sent'); }
+        finally { if (button) button.disabled = false; picker.value = ''; }
+      });
+    }
+    // Static call buttons were previously rendered without click handlers in some cached layouts.
+    // Bind them by selector every time the chat header is repaired, exactly once per element.
+    const bindCallButton = (selector, type) => {
+      document.querySelectorAll(selector).forEach(button => {
+        if (button.dataset.bcCallBound === '1') return;
+        button.dataset.bcCallBound = '1';
+        button.addEventListener('click', event => {
+          event.preventDefault();
+          button.disabled = true;
+          void startCall(type).catch(error => { console.error('[BC call start]', error); toast(error.message || 'Could not start call'); })
+            .finally(() => { button.disabled = false; });
+        });
+      });
+    };
+    bindCallButton('#bc-chat-actions .bc-chat-video-call, .chat-head .bc-chat-video-call', 'video');
+    bindCallButton('#bc-chat-actions .bc-chat-voice-call, .chat-head .bc-chat-voice-call', 'audio');
     // Repair controls independently on every open; do not assume a previous partial mount succeeded.
     const activeHeader = document.querySelector('#chat .chat-head');
     let activeActions = $('bc-chat-actions');
