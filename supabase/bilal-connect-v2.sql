@@ -54,3 +54,7 @@ create policy bc2_status_views_access on public.bc2_status_views for all to auth
 alter table public.bc2_chat_preferences add column if not exists last_read_at timestamptz not null default now();
 create index if not exists bc2_messages_text_search_idx on public.bc2_messages using gin (to_tsvector('simple', coalesce(body,'')));
 create index if not exists bc2_messages_unread_idx on public.bc2_messages(conversation_id, created_at desc) where deleted_at is null;
+
+
+-- Voice-note and media upload MIME types (migration: bc2_voice_note_media_types)
+update storage.buckets set allowed_mime_types=array['image/jpeg','image/png','image/webp','video/mp4','video/webm','audio/webm','audio/mp4','audio/ogg','audio/mpeg','audio/wav','audio/x-wav','application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document'] where id='bc2-media';
