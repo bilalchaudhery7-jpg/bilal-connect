@@ -927,11 +927,11 @@
       if (favorite && favorite.parentElement !== activeActions) { favorite.classList.add('bc-chat-favorite-button'); activeActions.prepend(favorite); }
       if (!activeActions.querySelector('.bc-chat-video-call')) {
         const video=document.createElement('button'); video.type='button'; video.className='bc-chat-call-button bc-chat-video-call'; video.title='Video call'; video.setAttribute('aria-label','Video call'); video.textContent='▣';
-        video.addEventListener('click',()=>void startCall('video').catch(error=>toast(error.message||'Could not start video call'))); activeActions.appendChild(video);
+        activeActions.appendChild(video);
       }
       if (!activeActions.querySelector('.bc-chat-voice-call')) {
         const audio=document.createElement('button'); audio.type='button'; audio.className='bc-chat-call-button bc-chat-voice-call'; audio.title='Voice call'; audio.setAttribute('aria-label','Voice call'); audio.textContent='☎';
-        audio.addEventListener('click',()=>void startCall('audio').catch(error=>toast(error.message||'Could not start voice call'))); activeActions.appendChild(audio);
+        activeActions.appendChild(audio);
       }
       if (!activeActions.querySelector('#bc-chat-menu-toggle')) {
         const more=document.createElement('button'); more.type='button'; more.id='bc-chat-menu-toggle'; more.className='bc-chat-more'; more.title='More options'; more.setAttribute('aria-label','More chat options'); more.textContent='⋮'; activeActions.appendChild(more);
