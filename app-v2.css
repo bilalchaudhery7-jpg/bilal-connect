@@ -16,3 +16,18 @@
 .feature-list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));margin-top:16px}.feature-card{padding:14px;border:1px solid #2b4148;border-radius:12px;background:#152229;min-width:0}.feature-card p{white-space:pre-wrap;overflow-wrap:anywhere;color:#c4d0d4}.feature-card small{display:block;color:#9eacb2;margin:8px 0}.feature-card button{margin:8px 6px 0 0;background:#30434a}.page-card form textarea{min-height:75px;resize:vertical}
 
 #call-overlay{position:fixed;inset:0;z-index:9999;background:#061116f2;display:grid;place-items:center;padding:18px}#call-overlay[hidden]{display:none}.call-panel{width:min(520px,100%);background:#15252c;border:1px solid #38515b;border-radius:18px;padding:20px;text-align:center;color:#eef5f6;position:relative}.call-panel>button:first-child{position:absolute;right:12px;top:12px}.call-panel video{width:100%;max-height:45vh;object-fit:contain;background:#071014;border-radius:12px;margin:8px 0}.call-controls{display:flex;justify-content:center;gap:10px;margin-top:16px}.call-controls button{padding:12px 18px;border-radius:24px;background:#314a53}.call-controls #call-end{background:#a72e38}
+
+/* Incoming call and call history polish */
+#call-overlay{padding:0;background:radial-gradient(circle at 50% 25%,#174b46 0,#0b211f 42%,#061116 100%);place-items:stretch}
+.call-panel{width:100%;height:100%;min-height:100dvh;max-width:none;border:0;border-radius:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:clamp(20px,5vh,54px) 20px;color:#f4fbf8}
+.call-panel>button:first-child{position:absolute;top:max(18px,env(safe-area-inset-top));right:18px;background:#ffffff1c;border-radius:50%;width:42px;height:42px}
+.call-avatar{width:112px;height:112px;border-radius:50%;display:grid;place-items:center;background:#286d62;color:#fff;font-size:38px;font-weight:700;margin:12px auto 24px;box-shadow:0 12px 40px #0005}
+.call-panel h2{font-size:clamp(24px,5vw,34px);margin:8px 0}.call-panel #call-state{color:#c3d8d1;margin:4px 0 22px}
+.call-panel video{width:min(100%,680px);max-height:42dvh;object-fit:contain;background:#071014;border-radius:16px;margin:8px 0}
+.call-controls{display:flex;justify-content:center;gap:18px;margin-top:28px;flex-wrap:wrap}
+.call-controls button{min-width:94px;min-height:52px;padding:12px 20px;border:0;border-radius:28px;background:#294b4b;color:#fff;font-weight:600}
+.call-controls #call-end,.call-controls #call-decline{background:#c83242}
+.call-controls #call-accept{background:#168b54}
+.incoming-controls{margin-top:42px;gap:26px}.incoming-controls button{min-width:120px;min-height:58px}
+#call-history{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+@media(max-width:560px){.call-panel video{max-height:34dvh}.call-avatar{width:104px;height:104px}.call-controls{position:absolute;bottom:max(34px,env(safe-area-inset-bottom));left:12px;right:12px;gap:12px}.call-controls button{flex:1;min-width:0}.incoming-controls button{max-width:160px}.call-panel #call-state{margin-bottom:16px}}
