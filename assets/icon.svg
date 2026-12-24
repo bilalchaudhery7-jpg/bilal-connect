@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0a6"/><stop offset=".32" stop-color="#e5ad32"/><stop offset=".68" stop-color="#b87912"/><stop offset="1" stop-color="#ffe28a"/></linearGradient>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#191919"/><stop offset=".55" stop-color="#030303"/><stop offset="1" stop-color="#242016"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18"/></filter>
+</defs>
+<rect width="1024" height="1024" rx="220" fill="url(#bg)"/>
+<rect x="30" y="30" width="964" height="964" rx="205" fill="none" stroke="url(#gold)" stroke-width="22"/>
+<circle cx="512" cy="480" r="315" fill="#d69b27" opacity=".08"/>
+<path d="M246 330 Q246 220 360 220 H680 Q790 220 790 330 V520 Q790 630 680 630 H520 L390 738 V630 H360 Q246 630 246 520Z" fill="none" stroke="url(#gold)" stroke-width="44" stroke-linejoin="round"/>
+<path d="M370 400 Q370 350 420 350 H604 Q654 350 654 400 V472 Q654 522 604 522 H420 Q370 522 370 472Z" fill="url(#gold)"/>
+<circle cx="465" cy="420" r="34" fill="#15120b"/><circle cx="559" cy="420" r="34" fill="#15120b"/>
+<path d="M414 492 Q420 448 465 448 Q510 448 516 492Z M508 492 Q514 448 559 448 Q604 448 610 492Z" fill="#15120b"/>
+<path d="M435 175 L512 104 L589 175 L574 238 H450Z" fill="url(#gold)" stroke="#fff0b0" stroke-width="10" stroke-linejoin="round"/>
+<path d="M452 182 L512 129 L572 182" fill="none" stroke="#fff5ca" stroke-width="12" stroke-linecap="round"/>
+<circle cx="512" cy="174" r="17" fill="#fff5ca"/>
+<path d="M325 800 Q512 880 699 800" fill="none" stroke="url(#gold)" stroke-width="24" stroke-linecap="round"/>
+<text x="512" y="900" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="82" letter-spacing="8" fill="url(#gold)">BC</text>
+</svg>
