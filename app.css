@@ -966,3 +966,31 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
  #composer button[type=submit]{flex-basis:40px;width:40px;min-width:40px;height:40px}
  #composer #message-input{height:44px;padding:0 11px;font-size:14px}
 }
+
+/* Mobile-first chat toolbar: never hide calling or voice controls on narrow screens. */
+#chat .chat-head{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;min-width:0!important;overflow:visible!important}
+#chat #bc-chat-actions{display:flex!important;visibility:visible!important;opacity:1!important;position:relative!important;z-index:5!important;flex:0 0 auto!important;align-items:center!important;justify-content:flex-end!important;gap:2px!important;margin-left:auto!important;max-width:none!important;overflow:visible!important}
+#chat #bc-chat-actions .bc-chat-call-button,
+#chat #bc-chat-actions .bc-chat-favorite-button,
+#chat #bc-chat-actions .bc-chat-more,
+#chat #bc-chat-actions .bc-chat-menu-toggle{display:inline-flex!important;visibility:visible!important;opacity:1!important;flex:0 0 36px!important;width:36px!important;min-width:36px!important;height:40px!important;align-items:center!important;justify-content:center!important;padding:0!important;color:#e9edef!important;background:transparent!important;border:0!important;font-size:20px!important}
+#chat #bc-chat-actions .bc-chat-call-button{color:#00d6a0!important}
+#chat #bc-chat-actions .bc-chat-video-call:before{content:"▣"}
+#chat #bc-chat-actions .bc-chat-voice-call:before{content:"☎"}
+#chat #bc-chat-actions .bc-chat-video-call,
+#chat #bc-chat-actions .bc-chat-voice-call{font-size:0!important}
+#chat #bc-chat-actions .bc-chat-video-call:before,
+#chat #bc-chat-actions .bc-chat-voice-call:before{font-size:21px!important}
+#chat .chat-head>.grow{flex:1 1 0!important;min-width:30px!important}
+#chat .chat-head>.grow strong{overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+@media(max-width:420px){
+ #chat .chat-head{gap:2px!important;padding:7px 5px!important}
+ #chat .chat-head>.chat-back{flex:0 0 28px!important;width:28px!important}
+ #chat .chat-head>#peer-avatar{flex:0 0 34px!important;width:34px!important;height:34px!important}
+ #chat #bc-chat-actions{gap:0!important}
+ #chat #bc-chat-actions .bc-chat-call-button,
+ #chat #bc-chat-actions .bc-chat-favorite-button,
+ #chat #bc-chat-actions .bc-chat-more,
+ #chat #bc-chat-actions .bc-chat-menu-toggle{flex-basis:30px!important;width:30px!important;min-width:30px!important;height:36px!important}
+}
+#composer #bc-voice-note{display:inline-flex!important;visibility:visible!important;opacity:1!important}
