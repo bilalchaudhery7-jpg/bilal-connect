@@ -55,7 +55,7 @@ window.BC_REQUEST_CALL=async function(type){
   }
   if(typeof window.BC_START_CALL!=='function'){
    const script=document.createElement('script');
-   script.src='./feature-pack.js?v=mobile-actions-stable-20261224m';
+   script.src='./feature-pack.js?v=chat-rebuild-controls-20261224a';
    script.async=true;
    document.head.appendChild(script);
    await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(new Error('Calling module could not load. Check connection and reload.'));});
@@ -66,4 +66,4 @@ window.BC_REQUEST_CALL=async function(type){
  }catch(error){console.error('[BC call bootstrap]',error);window.alert(error.message||'Could not start call.');}
  finally{buttons.forEach(b=>b.disabled=false);}
 };
-</script><script>window.BC_CONFIG={url:"https://prsephsbnjfyruyotvxx.supabase.co",key:"sb_publishable_lUOaVadb7XeHsiqE-no0aA_OUz8q5FE"};</script><script src="./app.js?v=mobile-actions-stable-20261224m" defer></script><script src="./header-menu.js?v=bilal-connect-whatsapp-menu-20261223" defer></script><script src="./feature-pack.js?v=mobile-actions-stable-20261224m" defer></script><script src="./groups-communities.js?v=verified-gmail-community-groups-20261224" defer></script><script src="./message-controls.js?v=reply-preview-20261224" defer></script><script src="./admin.js?v=bulk-call-select-20261224" defer></script></body></html>
+</script><script>window.BC_CONFIG={url:"https://prsephsbnjfyruyotvxx.supabase.co",key:"sb_publishable_lUOaVadb7XeHsiqE-no0aA_OUz8q5FE"};</script><script src="./app.js?v=chat-rebuild-controls-20261224a" defer></script><script src="./header-menu.js?v=bilal-connect-whatsapp-menu-20261223" defer></script><script src="./feature-pack.js?v=chat-rebuild-controls-20261224a" defer></script><script src="./groups-communities.js?v=verified-gmail-community-groups-20261224" defer></script><script src="./message-controls.js?v=reply-preview-20261224" defer></script><script src="./admin.js?v=bulk-call-select-20261224" defer></script></body></html>
