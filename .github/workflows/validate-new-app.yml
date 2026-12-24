@@ -1,4 +1,5 @@
 name: Validate Bilal Connect v2
+# Validation after status media and privacy implementation.
 # Re-run validation after the v2 syntax repair.
 on:
   push:
