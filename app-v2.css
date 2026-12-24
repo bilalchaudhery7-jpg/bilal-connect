@@ -40,3 +40,5 @@
 
 /* Built-in sticker tray and group admin controls */
 .sticker-tray{display:flex;flex-wrap:wrap;gap:8px;padding:10px;background:var(--card,#fff);border:1px solid var(--border,#ddd);border-radius:14px;margin:8px 0}.sticker-tray button{font-size:25px;min-width:42px;min-height:42px;border:0;border-radius:10px;background:transparent}.sticker-tray button:hover{background:#8882}.group-admin-tools{display:grid;gap:10px;margin:14px 0}.group-admin-tools>div{display:flex;gap:8px}.group-admin-tools input{min-width:0;flex:1}.group-admin-tools button,.group-member-actions button{border:1px solid var(--border,#bbb);border-radius:9px;padding:8px;background:transparent;color:inherit}.group-member{align-items:center}.group-member>span:first-child{display:grid;gap:4px}.group-member>span:first-child small{opacity:.65}.group-member-actions{display:flex;flex-wrap:wrap;gap:5px}.group-member-actions button{font-size:12px}
+
+.group-admin-only-toggle{display:flex;align-items:center;gap:10px;padding:10px 0;font-size:14px}.group-admin-only-toggle input{width:18px;height:18px;accent-color:currentColor}
