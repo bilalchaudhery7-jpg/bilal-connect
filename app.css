@@ -994,3 +994,12 @@ button{transition:background .16s ease,color .16s ease,transform .16s ease}
  #chat #bc-chat-actions .bc-chat-menu-toggle{flex-basis:30px!important;width:30px!important;min-width:30px!important;height:36px!important}
 }
 #composer #bc-voice-note{display:inline-flex!important;visibility:visible!important;opacity:1!important}
+
+/* Profile calling actions and visible media/voice composer controls */
+.bc-profile-actions{display:grid;gap:12px;margin-top:20px}
+.bc-profile-call-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.bc-profile-call-button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#eaf5f1;color:var(--green);font-weight:750}
+.bc-profile-call-button:disabled{opacity:.55;cursor:wait}
+#bc-attach,#bc-voice-note{min-width:46px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:12px;background:#f1f7f5;color:var(--green);font-size:18px}
+#bc-attach:hover,#bc-voice-note:hover,.bc-profile-call-button:hover{background:#dff1eb}
+@media(max-width:760px){.bc-profile-call-actions{grid-template-columns:1fr 1fr}.bc-profile-call-button{font-size:13px;padding:9px 7px}.composer{align-items:center;gap:6px}.composer #bc-attach,.composer #bc-camera,.composer #bc-voice-note{flex:0 0 42px;min-width:42px;padding:7px}}
