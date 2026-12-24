@@ -902,17 +902,15 @@
         const sync=()=>{const hasText=!!input.value.trim();$('bc-voice-note')?.classList.toggle('hidden',hasText);submit.classList.toggle('hidden',!hasText);};
         input.addEventListener('input',sync);sync();
       }
-      // Explicit WhatsApp order: emoji, text, attachment, camera, mic/send.
-      const emoji=$('bc-emoji-button'),attach=$('bc-attach'),picker=$('bc-file-picker'),camera=$('bc-camera'),cameraPicker=$('bc-camera-picker'),voice=$('bc-voice-note');
-      if(emoji&&input)composer.insertBefore(emoji,input);
-      if(input)composer.appendChild(input);
-      if(attach)composer.appendChild(attach);
-      if(camera)composer.appendChild(camera);
-      if(voice)composer.appendChild(voice);
-      if(submit){submit.textContent='➤';submit.setAttribute('aria-label','Send message');composer.appendChild(submit);}
-      if(picker)composer.appendChild(picker);
-      if(cameraPicker)composer.appendChild(cameraPicker);
-      if(emoji){const panel=$('bc-emoji-panel');if(panel)composer.appendChild(panel);}
+      // Keep WhatsApp order stable. This initializer is called by a body-wide
+      // MutationObserver, so moving nodes on every pass creates an endless
+      // observer/reorder loop that can make every chat control feel unresponsive.
+      const emoji=$('bc-emoji-button'),attach=$('bc-attach'),picker=$('bc-file-picker'),camera=$('bc-camera'),cameraPicker=$('bc-camera-picker'),voice=$('bc-voice-note'),panel=$('bc-emoji-panel');
+      if(submit){submit.textContent='➤';submit.setAttribute('aria-label','Send message');}
+      const desired=[emoji,input,attach,camera,voice,submit,picker,cameraPicker,panel].filter(Boolean);
+      const current=[...composer.children].filter(node=>desired.includes(node));
+      const ordered=current.length===desired.length&&current.every((node,index)=>node===desired[index])&&desired.every(node=>node.parentElement===composer);
+      if(!ordered)desired.forEach(node=>composer.appendChild(node));
     }
     // Bind both pre-existing HTML controls and dynamically-created controls.
     if (composer && !composer.dataset.bcActionDelegationBound) {
