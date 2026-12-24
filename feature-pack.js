@@ -190,6 +190,8 @@
     }
     if(!accepted){await sendSignal('busy',{},row.sender_id,row.call_id);await closeCall(false);return;}
     $('bc-call-panel')?.classList.remove('hidden');
+    $('bc-call-panel')?.classList.toggle('is-video',call.type==='video');
+    $('bc-call-panel')?.classList.toggle('is-audio',call.type!=='video');
     if ($('bc-call-state')) $('bc-call-state').textContent='Connecting '+call.type+' call…';
     try {
       await createPeer(row.sender_id);
