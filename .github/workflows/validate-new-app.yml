@@ -1,33 +1,31 @@
-name: Validate New Bilal Connect
+name: Validate Bilal Connect v2
+# Validation after status media and privacy implementation.
+# Re-run validation after the v2 syntax repair.
 on:
   push:
-    branches: [rebuild-new-site]
+    branches: [complete-system-rebuild-20261224]
   pull_request:
     branches: [main]
 permissions:
   contents: read
 jobs:
-  validate:
+  validate-v2:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Syntax checks
-        run: |
-          node --check app.js
-          node --check feature-pack.js
-          node --check message-controls.js
-          node --check admin.js
-          node --check sw.js
-      - name: HTML and asset checks
+      - name: JavaScript syntax
+        run: node --check app-v2.js
+      - name: HTML and local asset checks
         run: |
           python3 - <<'PY'
           from html.parser import HTMLParser
           from pathlib import Path
           class Check(HTMLParser):
-              def __init__(self): super().__init__(); self.ids=set(); self.scripts=[]; self.styles=[]
+              def __init__(self):
+                  super().__init__(); self.ids=set(); self.scripts=[]; self.styles=[]
               def handle_starttag(self,tag,attrs):
                   a=dict(attrs)
                   if 'id' in a:
@@ -37,23 +35,18 @@ jobs:
                   if tag=='link' and a.get('rel')=='stylesheet': self.styles.append(a.get('href'))
           p=Check(); p.feed(Path('index.html').read_text())
           for asset in p.scripts+p.styles:
-              if asset.startswith('./') and not Path(asset[2:]).exists(): raise SystemExit('Missing asset: '+asset)
-          for required in ['auth','app','auth-form','google-login','side-list','messages','composer']:
+              if asset.startswith('./') and not Path(asset[2:]).exists():
+                  raise SystemExit('Missing asset: '+asset)
+          for required in ['auth','auth-form','google-login','app','list','messages','composer','page']:
               if required not in p.ids: raise SystemExit('Missing required element: '+required)
           print('HTML structure and local assets passed')
           PY
-      - name: Required integration checks
+      - name: V2 schema and integration checks
         run: |
-          grep -q 'bc_create_conversation' app.js
-          grep -q 'bc_message_envelopes' app.js
-          grep -q 'signed_prekey_signature' app.js
-          grep -q 'signInWithOAuth' app.js
-          grep -q 'persistSession:true' app.js
-          grep -q 'bc_call_signals' feature-pack.js
-          grep -q 'bc_create_conversation' feature-pack.js
-          grep -q 'reply_to' app.js
-          grep -q 'bc_message_receipts' message-controls.js
-          grep -q 'data-edit' message-controls.js || grep -q "textContent='Edit'" message-controls.js
-          grep -q 'bc_admin_overview' admin.js
-          grep -q 'bc_is_admin' supabase/bilal-connect-admin-console.sql
-          echo "Supabase auth, conversation, encrypted-envelope and session wiring found"
+          grep -q 'bc2_profiles' supabase/bilal-connect-v2.sql
+          grep -q 'bc2_messages' supabase/bilal-connect-v2.sql
+          grep -q 'enable row level security' supabase/bilal-connect-v2.sql
+          grep -q 'bc2_start_direct' supabase/bilal-connect-v2.sql
+          grep -q 'onesignal-client.js' index.html
+          test -f google-services.json
+          echo "V2 schema and retained push/mobile integration files found"
