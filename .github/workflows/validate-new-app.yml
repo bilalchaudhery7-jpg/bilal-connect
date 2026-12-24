@@ -1,4 +1,5 @@
 name: Validate Bilal Connect v2
+# Re-run validation after the v2 syntax repair.
 on:
   push:
     branches: [complete-system-rebuild-20261224]
