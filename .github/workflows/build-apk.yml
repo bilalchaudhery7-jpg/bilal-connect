@@ -44,8 +44,8 @@ jobs:
           for (const marker of ['app-v2.js', 'app-v2.css', 'supabase-js@2']) {
             if (!html.includes(marker)) throw new Error('index.html missing ' + marker);
           }
-          if (/onesignal|firebase/i.test(html)) throw new Error('Firebase/OneSignal loader remains in app HTML');
-          if (pkg.dependencies?.['@onesignal/capacitor-plugin']) throw new Error('OneSignal package must not be installed');
+          if (!/onesignal-native\.js/.test(html)) throw new Error('Native OneSignal bridge is not loaded');
+          if (!pkg.dependencies?.['@onesignal/capacitor-plugin']) throw new Error('OneSignal Capacitor SDK is required');
           if (pkg.dependencies?.['@capacitor/core']?.startsWith('^7.') !== true) throw new Error('Capacitor 7 required');
           console.log('PASS: current v2 assets and dependency configuration');
           NODE
@@ -53,7 +53,7 @@ jobs:
       - name: Prepare Capacitor web assets
         run: |
           mkdir -p www
-          cp index.html app-v2.js app-v2.css www/
+          cp index.html app-v2.js app-v2.css onesignal-native.js www/
           if [ -f manifest.webmanifest ]; then cp manifest.webmanifest www/; fi
           test -f www/index.html
           test -f www/app-v2.js
@@ -65,7 +65,14 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
-      - name: Sync Capacitor
+      - name: Add Firebase Android configuration
+        run: |
+          test -s google-services.json
+          mkdir -p android/app
+          cp google-services.json android/app/google-services.json
+          node -e "const c=require('./google-services.json'); if(c.client?.[0]?.client_info?.android_client_info?.package_name!=='com.bilalconnect.app') process.exit(1)"
+
+      - name: Sync Capacitor and OneSignal native SDK
         run: npx cap sync android
 
       - name: Generate Bilal Connect launcher icons
@@ -93,7 +100,7 @@ jobs:
           path = Path('android/app/src/main/AndroidManifest.xml')
           tree = ET.parse(path); root = tree.getroot()
           ns = '{http://schemas.android.com/apk/res/android}'
-          required = ['android.permission.INTERNET','android.permission.CAMERA','android.permission.RECORD_AUDIO','android.permission.MODIFY_AUDIO_SETTINGS','android.permission.POST_NOTIFICATIONS']
+          required = ['android.permission.INTERNET','android.permission.CAMERA','android.permission.RECORD_AUDIO','android.permission.MODIFY_AUDIO_SETTINGS','android.permission.POST_NOTIFICATIONS','android.permission.VIBRATE']
           existing = {x.get(ns+'name') for x in root.findall('uses-permission')}
           for item in required:
               if item not in existing: ET.SubElement(root,'uses-permission',{ns+'name':item})
