@@ -912,8 +912,6 @@
         });
       });
     };
-    bindCallButton('#bc-chat-actions .bc-chat-video-call, .chat-head .bc-chat-video-call', 'video');
-    bindCallButton('#bc-chat-actions .bc-chat-voice-call, .chat-head .bc-chat-voice-call', 'audio');
     // Repair controls independently on every open; do not assume a previous partial mount succeeded.
     const activeHeader = document.querySelector('#chat .chat-head');
     let activeActions = $('bc-chat-actions');
