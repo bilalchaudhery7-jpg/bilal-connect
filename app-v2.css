@@ -266,3 +266,34 @@ img,video,iframe,canvas,svg{max-width:100%}
 }
 #more-menu-panel[hidden]{display:none!important;visibility:hidden!important;pointer-events:none!important}
 #more-menu-panel:not([hidden]){display:grid!important;visibility:visible!important;pointer-events:auto!important}
+
+/* Compact mobile contacts and admin dashboard */
+.contacts-head{align-items:flex-start;flex-wrap:wrap}
+.contact-tabs{overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+.contact-tabs button{flex:0 0 auto}
+#add-contact-panel{display:grid;gap:12px}
+#add-contact-panel[hidden]{display:none!important}
+#add-contact-panel .feature-card{width:100%;max-width:none;box-sizing:border-box;padding:16px}
+#add-contact-panel .feature-card h3,#add-contact-panel h3{margin:0 0 4px}
+#add-contact-panel input{width:100%;min-width:0;box-sizing:border-box;min-height:48px}
+#add-contact-panel>button{justify-self:start;min-height:44px;padding:10px 18px;border-radius:12px}
+#people-results{min-width:0}
+.admin-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.admin-head h2{margin:0 0 4px}
+.admin-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 20px}
+.admin-stat{background:var(--surface,#17242a);border:1px solid var(--line,#2b4148);border-radius:14px;padding:14px;min-width:0}
+.admin-stat strong{display:block;font-size:25px;line-height:1.2}
+.admin-stat small{color:var(--muted,#9eacb2)}
+.admin-tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;margin-bottom:10px;scrollbar-width:none}
+.admin-tabs button{white-space:nowrap;border:0;border-radius:20px;padding:10px 15px;background:var(--surface,#202a30);color:inherit}
+.admin-tabs button.active{background:#075e4b;color:white}
+#admin-content{min-width:0}
+@media(max-width:700px){
+ .contacts-head{display:block}
+ .contacts-head .primary{margin-top:10px}
+ .page-card{padding:16px}
+ #add-contact-panel .feature-card{padding:14px}
+ .admin-stat{padding:12px}
+ .admin-stat strong{font-size:22px}
+ .admin-head .primary{min-height:42px}
+}
