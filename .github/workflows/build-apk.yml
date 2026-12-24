@@ -75,11 +75,9 @@ jobs:
           const sharp = require('sharp');
           const fs = require('fs');
           const svg = fs.readFileSync('assets/icon.svg');
-          (async () => {
-            await sharp(svg).resize(1024, 1024).png().toFile('assets/icon-only.png');
-            await sharp(svg).resize(1024, 1024).png().toFile('assets/icon-foreground.png');
-            await sharp({ create: { width: 1024, height: 1024, channels: 4, background: '#080808' } }).png().toFile('assets/icon-background.png');
-          })().catch(err => { console.error(err); process.exit(1); });
+          sharp(svg).resize(1024, 1024).png().toFile('assets/icon.png')
+            .then(() => console.log('Created 1024x1024 launcher source icon'))
+            .catch(err => { console.error(err); process.exit(1); });
           NODE
           npx capacitor-assets generate --android
 
