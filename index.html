@@ -55,7 +55,7 @@ window.BC_REQUEST_CALL=async function(type){
   }
   if(typeof window.BC_START_CALL!=='function'){
    const script=document.createElement('script');
-   script.src='./feature-pack.js?v=call-init-recovery-20261224h';
+   script.src='./feature-pack.js?v=mobile-actions-stable-20261224m';
    script.async=true;
    document.head.appendChild(script);
    await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(new Error('Calling module could not load. Check connection and reload.'));});
