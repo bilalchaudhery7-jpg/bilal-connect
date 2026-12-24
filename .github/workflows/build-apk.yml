@@ -1,16 +1,21 @@
-
-name: Build Bilal Connect APK
+name: Build Bilal Connect APK (v2)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "main"
+      - "fix/latest-v2-apk"
+  pull_request:
+    branches:
+      - "main"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,345 +31,120 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Prepare Website
+      - name: Validate current v2 app
         run: |
-          mkdir -p www
-          cp index.html app.js app.css feature-pack.js groups-communities.js message-controls.js admin.js sw.js manifest.webmanifest onesignal-client.js onesignal-native.js www/
-          cp -R push www/push
-          test -f www/index.html && test -f www/app.js && test -f www/feature-pack.js && test -f www/groups-communities.js && test -f www/message-controls.js && test -f www/admin.js && test -f www/onesignal-client.js
-          echo "All web assets copied into Capacitor webDir."
-
-      - name: Validate embedded JavaScript
-        run: |
-          python3 - <<'PY'
-          from html.parser import HTMLParser
-          from pathlib import Path
-
-          class ScriptExtractor(HTMLParser):
-              def __init__(self):
-                  super().__init__()
-                  self.in_script = False
-                  self.external = False
-                  self.parts = []
-                  self.scripts = []
-
-              def handle_starttag(self, tag, attrs):
-                  if tag.lower() == "script":
-                      self.in_script = True
-                      attr_map = {k.lower(): (v or "").lower() for k, v in attrs}
-                      script_type = attr_map.get("type", "").split(";")[0].strip()
-                      # Import maps contain JSON, not executable JavaScript.
-                      self.external = ("src" in attr_map) or script_type == "importmap" or script_type in ("application/json", "application/ld+json")
-                      self.parts = []
-
-              def handle_data(self, data):
-                  if self.in_script and not self.external:
-                      self.parts.append(data)
-
-              def handle_endtag(self, tag):
-                  if tag.lower() == "script" and self.in_script:
-                      code = "".join(self.parts)
-                      if code.strip():
-                          self.scripts.append(code)
-                      self.in_script = False
-                      self.external = False
-                      self.parts = []
-
-          parser = ScriptExtractor()
-          parser.feed(Path("index.html").read_text(encoding="utf-8"))
-          if not parser.scripts:
-              raise SystemExit("No inline JavaScript blocks found.")
-          out = Path("/tmp/bilal-connect-inline-js")
-          out.mkdir(exist_ok=True)
-          for i, code in enumerate(parser.scripts, 1):
-              (out / f"script-{i:02d}.js").write_text(code, encoding="utf-8")
-          print(f"Extracted {len(parser.scripts)} inline JavaScript blocks.")
-          PY
-          for file in /tmp/bilal-connect-inline-js/*.js; do
-            node --check "$file"
-          done
-          node --check app.js
-          node --check feature-pack.js
-          node --check groups-communities.js
-          node --check message-controls.js
-          node --check admin.js
-          node --check sw.js
-
-      - name: Verify current Bilal Connect app requirements
-        run: |
+          node --check app-v2.js
           node - <<'NODE'
           const fs = require('fs');
-          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
           const html = fs.readFileSync('index.html', 'utf8');
-          const js = fs.readFileSync('app.js', 'utf8');
-          const required = ['@capacitor/core', '@capacitor/android', '@capacitor/filesystem', '@capacitor/share', '@onesignal/capacitor-plugin'];
-          for (const name of required) {
-            if (!pkg.dependencies?.[name] && !pkg.devDependencies?.[name]) throw new Error('Missing dependency: ' + name);
-            console.log('PASS dependency ' + name);
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          for (const file of ['app-v2.js', 'app-v2.css', 'capacitor.config.json']) {
+            if (!fs.existsSync(file)) throw new Error('Missing current app file: ' + file);
           }
-          const checks = [
-            ['Supabase client is configured', html.includes('window.BC_CONFIG=') && html.includes('supabase-js@2')],
-            ['Gmail-only account validation exists', js.includes('function onlyGmail(')],
-            ['Device key registration exists', js.includes('async function setupDevice(')],
-            ['Encrypted message send and receive exist', js.includes('async function encryptForConversation(') && js.includes('async function decryptMessage(')],
-            ['Conversation membership RPC is used', js.includes("db.rpc('bc_create_conversation'")],
-            ['Realtime chat subscription exists', js.includes("postgres_changes")],
-            ['Status navigation is present', html.includes('data-view="status"')],
-            ['Privacy settings screen is present', html.includes('id="settings-view"') && html.includes('id="privacy-form"')],
-            ['Privacy settings are persisted in Supabase', js.includes("db.from('bc_user_settings').upsert")],
-            ['OneSignal web and native integration files are loaded', html.includes('onesignal-client.js') && html.includes('onesignal-native.js')],
-            ['Group and call feature pack is loaded', html.includes('feature-pack.js') && js.includes('window.BC_ACTIVE_CONVERSATION')],
-            ['WebRTC call signalling is implemented', fs.existsSync('feature-pack.js') && fs.readFileSync('feature-pack.js','utf8').includes('bc_call_signals')],
-            ['Admin dashboard and controls are loaded', html.includes('id="admin-view"') && html.includes('admin.js') && fs.existsSync('admin.js')],
-            ['Admin RPC authorization is enforced in database', fs.existsSync('supabase/bilal-connect-admin-console.sql') && fs.readFileSync('supabase/bilal-connect-admin-console.sql','utf8').includes('bc_is_admin')]
-          ];
-          for (const [label, ok] of checks) { console.log((ok ? 'PASS ' : 'FAIL ') + label); if (!ok) process.exitCode = 1; }
+          for (const marker of ['app-v2.js', 'app-v2.css', 'supabase-js@2']) {
+            if (!html.includes(marker)) throw new Error('index.html missing ' + marker);
+          }
+          if (/onesignal|firebase/i.test(html)) throw new Error('Firebase/OneSignal loader remains in app HTML');
+          if (pkg.dependencies?.['@onesignal/capacitor-plugin']) throw new Error('OneSignal package must not be installed');
+          if (pkg.dependencies?.['@capacitor/core']?.startsWith('^7.') !== true) throw new Error('Capacitor 7 required');
+          console.log('PASS: current v2 assets and dependency configuration');
           NODE
 
-      - name: Install Dependencies
+      - name: Prepare Capacitor web assets
+        run: |
+          mkdir -p www
+          cp index.html app-v2.js app-v2.css www/
+          if [ -f manifest.webmanifest ]; then cp manifest.webmanifest www/; fi
+          test -f www/index.html
+          test -f www/app-v2.js
+          test -f www/app-v2.css
+
+      - name: Install dependencies
         run: npm install
 
-      - name: Add Android Platform
+      - name: Add Android platform
         run: npx cap add android
 
-      - name: Generate Bilal Connect App Icons
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Generate Bilal Connect launcher icons
         run: |
           mkdir -p assets
-          node <<'NODE'
-          const sharp = require("sharp");
-
-          const foreground = `
-          <svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
-            <g fill="none" stroke="#D8B45A" stroke-width="48" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M330 300h185c105 0 155 55 155 130 0 60-34 101-88 119 70 13 112 61 112 132 0 87-66 143-178 143H330"/>
-              <path d="M330 300v524"/>
-              <path d="M425 430h78c35 0 54 17 54 44s-19 45-54 45h-78"/>
-              <path d="M425 620h103c40 0 61 19 61 49s-21 49-61 49H425"/>
-            </g>
-            <circle cx="512" cy="180" r="28" fill="#D8B45A"/>
-            <circle cx="790" cy="512" r="28" fill="#D8B45A"/>
-            <circle cx="512" cy="844" r="28" fill="#D8B45A"/>
-          </svg>`;
-
-          const iconOnly = `
-          <svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
-            <rect width="1024" height="1024" rx="220" fill="#080808"/>
-            <rect x="34" y="34" width="956" height="956" rx="195" fill="none" stroke="#D8B45A" stroke-width="18"/>
-            <g fill="none" stroke="#D8B45A" stroke-width="48" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M330 300h185c105 0 155 55 155 130 0 60-34 101-88 119 70 13 112 61 112 132 0 87-66 143-178 143H330"/>
-              <path d="M330 300v524"/>
-              <path d="M425 430h78c35 0 54 17 54 44s-19 45-54 45h-78"/>
-              <path d="M425 620h103c40 0 61 19 61 49s-21 49-61 49H425"/>
-            </g>
-            <circle cx="512" cy="180" r="28" fill="#D8B45A"/>
-            <circle cx="790" cy="512" r="28" fill="#D8B45A"/>
-            <circle cx="512" cy="844" r="28" fill="#D8B45A"/>
-          </svg>`;
-
-          const splash = `
-          <svg width="2732" height="2732" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
-            <rect width="1024" height="1024" fill="#080808"/>
-            <g transform="translate(0 0) scale(1)">
-              <rect x="190" y="190" width="644" height="644" rx="140" fill="none" stroke="#D8B45A" stroke-width="16"/>
-              <g fill="none" stroke="#D8B45A" stroke-width="38" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M355 330h145c82 0 121 43 121 101 0 47-27 79-69 93 55 10 88 48 88 103 0 68-52 112-139 112H355"/>
-                <path d="M355 330v409"/>
-              </g>
-              <text x="512" y="875" text-anchor="middle" fill="#D8B45A" font-family="Arial,sans-serif" font-size="42" font-weight="bold" letter-spacing="8">BILAL CONNECT</text>
-            </g>
-          </svg>`;
-
-          Promise.all([
-            sharp(Buffer.from(foreground)).png().toFile("assets/icon-foreground.png"),
-            sharp(Buffer.from(iconOnly)).png().toFile("assets/icon-only.png"),
-            sharp(Buffer.from(splash)).resize(2732, 2732).png().toFile("assets/splash.png")
-          ]).then(() => console.log("Bilal Connect icon source images created."));
+          node - <<'NODE'
+          const sharp = require('sharp');
+          const fs = require('fs');
+          const svg = fs.readFileSync('assets/icon.svg');
+          sharp(svg).resize(1024, 1024).png().toFile('assets/icon.png')
+            .then(() => console.log('Created 1024x1024 launcher source icon'))
+            .catch(err => { console.error(err); process.exit(1); });
           NODE
           npx capacitor-assets generate --android
 
-      - name: Add Android Permissions
+      - name: Set Android permissions and version
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
-
-          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
-
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          tree = ET.parse(manifest)
-          root = tree.getroot()
-          android = "{http://schemas.android.com/apk/res/android}"
-
-          required = [
-              "android.permission.INTERNET",
-              "android.permission.RECORD_AUDIO",
-              "android.permission.CAMERA",
-              "android.permission.MODIFY_AUDIO_SETTINGS",
-              "android.permission.POST_NOTIFICATIONS"
-          ]
-          existing = {node.get(android + "name") for node in root.findall("uses-permission")}
-          for permission in required:
-              if permission not in existing:
-                  ET.SubElement(root, "uses-permission", {android + "name": permission})
-
-          for feature in ["android.hardware.camera", "android.hardware.microphone"]:
-              ET.SubElement(root, "uses-feature", {
-                  android + "name": feature,
-                  android + "required": "false"
-              }) if feature not in {
-                  node.get(android + "name") for node in root.findall("uses-feature")
-              } else None
-
-          ET.indent(tree, space="    ")
-          tree.write(manifest, encoding="utf-8", xml_declaration=True)
-
-          final = ET.parse(manifest).getroot()
-          actual = {node.get(android + "name") for node in final.findall("uses-permission")}
-          missing = set(required) - actual
-          if missing:
-              raise SystemExit("Missing permissions: " + ", ".join(sorted(missing)))
-          print("Manifest permissions verified:", ", ".join(required))
-          PY
-
-      - name: Add Firebase Android credentials
-        run: |
-          test -f google-services.json
-          mkdir -p android/app
-          cp google-services.json android/app/google-services.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          data = json.loads(Path("android/app/google-services.json").read_text())
-          project = data.get("project_info", {})
-          print("Firebase project:", project.get("project_id", "unknown"))
-          print("Firebase project number:", project.get("project_number", "unknown"))
-          if project.get("project_id") != "bilal-connect" or project.get("project_number") != "957149305836":
-              raise SystemExit("Firebase project mismatch for Bilal Connect.")
-          clients = data.get("client", [])
-          if not any(c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.bilalconnect.app" for c in clients):
-              raise SystemExit("Android package name mismatch.")
-          PY
-
-      - name: Sync Android
-        run: npx cap sync android
-
-      - name: Verify native Capacitor and OneSignal plugins are installed and registered
-        run: |
-          node - <<'NODE'
-          for (const name of ['@capacitor/filesystem', '@capacitor/share', '@onesignal/capacitor-plugin']) {
-            const p = require(name + '/package.json');
-            console.log(name + ' installed:', p.version);
-          }
-          const cap = require('@capacitor/core/package.json');
-          if (!cap.version.startsWith('7.')) throw new Error('Capacitor 7 is required');
-          NODE
-          test -d node_modules/@capacitor/filesystem/android
-          test -d node_modules/@capacitor/share/android
-          test -d node_modules/@onesignal/capacitor-plugin/android
-          grep -R -q 'capacitor-filesystem' android
-          grep -R -q 'capacitor-share' android
-          grep -R -qi 'onesignal' android/settings.gradle android/app/capacitor.build.gradle android/app/build.gradle
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          registries = list(Path("android").rglob("capacitor.plugins.json"))
-          if not registries:
-              raise SystemExit("FAIL: Capacitor native plugin registry was not generated by cap sync.")
-          required = ("@capacitor/filesystem", "@capacitor/share")
-          found = set()
-          for registry in registries:
-              try:
-                  payload = json.loads(registry.read_text(encoding="utf-8"))
-              except Exception as error:
-                  raise SystemExit(f"FAIL: Cannot parse {registry}: {error}")
-              entries = payload if isinstance(payload, list) else payload.get("plugins", [])
-              for entry in entries:
-                  if isinstance(entry, dict):
-                      name = entry.get("pkg") or entry.get("name") or entry.get("package")
-                      if name:
-                          found.add(str(name))
-              print(f"Native plugin registry: {registry}")
-              print("Registered packages:", ", ".join(sorted(found)) or "(none)")
-          missing = set(required) - found
-          if missing:
-              raise SystemExit("FAIL: Native APK plugin registry missing: " + ", ".join(sorted(missing)))
-          print("PASS: Filesystem and Share are in Capacitor's generated native plugin registry.")
-          PY
-          echo "Filesystem, Share, and OneSignal Android plugins are present after cap sync."
-
-      - name: Verify Android Permissions
-        run: |
-          grep -E 'RECORD_AUDIO|CAMERA|MODIFY_AUDIO_SETTINGS|INTERNET' android/app/src/main/AndroidManifest.xml
-
-      - name: Retry Maven dependencies on rate limits
-        run: |
-          mkdir -p "$HOME/.gradle"
-          cat >> "$HOME/.gradle/gradle.properties" <<'PROPS'
-          org.gradle.parallel=false
-          org.gradle.workers.max=2
-          org.gradle.daemon=false
-          PROPS
-
-      - name: Configure Gradle retries and lower concurrency
-        run: |
-          mkdir -p "$HOME/.gradle"
-          cat >> "$HOME/.gradle/gradle.properties" <<'PROPS'
-          org.gradle.parallel=false
-          org.gradle.workers.max=2
-          org.gradle.daemon=false
-          PROPS
-
-      - name: Restore persistent APK signing key
-        env:
-          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
-        run: |
-          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
-            echo "::error::Add DEBUG_KEYSTORE_BASE64 in GitHub Actions secrets before building updateable APKs."
-            exit 1
-          fi
-          mkdir -p "$HOME/.android"
-          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
-          chmod 600 "$HOME/.android/debug.keystore"
-          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
-          echo "APK signing certificate SHA-1:"
-          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -i "SHA1:"
-
-      - name: Increase Android version code
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
           import os, re
-          p = Path("android/app/build.gradle")
-          s = p.read_text()
-          s2, n = re.subn(r'(?m)(versionCode\s+)\d+', lambda m: m.group(1) + os.environ["GITHUB_RUN_NUMBER"], s, count=1)
-          if n != 1:
-              raise SystemExit("Could not find versionCode in android/app/build.gradle")
-          p.write_text(s2)
-          print("Android versionCode set to", os.environ["GITHUB_RUN_NUMBER"])
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+          path = Path('android/app/src/main/AndroidManifest.xml')
+          tree = ET.parse(path); root = tree.getroot()
+          ns = '{http://schemas.android.com/apk/res/android}'
+          required = ['android.permission.INTERNET','android.permission.CAMERA','android.permission.RECORD_AUDIO','android.permission.MODIFY_AUDIO_SETTINGS','android.permission.POST_NOTIFICATIONS']
+          existing = {x.get(ns+'name') for x in root.findall('uses-permission')}
+          for item in required:
+              if item not in existing: ET.SubElement(root,'uses-permission',{ns+'name':item})
+          ET.indent(tree, space='  ')
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          gradle = Path('android/app/build.gradle')
+          if not gradle.exists(): raise SystemExit('Android app build.gradle missing')
+          source = gradle.read_text()
+          updated, count = re.subn(r'(?m)(versionCode\s+)\d+', lambda m:m.group(1)+os.environ['BUILD_NUMBER'], source, count=1)
+          if count != 1: raise SystemExit('Could not set Android versionCode')
+          gradle.write_text(updated)
+          print('Permissions and versionCode configured')
           PY
 
-      - name: Build APK
+      - name: Build debug APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Verify APK Permissions
+      - name: Verify APK
         run: |
-          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           test -n "$AAPT"
-          "$AAPT" dump permissions "$APK" | tee /tmp/bilal-apk-permissions.txt
-          grep -q 'android.permission.RECORD_AUDIO' /tmp/bilal-apk-permissions.txt
-          grep -q 'android.permission.CAMERA' /tmp/bilal-apk-permissions.txt
-          grep -q 'android.permission.POST_NOTIFICATIONS' /tmp/bilal-apk-permissions.txt
-          echo "APK contains camera and microphone permissions."
+          "$AAPT" dump badging "$APK" | grep -q "package: name='com.bilalconnect.app'"
+          "$AAPT" dump permissions "$APK" | grep -q 'android.permission.RECORD_AUDIO'
+          "$AAPT" dump permissions "$APK" | grep -q 'android.permission.CAMERA'
+          echo "APK package and essential permissions verified."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Bilal-Connect-APK
+          name: Bilal-Connect-Latest-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
+      - name: Publish public APK download release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: Bilal Connect — Latest APK
+          body: |
+            Latest Android APK build for Bilal Connect.
+            Download app-debug.apk and install it on your Android device.
+            This is a debug build for testing, not a Play Store-signed release.
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
+          fail_on_unmatched_files: true
+          append_body: false
+          preserve_order: true
+          overwrite_files: true
