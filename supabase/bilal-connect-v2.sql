@@ -48,3 +48,9 @@ create policy bc2_status_views_access on public.bc2_status_views for all to auth
 ) with check (
  viewer_id=auth.uid() and exists(select 1 from public.bc2_statuses s where s.id=bc2_status_views.status_id and s.expires_at>now())
 );
+
+
+-- Unread state and efficient message search
+alter table public.bc2_chat_preferences add column if not exists last_read_at timestamptz not null default now();
+create index if not exists bc2_messages_text_search_idx on public.bc2_messages using gin (to_tsvector('simple', coalesce(body,'')));
+create index if not exists bc2_messages_unread_idx on public.bc2_messages(conversation_id, created_at desc) where deleted_at is null;
