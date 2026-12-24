@@ -384,3 +384,6 @@ img,video,iframe,canvas,svg{max-width:100%}
 
 /* Direct chat contact profile card */
 .contact-profile-card{text-align:center;max-width:440px;margin:7vh auto 0}.contact-profile-card h2{margin:12px 0 4px}.contact-profile-avatar{width:112px;height:112px;margin:12px auto;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#164b45;color:#fff;font-size:46px}.contact-profile-avatar img{width:100%;height:100%;object-fit:cover}.contact-profile-phone{font-size:17px;font-weight:600;padding:10px;border-radius:10px;background:var(--panel,#17232a)}.contact-profile-card>button:not(.group-info-close){display:block;width:100%;margin-top:10px;padding:12px;border-radius:10px}
+
+/* Chat profile shortcut */
+.peer-avatar-button{width:42px;height:42px;flex:0 0 42px;border:0;border-radius:50%;display:grid;place-items:center;background:#155e52;color:#fff;font-weight:700;font-size:18px;margin-inline:4px;cursor:pointer}.list-item .avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
