@@ -7,7 +7,7 @@ on:
       - "fix/latest-v2-apk"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -114,3 +114,19 @@ jobs:
           name: Bilal-Connect-Latest-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Publish public APK download release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: Bilal Connect — Latest APK
+          body: |
+            Latest Android APK build for Bilal Connect.
+            Download app-debug.apk and install it on your Android device.
+            This is a debug build for testing, not a Play Store-signed release.
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
+          fail_on_unmatched_files: true
+          append_body: false
+          preserve_order: true
+          overwrite_files: true
