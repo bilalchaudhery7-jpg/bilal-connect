@@ -23,3 +23,28 @@ insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) v
 -- Integrated feature layer (migration: bc2_integrated_features_layer)
 -- Additive only; does not remove legacy tables, admin identity, OneSignal or Firebase.
 /* See migration history for the applied feature layer: reactions, receipts, per-chat preferences, starred messages, status views/privacy, polls/votes, communities/members, channels/followers/posts, linked devices, reports and privacy controls. */
+
+-- RLS correction migration: bc2_fix_rls_correlations_and_status_privacy
+drop policy if exists bc2_channel_posts_read on public.bc2_channel_posts;
+create policy bc2_channel_posts_read on public.bc2_channel_posts for select to authenticated using (
+ exists(select 1 from public.bc2_channel_followers f where f.channel_id=bc2_channel_posts.channel_id and f.user_id=auth.uid())
+ or exists(select 1 from public.bc2_channels c where c.id=bc2_channel_posts.channel_id and c.created_by=auth.uid())
+);
+drop policy if exists bc2_community_members_read on public.bc2_community_members;
+create policy bc2_community_members_read on public.bc2_community_members for select to authenticated using (
+ user_id=auth.uid() or exists(select 1 from public.bc2_community_members mine where mine.community_id=bc2_community_members.community_id and mine.user_id=auth.uid())
+);
+drop policy if exists bc2_status_read on public.bc2_statuses;
+create policy bc2_status_read on public.bc2_statuses for select to authenticated using (
+ expires_at>now() and (
+  user_id=auth.uid()
+  or exists(select 1 from public.bc2_status_privacy sp where sp.user_id=bc2_statuses.user_id and sp.audience='everyone' and auth.uid()<>all(sp.excluded_users))
+  or (not exists(select 1 from public.bc2_status_privacy sp where sp.user_id=bc2_statuses.user_id) and user_id=auth.uid())
+ )
+);
+drop policy if exists bc2_status_views_access on public.bc2_status_views;
+create policy bc2_status_views_access on public.bc2_status_views for all to authenticated using (
+ viewer_id=auth.uid() or exists(select 1 from public.bc2_statuses s where s.id=bc2_status_views.status_id and s.user_id=auth.uid())
+) with check (
+ viewer_id=auth.uid() and exists(select 1 from public.bc2_statuses s where s.id=bc2_status_views.status_id and s.expires_at>now())
+);
