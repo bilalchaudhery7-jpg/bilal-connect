@@ -224,3 +224,22 @@ img,video,iframe,canvas,svg{max-width:100%}
  #composer textarea{min-width:0}
  .more-menu-panel{position:fixed;z-index:10020;top:calc(var(--mobile-header) + 8px);right:10px;width:min(300px,calc(100vw - 20px));max-height:calc(100dvh - var(--mobile-header) - 100px);overflow:auto}
 }
+
+
+/* Saved contacts - familiar WhatsApp contact book layout */
+.contacts-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.contacts-head h2{margin:0 0 4px}
+.contacts-head p{margin:0}
+.contacts-head .primary{white-space:nowrap}
+.contact-tabs{display:flex;gap:9px;border-bottom:1px solid var(--line,#263238);margin-bottom:16px;padding-bottom:10px}
+.contact-tabs button{border:0;border-radius:22px;padding:9px 18px;background:var(--surface,#202a30);color:inherit}
+.contact-tabs button.active{background:#075e4b;color:#fff}
+.contact-row{display:flex;align-items:center;gap:12px;width:100%;min-width:0;padding:12px 4px;border-bottom:1px solid var(--line,#263238)}
+.contact-row .avatar{width:46px;height:46px;flex:0 0 46px;border-radius:50%;display:grid;place-items:center;background:#23443e;color:#e9fff6;font-weight:700}
+.contact-meta{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
+.contact-meta strong,.contact-meta small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.contact-meta small{color:var(--muted,#9aa7ad)}
+.contact-row button{flex:0 0 auto;border:0;border-radius:18px;padding:8px 12px;background:var(--surface,#202a30);color:inherit}
+.contact-row button:first-of-type{background:#075e4b;color:#fff}
+#add-contact-panel>input{width:100%;max-width:100%;box-sizing:border-box;margin:4px 0 12px}
+@media(max-width:700px){.contacts-head h2{font-size:23px}.contacts-head .primary{padding:10px 12px;font-size:14px}.contact-row{gap:8px}.contact-row button{padding:8px 9px;font-size:13px}.contact-row .avatar{width:42px;height:42px;flex-basis:42px}}
