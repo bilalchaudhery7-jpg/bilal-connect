@@ -171,3 +171,5 @@ html,body,#app{width:100%;max-width:100%;overflow-x:hidden}
 .more-menu-panel button:active,.more-menu-panel button:hover{background:#26383f}
 .more-menu-panel .menu-danger{color:#ff8585}
 @media(max-width:700px){.more-menu-panel{top:calc(70px + 8px);right:10px}}
+
+@media(max-width:700px){.top>div #theme-toggle{display:none}}
