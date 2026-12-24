@@ -11,3 +11,6 @@
 
 /* Status composer and media cards */
 .status-upload{display:flex;align-items:center;gap:12px;padding:12px;border:1px dashed #49616a;border-radius:10px;color:#c5d3d8;cursor:pointer}.status-upload input{max-width:100%;border:0!important;padding:4px!important;background:transparent!important}.page-card #status-form{margin:12px 0 22px}.page-card #status-body{min-height:92px;resize:vertical}.page-card #status-audience{width:100%}#status-list{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));align-items:start}#status-list .bubble{width:100%;max-width:none;min-width:0;padding:14px}#status-list .bubble img,#status-list .bubble video{display:block;width:100%;max-height:360px;object-fit:contain;background:#071014;margin:10px 0}#status-list .bubble p{white-space:pre-wrap;overflow-wrap:anywhere}#status-list .bubble>button{margin-top:8px;background:#30434a;font-size:12px}
+
+
+.feature-list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));margin-top:16px}.feature-card{padding:14px;border:1px solid #2b4148;border-radius:12px;background:#152229;min-width:0}.feature-card p{white-space:pre-wrap;overflow-wrap:anywhere;color:#c4d0d4}.feature-card small{display:block;color:#9eacb2;margin:8px 0}.feature-card button{margin:8px 6px 0 0;background:#30434a}.page-card form textarea{min-height:75px;resize:vertical}
