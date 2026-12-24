@@ -232,9 +232,16 @@
   };
   const ensureCallSubscription = async () => {
     if (!me) return;
+    startCallRecovery();
     if (window.BC_ACTIVE_CALL_CHANNEL) return;
     window.BC_ACTIVE_CALL_CHANNEL = db().channel('bc-calls-' + me.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bc_call_signals', filter: 'recipient_id=eq.' + me.id }, payload => void handleSignal(payload.new))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bc_call_sessions' }, payload => {
+        if (call?.id && payload.new?.id === call.id && payload.new?.status === 'ended') {
+          toast('Call ended.');
+          void closeCall(false);
+        }
+      })
       .subscribe((status, error) => {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           console.warn('[BC calls] Realtime subscription:', status, error || '');
@@ -248,6 +255,45 @@
       const { data: session } = await db().from('bc_call_sessions').select('status').eq('id', row.call_id).maybeSingle();
       if (session?.status === 'ringing') await handleSignal(row);
     }
+  };
+  // Realtime is the fast path; polling is a recovery path for mobile browsers
+  // that suspend or lose a Supabase Realtime websocket in the background.
+  let callRecoveryTimer = null;
+  let lastCallSignalPoll = new Date(Date.now() - 90000).toISOString();
+  const pollCallRecovery = async () => {
+    if (!me || !navigator.onLine) return;
+    try {
+      const { data: rows, error } = await db().from('bc_call_signals')
+        .select('*').eq('recipient_id', me.id).gt('created_at', lastCallSignalPoll)
+        .order('created_at', { ascending: true }).limit(30);
+      if (error) throw error;
+      for (const row of rows || []) {
+        if (row.created_at > lastCallSignalPoll) lastCallSignalPoll = row.created_at;
+        await handleSignal(row);
+      }
+      if (rows?.length) {
+        lastCallSignalPoll = new Date(new Date(lastCallSignalPoll).getTime() - 1000).toISOString();
+      }
+    } catch (error) {
+      console.warn('[BC calls] Recovery poll:', error.message || error);
+    }
+    if (call?.id) {
+      const activeId = call.id;
+      try {
+        const { data: session, error } = await db().from('bc_call_sessions')
+          .select('status').eq('id', activeId).maybeSingle();
+        if (!error && call?.id === activeId && session?.status === 'ended') {
+          toast('Call ended.');
+          await closeCall(false);
+        }
+      } catch (error) {
+        console.warn('[BC calls] Session recovery:', error.message || error);
+      }
+    }
+  };
+  const startCallRecovery = () => {
+    if (callRecoveryTimer) return;
+    callRecoveryTimer = setInterval(() => { void pollCallRecovery(); }, 3000);
   };
   const addGroupMembers = async () => {
     const id=currentConversation();
