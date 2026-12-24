@@ -488,8 +488,8 @@ async function openProfile(profileId=user.id){
   const buttons=[$('profile-voice-call'),$('profile-video-call')].filter(Boolean);
   buttons.forEach(button=>button.disabled=true);
   try{
-   await startChat(profileId);
-   if(!window.BC_ACTIVE_CONVERSATION)throw new Error('Open a saved contact chat before calling.');
+   const conversationId=await startChat(profileId);
+   if(!conversationId)throw new Error('Could not open this contact chat. Save the contact first.');
    if(typeof window.BC_START_CALL!=='function')throw new Error('Calling is still loading. Please try again.');
    await window.BC_START_CALL(type);
   }catch(error){toast(error.message||'Could not start call.');}
@@ -508,7 +508,7 @@ async function openProfile(profileId=user.id){
   toast('Report sent to the admin team.');if(button)button.textContent='Reported';
  });
 }
-async function startChat(peerId,saveBeforeChat=false){try{const {data:contact,error:contactError}=await db.from('bc_contacts').select('contact_id').eq('user_id',user.id).eq('contact_id',peerId).maybeSingle();if(contactError)throw contactError;if(!contact&&saveBeforeChat){const {error}=await db.from('bc_contacts').insert({user_id:user.id,contact_id:peerId});if(error&&error.code!=='23505')throw error;}else if(!contact)throw new Error('Save this person to your contacts before starting a chat.');const id=await db.rpc('bc_create_conversation',{p_kind:'direct',p_title:null,p_member_ids:[peerId]});if(id.error)throw id.error;await loadSidebar();await openConversation(id.data)}catch(e){toast(e.message||'Could not start chat')}}
+async function startChat(peerId,saveBeforeChat=false){try{const {data:contact,error:contactError}=await db.from('bc_contacts').select('contact_id').eq('user_id',user.id).eq('contact_id',peerId).maybeSingle();if(contactError)throw contactError;if(!contact&&saveBeforeChat){const {error}=await db.from('bc_contacts').insert({user_id:user.id,contact_id:peerId});if(error&&error.code!=='23505')throw error;}else if(!contact)throw new Error('Save this person to your contacts before starting a chat.');const id=await db.rpc('bc_create_conversation',{p_kind:'direct',p_title:null,p_member_ids:[peerId]});if(id.error)throw id.error;await loadSidebar();await openConversation(id.data);return id.data}catch(e){toast(e.message||'Could not start chat');return null}}
 $('new-chat').onclick=showPeople;
 
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
