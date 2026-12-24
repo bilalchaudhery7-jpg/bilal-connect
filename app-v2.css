@@ -173,3 +173,54 @@ html,body,#app{width:100%;max-width:100%;overflow-x:hidden}
 @media(max-width:700px){.more-menu-panel{top:calc(70px + 8px);right:10px}}
 
 @media(max-width:700px){.top>div #theme-toggle{display:none}}
+
+
+/* Final mobile shell alignment: compact WhatsApp-like header, FAB and safe viewport */
+html,body{max-width:100%;overflow-x:clip}
+img,video,iframe,canvas,svg{max-width:100%}
+#page,#page *{min-width:0}
+#page video,#page img,.feature-card img,.feature-card video{height:auto;max-width:100%;object-fit:contain}
+@media(max-width:700px){
+ :root{--mobile-header:64px;--mobile-tabs:82px}
+ body{width:100%;overflow-x:hidden;background:#0b1012}
+ .top{position:relative;z-index:20;height:var(--mobile-header);width:100%;padding:0 20px;background:#0b1012;box-sizing:border-box}
+ .top-brand{font-size:25px;font-weight:750;letter-spacing:-.6px}
+ .top>div{display:flex;align-items:center;gap:12px}
+ .top>div #theme-toggle,.top>div #signout{display:none!important}
+ #camera-shortcut{display:inline-flex;align-items:center;justify-content:center;background:transparent;color:#eef4f5;font-size:24px;padding:7px}
+ #more-menu{font-size:25px;background:transparent;padding:7px;color:#eef4f5}
+ .layout{display:block;width:100%;max-width:100%;height:calc(100dvh - var(--mobile-header));overflow:hidden}
+ .sidebar{position:relative;width:100%;height:100%;min-height:0;padding:10px 18px calc(var(--mobile-tabs) + 20px);gap:12px;overflow-x:hidden;overflow-y:auto;border:0;background:#0b1012}
+ .side-head{min-height:0;height:0;margin:0;padding:0}
+ .side-head h2{display:none}
+ #new-chat{position:fixed;z-index:30;right:22px;bottom:calc(var(--mobile-tabs) + 22px + env(safe-area-inset-bottom));width:62px;height:62px;border-radius:19px;background:#20c875;color:#062b20;font-size:30px;box-shadow:0 5px 18px #0007}
+ .sidebar>input{flex:none;width:100%;height:56px;margin:0;padding:0 22px;border:0;border-radius:30px;background:#222a2e;font-size:16px}
+ .chat-filters{flex:none;width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;gap:9px;padding:0 0 3px;margin:0;min-height:48px;align-items:center}
+ .chat-filters button{flex:0 0 auto;padding:9px 17px;font-size:14px;white-space:nowrap}
+ #show-archived{flex:none;margin:0;min-height:50px;padding:10px 16px}
+ .list{flex:1 1 auto;min-height:120px;overflow-y:auto;overflow-x:hidden;margin:0 -4px;padding:0 0 12px}
+ .chat-list-row,.chat-list-row .list-item{max-width:100%;min-width:0}
+ .chat-list-row .list-item{min-height:82px;padding:10px 6px;gap:14px}
+ .chat-list-row .list-item strong,.chat-list-row .list-item small{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .mobile-bottom-nav{position:fixed;z-index:25;left:0;right:0;bottom:0;width:100%;height:calc(var(--mobile-tabs) + env(safe-area-inset-bottom));padding:7px 10px max(7px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#0b1012;border-top:1px solid #1c2529;box-sizing:border-box}
+ .mobile-bottom-nav button{min-width:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;border-radius:28px;padding:4px;background:transparent;color:#e5edef}
+ .mobile-bottom-nav button span{font-size:25px;line-height:1}
+ .mobile-bottom-nav button small{font-size:12px;font-weight:650;white-space:nowrap}
+ .mobile-bottom-nav button.selected{background:#064b39;color:#e0fff1}
+ .content{position:fixed;z-index:15;top:var(--mobile-header);right:0;bottom:calc(var(--mobile-tabs) + env(safe-area-inset-bottom));left:0;width:100%;max-width:100%;overflow-x:hidden;overflow-y:auto;background:#0b1012}
+ .content:has(#welcome:not([hidden])){display:none}
+ .content>section,#page{width:100%;max-width:100%;min-width:0;overflow-x:hidden;overflow-y:auto}
+ .page-card{width:100%;max-width:100%;margin:0;padding:16px;overflow-wrap:anywhere}
+ .page-card form{width:100%;max-width:100%}
+ .page-card input,.page-card textarea,.page-card select,.page-card button{max-width:100%;min-width:0;box-sizing:border-box}
+ .status-upload{display:grid;grid-template-columns:minmax(0,1fr);width:100%;max-width:100%;min-width:0;gap:8px}
+ .status-upload input{width:100%;max-width:100%;min-width:0;font-size:14px}
+ #status-list,.feature-list{display:grid;width:100%;max-width:100%;grid-template-columns:minmax(0,1fr)}
+ .feature-card{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ .messages{height:calc(100% - 130px);min-width:0;overflow-x:hidden}
+ .bubble{max-width:88%;overflow-wrap:anywhere}
+ .bubble img,.bubble video{display:block;width:auto;max-width:100%;max-height:55vh;object-fit:contain}
+ #composer{width:100%;min-width:0}
+ #composer textarea{min-width:0}
+ .more-menu-panel{position:fixed;z-index:10020;top:calc(var(--mobile-header) + 8px);right:10px;width:min(300px,calc(100vw - 20px));max-height:calc(100dvh - var(--mobile-header) - 100px);overflow:auto}
+}
