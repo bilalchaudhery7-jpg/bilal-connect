@@ -297,3 +297,43 @@ img,video,iframe,canvas,svg{max-width:100%}
  .admin-stat strong{font-size:22px}
  .admin-head .primary{min-height:42px}
 }
+
+/* WhatsApp-like focused feature screens */
+.feature-page-head{display:flex;align-items:center;gap:14px;position:sticky;top:0;z-index:4;padding:8px 0 14px;margin:-2px 0 14px;background:#0b141a;border-bottom:1px solid #26343b}
+.feature-page-head button{width:42px;height:42px;flex:none;border-radius:50%;background:#202c33;font-size:23px;padding:0}
+.feature-page-head h2{margin:0!important;font-size:21px}
+#chat-search-tools[hidden],.chat-search-tools[hidden]{display:none!important}
+#chat-search-toggle{width:40px;height:40px;border-radius:50%;padding:0;font-size:23px;background:#30434a}
+#chat-view{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#chat-view .chat-head{flex:none}
+#chat-view .chat-search-tools{flex:none}
+#chat-view .messages{flex:1;min-height:0;height:auto;overflow-y:auto;overscroll-behavior:contain}
+#chat-view #chat-polls{flex:none;max-height:30vh;overflow:auto}
+#chat-view #composer{flex:none;padding-bottom:max(9px,env(safe-area-inset-bottom))}
+#page{height:100%;overflow-y:auto;overscroll-behavior:contain}
+#page .page-card{min-height:100%;padding-bottom:max(24px,env(safe-area-inset-bottom))}
+@media(max-width:700px){
+ #app.view-open .top{display:none!important}
+ #app.view-open .mobile-bottom-nav{display:none!important}
+ #app.view-open .sidebar{display:none!important}
+ #app.view-open .layout{height:100dvh}
+ #app.view-open .content{position:fixed;inset:0!important;left:0;right:0;bottom:0;width:100%;height:100dvh;z-index:30;display:block;padding:0;margin:0}
+ #app.view-open .content>section{height:100dvh;max-height:100dvh;overflow:hidden}
+ #app.view-open #page{height:100dvh;max-height:100dvh;overflow-y:auto;padding-top:env(safe-area-inset-top);box-sizing:border-box}
+ #app.view-open #chat-view{height:100dvh;max-height:100dvh;padding-top:env(safe-area-inset-top);box-sizing:border-box}
+ #chat-view .chat-head{height:62px;min-height:62px;padding:8px 12px;gap:9px}
+ #chat-view .chat-head #back{width:42px;height:42px;border-radius:50%;font-size:24px;padding:0;background:transparent}
+ #chat-view .chat-head #peer-name{font-size:16px}
+ #chat-view .chat-head #peer-status{font-size:11px}
+ #chat-view .messages{padding:14px 12px 10px;background-size:24px 24px}
+ #chat-view .bubble{max-width:86%;font-size:14px}
+ #chat-view #composer{min-height:64px;height:auto;gap:6px;padding:8px 10px max(8px,env(safe-area-inset-bottom))}
+ #chat-view #composer textarea{min-height:42px;max-height:100px;font-size:16px}
+ #chat-view #composer button{flex:none}
+ .chat-search-tools{grid-template-columns:minmax(0,1fr) auto;padding:8px 10px}
+ .feature-page-head{padding:8px 0 12px;margin-bottom:12px}
+ .page-card{padding:14px 16px max(22px,env(safe-area-inset-bottom))!important}
+}
+@media(min-width:701px){
+ #app.view-open .content{display:block}
+}
