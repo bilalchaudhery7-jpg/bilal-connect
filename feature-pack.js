@@ -246,6 +246,8 @@
     if (createError) throw createError;
     call = { id: session.id, peerId: peer.user_id, type };
     $('bc-call-panel')?.classList.remove('hidden');
+    $('bc-call-panel')?.classList.toggle('is-video',type==='video');
+    $('bc-call-panel')?.classList.toggle('is-audio',type!=='video');
     if ($('bc-call-state')) $('bc-call-state').textContent = type === 'video' ? 'Starting video call…' : 'Starting voice call…';
     try {
       await createPeer(peer.user_id);
@@ -892,6 +894,41 @@
       }
       if (!activeActions.querySelector('#bc-chat-menu-toggle')) {
         const more=document.createElement('button'); more.type='button'; more.id='bc-chat-menu-toggle'; more.className='bc-chat-more'; more.title='More options'; more.setAttribute('aria-label','More chat options'); more.textContent='⋮'; activeActions.appendChild(more);
+      }
+      let menu=activeActions.querySelector('#bc-chat-menu');
+      let more=activeActions.querySelector('#bc-chat-menu-toggle');
+      if(!more){more=document.createElement('button');more.type='button';more.id='bc-chat-menu-toggle';more.className='bc-chat-more';more.title='More options';more.setAttribute('aria-label','More chat options');more.textContent='⋮';activeActions.appendChild(more);}
+      if(!menu){
+        menu=document.createElement('div');menu.id='bc-chat-menu';menu.className='bc-chat-menu hidden';menu.setAttribute('role','menu');
+        for(const [key,label] of [['pin','📌 Pin chat'],['mute','🔕 Mute chat'],['archive','📥 Archive chat'],['lock','🔒 App Lock'],['favorite','☆ Favorite'],['clear','🧹 Clear chat']]){
+          const item=document.createElement('button');item.type='button';item.dataset.chatAction=key;item.setAttribute('role','menuitem');item.textContent=label;menu.appendChild(item);
+        }
+        activeActions.appendChild(menu);
+      }
+      if(!more.dataset.bound){
+        more.dataset.bound='1';
+        more.addEventListener('click',event=>{event.stopPropagation();const opening=menu.classList.contains('hidden');menu.classList.toggle('hidden');more.setAttribute('aria-expanded',String(opening));});
+        document.addEventListener('click',event=>{if(!activeActions.contains(event.target)){menu.classList.add('hidden');more.setAttribute('aria-expanded','false');}});
+        menu.addEventListener('click',async event=>{
+          const item=event.target.closest('[data-chat-action]');if(!item)return;
+          const action=item.dataset.chatAction,id=currentConversation();menu.classList.add('hidden');more.setAttribute('aria-expanded','false');
+          try{
+            if(action==='favorite'){$('favorite-current-chat')?.click();return;}
+            if(action==='clear'){$('clear-current-chat')?.click();return;}
+            if(action==='lock'){
+              const selected=isChatInAppLock(id);let pinHash=localStorage.getItem(appLockPinKey);
+              if(!pinHash){const pin=prompt('Create your personal 4–8 digit App Lock PIN:');if(!pin)return;if(!/^\\d{4,8}$/.test(pin))throw new Error('PIN must contain 4 to 8 digits.');if(pin!==prompt('Confirm your App Lock PIN:'))throw new Error('PINs do not match.');pinHash=await hashPin(pin);localStorage.setItem(appLockPinKey,pinHash);}
+              else{const pin=prompt('Enter your personal App Lock PIN to '+(selected?'remove':'add')+' this chat:');if(pin===null)return;if(await hashPin(pin)!==pinHash)throw new Error('Incorrect App Lock PIN.');}
+              if(selected){localStorage.removeItem(appLockChatKey(id));localStorage.removeItem(chatLockKey(id));toast('Chat removed from your App Lock.');}
+              else{localStorage.setItem(appLockChatKey(id),'1');localStorage.removeItem(chatLockKey(id));toast('Chat added to your App Lock.');}
+              await refreshAppLockCount();if(window.BC_REFRESH_SIDEBAR)await window.BC_REFRESH_SIDEBAR();return;
+            }
+            if(action==='pin'){const {data:m,error}=await db().from('bc_conversation_members').select('pinned_at').eq('conversation_id',id).eq('user_id',me.id).single();if(error)throw error;await updateMembership({pinned_at:m.pinned_at?null:new Date().toISOString()});toast(m.pinned_at?'Chat unpinned.':'Chat pinned.');}
+            if(action==='mute'){const {data:m,error}=await db().from('bc_conversation_members').select('muted_until').eq('conversation_id',id).eq('user_id',me.id).single();if(error)throw error;const muted=!!m.muted_until&&new Date(m.muted_until)>new Date();await updateMembership({muted_until:muted?null:new Date(Date.now()+7*86400000).toISOString()});toast(muted?'Chat notifications unmuted.':'Chat muted for 7 days.');}
+            if(action==='archive'){const {data:m,error}=await db().from('bc_conversation_members').select('archived_at').eq('conversation_id',id).eq('user_id',me.id).single();if(error)throw error;const archived=!!m.archived_at;await updateMembership({archived_at:archived?null:new Date().toISOString()});toast(archived?'Chat unarchived.':'Chat archived.');if(!archived){window.BC_SHOW_ARCHIVED=false;$('chat')?.classList.add('hidden');$('welcome')?.classList.remove('hidden');document.querySelector('.workspace')?.classList.remove('chat-open');}}
+            await syncChatActionButtons();if(window.BC_REFRESH_SIDEBAR)await window.BC_REFRESH_SIDEBAR();
+          }catch(error){toast(error.message||'Chat action failed.');}
+        });
       }
     }
     // Mount each composer control separately so one missing button cannot suppress the others.
