@@ -913,6 +913,7 @@
   };
   // Expose a guarded, repeatable initializer so the main app can recover controls
   // after cached-script restores, authentication, or a conversation DOM update.
+  window.BC_START_CALL = type => startCall(type === 'video' ? 'video' : 'audio');
   window.BC_ENSURE_CHAT_CONTROLS = () => {
     try { addControls(); return true; }
     catch (error) { console.error('[BC chat controls mount]', error); return false; }

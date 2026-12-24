@@ -468,7 +468,7 @@ async function openProfile(profileId=user.id){
   avatarUrl=signed.data?.signedUrl||'';
  }
  const avatarMarkup=avatarUrl?'<img src="'+escapeHTML(avatarUrl)+'" alt="Profile photo">':escapeHTML((p.display_name||p.username||'U')[0].toUpperCase());
- root.innerHTML='<div class="bc-profile-page"><button type="button" class="ghost" id="profile-back">← Back</button><div class="bc-profile-hero"><div class="bc-profile-avatar">'+avatarMarkup+'</div><div><h2>'+escapeHTML(p.display_name||'User')+'</h2><p>@'+escapeHTML(p.username||'member')+'</p></div></div><section class="bc-profile-section"><h3>About</h3><p>'+(p.about_visible&&p.about?escapeHTML(p.about):'<span class="muted">About is hidden by privacy settings.</span>')+'</p></section><section class="bc-profile-section"><h3>Account</h3>'+'<p>'+escapeHTML(visibleEmail|| (own?user.email:'Email unavailable'))+'</p>'+'</section>'+(p.admin_view?'<p class="bc-admin-view-note">Administrator view: full profile visibility.</p>':'')+(own?'<div class="bc-profile-photo-actions"><input id="profile-photo-file" type="file" accept="image/jpeg,image/png,image/webp" hidden><button type="button" class="ghost" id="profile-photo-upload">Change profile photo</button></div><button type="button" class="primary" id="profile-edit">Edit profile & privacy</button>':'<div class="bc-profile-actions"><button type="button" class="primary" id="profile-message">Message</button><button type="button" class="danger" id="profile-report">Report profile</button></div>')+'</div>';
+ root.innerHTML='<div class="bc-profile-page"><button type="button" class="ghost" id="profile-back">← Back</button><div class="bc-profile-hero"><div class="bc-profile-avatar">'+avatarMarkup+'</div><div><h2>'+escapeHTML(p.display_name||'User')+'</h2><p>@'+escapeHTML(p.username||'member')+'</p></div></div><section class="bc-profile-section"><h3>About</h3><p>'+(p.about_visible&&p.about?escapeHTML(p.about):'<span class="muted">About is hidden by privacy settings.</span>')+'</p></section><section class="bc-profile-section"><h3>Account</h3>'+'<p>'+escapeHTML(visibleEmail|| (own?user.email:'Email unavailable'))+'</p>'+'</section>'+(p.admin_view?'<p class="bc-admin-view-note">Administrator view: full profile visibility.</p>':'')+(own?'<div class="bc-profile-photo-actions"><input id="profile-photo-file" type="file" accept="image/jpeg,image/png,image/webp" hidden><button type="button" class="ghost" id="profile-photo-upload">Change profile photo</button></div><button type="button" class="primary" id="profile-edit">Edit profile & privacy</button>':'<div class="bc-profile-actions"><button type="button" class="primary" id="profile-message">Message</button><div class="bc-profile-call-actions"><button type="button" class="bc-profile-call-button" id="profile-voice-call" aria-label="Start voice call">☎ <span>Voice call</span></button><button type="button" class="bc-profile-call-button" id="profile-video-call" aria-label="Start video call">▣ <span>Video call</span></button></div><button type="button" class="danger" id="profile-report">Report profile</button></div>')+'</div>';
  $('profile-back').onclick=()=>showPeople();
  $('profile-edit')?.addEventListener('click',()=>document.querySelector('[data-view="settings"]').click());
  $('profile-photo-upload')?.addEventListener('click',()=>$('profile-photo-file').click());
@@ -484,6 +484,19 @@ async function openProfile(profileId=user.id){
   profile={...(profile||{}),avatar_path:path};toast('Profile photo updated.');await openProfile(user.id);
  });
  $('profile-message')?.addEventListener('click',()=>startChat(profileId));
+ const startProfileCall=async type=>{
+  const buttons=[$('profile-voice-call'),$('profile-video-call')].filter(Boolean);
+  buttons.forEach(button=>button.disabled=true);
+  try{
+   const conversationId=await startChat(profileId);
+   if(!conversationId)throw new Error('Could not open this contact chat. Save the contact first.');
+   if(typeof window.BC_START_CALL!=='function')throw new Error('Calling is still loading. Please try again.');
+   await window.BC_START_CALL(type);
+  }catch(error){toast(error.message||'Could not start call.');}
+  finally{buttons.forEach(button=>button.disabled=false);}
+ };
+ $('profile-voice-call')?.addEventListener('click',()=>void startProfileCall('audio'));
+ $('profile-video-call')?.addEventListener('click',()=>void startProfileCall('video'));
  $('profile-report')?.addEventListener('click',async()=>{
   const reason=prompt('Why are you reporting this profile? (Spam, fake account, harassment, abuse, other)');
   if(reason===null)return;
@@ -495,7 +508,7 @@ async function openProfile(profileId=user.id){
   toast('Report sent to the admin team.');if(button)button.textContent='Reported';
  });
 }
-async function startChat(peerId,saveBeforeChat=false){try{const {data:contact,error:contactError}=await db.from('bc_contacts').select('contact_id').eq('user_id',user.id).eq('contact_id',peerId).maybeSingle();if(contactError)throw contactError;if(!contact&&saveBeforeChat){const {error}=await db.from('bc_contacts').insert({user_id:user.id,contact_id:peerId});if(error&&error.code!=='23505')throw error;}else if(!contact)throw new Error('Save this person to your contacts before starting a chat.');const id=await db.rpc('bc_create_conversation',{p_kind:'direct',p_title:null,p_member_ids:[peerId]});if(id.error)throw id.error;await loadSidebar();await openConversation(id.data)}catch(e){toast(e.message||'Could not start chat')}}
+async function startChat(peerId,saveBeforeChat=false){try{const {data:contact,error:contactError}=await db.from('bc_contacts').select('contact_id').eq('user_id',user.id).eq('contact_id',peerId).maybeSingle();if(contactError)throw contactError;if(!contact&&saveBeforeChat){const {error}=await db.from('bc_contacts').insert({user_id:user.id,contact_id:peerId});if(error&&error.code!=='23505')throw error;}else if(!contact)throw new Error('Save this person to your contacts before starting a chat.');const id=await db.rpc('bc_create_conversation',{p_kind:'direct',p_title:null,p_member_ids:[peerId]});if(id.error)throw id.error;await loadSidebar();await openConversation(id.data);return id.data}catch(e){toast(e.message||'Could not start chat');return null}}
 $('new-chat').onclick=showPeople;
 
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
