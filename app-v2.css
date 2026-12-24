@@ -337,3 +337,32 @@ img,video,iframe,canvas,svg{max-width:100%}
 @media(min-width:701px){
  #app.view-open .content{display:block}
 }
+
+/* WhatsApp-like conversation polish: clean bubbles and expandable actions */
+.bubble{position:relative;padding:11px 14px 10px;border-radius:12px 12px 12px 4px;max-width:min(82%,560px)}
+.bubble.mine{border-radius:12px 12px 4px 12px}
+.message-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;padding:7px;background:#26343b;border-radius:12px;box-shadow:0 5px 18px #0004}
+.message-actions[hidden]{display:none!important}
+.message-more{position:absolute;top:5px;right:5px;width:28px;height:30px;padding:0;border:0;border-radius:50%;background:#ffffff18;color:#e9edef;opacity:.72;font-size:18px;line-height:1}
+#composer{position:relative;flex-wrap:wrap;height:auto;min-height:64px;box-sizing:border-box;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+#composer #attach{flex:none;width:38px;height:42px;padding:0;border-radius:50%;background:transparent;color:#dbe5e8;font-size:26px}
+#composer #message{min-width:0;min-height:42px;box-sizing:border-box;font-size:16px}
+#composer #create-poll,#composer #sticker-picker,#composer #voice-note,#composer #view-once-label,#composer .view-once-toggle{display:none!important}
+#composer.tools-open #create-poll,#composer.tools-open #sticker-picker,#composer.tools-open #voice-note,#composer.tools-open #view-once-label,#composer.tools-open .view-once-toggle{display:inline-flex!important}
+#composer.tools-open{padding-top:12px}
+#composer.tools-open #create-poll,#composer.tools-open #sticker-picker{align-items:center;justify-content:center;min-height:38px;padding:7px 11px;border-radius:18px;background:#30434a}
+#composer.tools-open #voice-note{display:inline-flex!important;align-items:center;justify-content:center}
+#composer.tools-open .view-once-toggle{align-items:center;gap:6px;font-size:12px;padding:6px 10px}
+#chat-view .chat-head #expiry-settings,#chat-view .chat-head #export-chat{display:none}
+@media(max-width:700px){
+ #chat-view .messages{padding:12px 10px 14px;gap:8px;background-color:#0b141a;background-image:radial-gradient(#1b292e .8px,transparent .8px);background-size:22px 22px}
+ #chat-view .bubble{max-width:86%;padding:10px 12px;font-size:15px;line-height:1.35}
+ #chat-view .bubble small{font-size:11px}
+ #chat-view .message-actions{max-width:calc(100vw - 56px);padding:6px}
+ #chat-view .message-actions button{font-size:12px;padding:6px 8px}
+ #chat-view .message-more{top:4px;right:4px}
+ #composer{gap:5px;padding:7px 9px max(8px,env(safe-area-inset-bottom));background:#202c33}
+ #composer #message{border-radius:24px;padding:10px 14px;min-height:44px}
+ #composer .send{width:46px;height:46px;flex:none}
+ #composer.tools-open #create-poll,#composer.tools-open #sticker-picker,#composer.tools-open #voice-note,#composer.tools-open .view-once-toggle{order:5}
+}
