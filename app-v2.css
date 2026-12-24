@@ -44,3 +44,59 @@
 .group-admin-only-toggle{display:flex;align-items:center;gap:10px;padding:10px 0;font-size:14px}.group-admin-only-toggle input{width:18px;height:18px;accent-color:currentColor}
 
 .view-once-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;padding:4px 8px;border:1px solid var(--border,#888);border-radius:16px}.view-once-toggle input{accent-color:var(--accent,#25a56a)}[data-view-once]{border:1px solid var(--border,#888);border-radius:10px;padding:10px;background:transparent;color:inherit;cursor:pointer}
+
+
+/* WhatsApp-inspired mobile chat home */
+:root{--wa-bg:#0b1012;--wa-panel:#11191d;--wa-surface:#202a30;--wa-muted:#86939a;--wa-green:#075e4b;--wa-bright:#20c875}
+body{background:var(--wa-bg);color:#f2f5f6}
+.top{height:66px;background:var(--wa-bg);padding:0 22px;border-bottom:0}
+.top-brand{font-size:25px;letter-spacing:-.6px}
+.top>div{align-items:center}.top>div button{background:transparent;font-size:20px;padding:8px;color:#e8eff1}
+.layout{height:calc(100dvh - 66px);grid-template-columns: minmax(340px,440px) 1fr;background:var(--wa-bg)}
+.sidebar{background:var(--wa-bg);padding:14px 18px 18px;gap:15px;border:0}
+.side-head{min-height:48px}.side-head h2{font-size:25px;font-weight:650;letter-spacing:-.4px}
+#new-chat{width:48px;height:48px;border-radius:15px;background:#202a30;font-size:26px}
+.sidebar>input{height:54px;border:0;border-radius:28px;background:#202a30;padding:0 20px;font-size:16px}
+.chat-filters{display:flex;gap:9px;overflow-x:auto;padding:2px 0 5px;scrollbar-width:none}
+.chat-filters::-webkit-scrollbar{display:none}
+.chat-filters button{flex:none;border:1px solid #283238;border-radius:28px;background:transparent;color:#aeb8bd;padding:9px 17px;font-size:14px;font-weight:600}
+.chat-filters button.active{background:#064e3b;border-color:#064e3b;color:#d8fff0}
+#navigation{display:none}
+#show-archived{display:flex;align-items:center;gap:15px;width:100%;background:transparent;border-radius:0;padding:12px 16px;text-align:left;font-weight:650;font-size:16px}
+#show-archived>span{font-size:22px;color:#a9b6bb}
+#show-archived small{margin-left:auto;color:#a9b6bb}
+.list{flex:1;overflow:auto;margin:0 -6px;padding-bottom:10px}
+.chat-list-row{border:0;border-radius:12px}
+.chat-list-row:hover{background:#151e22}
+.chat-list-row .list-item{padding:12px 8px;min-height:78px;gap:14px}
+.avatar{width:54px;height:54px;border-radius:50%;font-size:19px;background:#164b45;color:#e1fff4}
+.chat-list-row .list-item>span:nth-child(2){min-width:0;flex:1}
+.chat-list-row .list-item strong{display:block;font-size:16px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-list-row .list-item small{font-size:14px;color:#9ba8ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-list-actions{padding:0 0 8px 76px}
+.chat-list-actions button{border-radius:18px;background:#202a30}
+.content{background:var(--wa-bg)}
+.mobile-bottom-nav{display:none}
+#search:focus{outline:1px solid #45625d}
+@media(max-width:700px){
+ .top{height:64px;padding:0 22px}
+ .top-brand{font-size:24px}
+ .layout{height:calc(100dvh - 64px);display:block}
+ .sidebar{height:100%;padding:12px 18px 94px;gap:14px}
+ .side-head h2{font-size:24px}
+ .sidebar>input{height:56px;font-size:16px}
+ .chat-filters{margin:0 -2px}
+ .chat-filters button{font-size:14px;padding:9px 16px}
+ #show-archived{padding:12px 16px}
+ .list{padding-bottom:20px}
+ .mobile-bottom-nav{position:fixed;display:grid;grid-template-columns:repeat(4,1fr);left:0;right:0;bottom:0;z-index:5;height:84px;padding:8px 10px max(8px,env(safe-area-inset-bottom));background:#0b1012;border-top:1px solid #172126}
+ .mobile-bottom-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;background:transparent;border-radius:28px;color:#dce4e7;padding:4px}
+ .mobile-bottom-nav button span{font-size:25px;line-height:1}
+ .mobile-bottom-nav button small{font-size:12px;font-weight:600}
+ .mobile-bottom-nav button.selected{background:#073f32;color:#d9fff0}
+ .content{position:fixed;inset:64px 0 84px;z-index:4}
+ .content:has(#welcome:not([hidden])){display:none}
+ .content>section{height:100%;overflow:auto}
+ .messages{height:calc(100% - 130px)}
+}
+@media(min-width:701px){.mobile-bottom-nav{display:none}}
