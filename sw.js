@@ -3,7 +3,7 @@
  * authenticated user's JWT subject so one account never reads another
  * account's cached private responses.
  */
-const SHELL_CACHE = "bilal-connect-shell-v43";
+const SHELL_CACHE = "bilal-connect-shell-v44";
 const DATA_CACHE_PREFIX = "bilal-connect-data-v1-";
 const APP_SHELL = ["./", "./index.html", "./app.css?v=whatsapp-chat-composer-callmenu-20261224f", "./app.js?v=sender-profile-avatar-20261224", "./header-menu.js?v=bilal-connect-whatsapp-menu-20261223", "./feature-pack.js?v=call-init-recovery-20261224h", "./groups-communities.js?v=verified-gmail-community-groups-20261224", "./admin.js?v=bulk-call-select-20261224", "./manifest.webmanifest"];
 const SUPABASE_HOST = "prsephsbnjfyruyotvxx.supabase.co";
@@ -29,8 +29,10 @@ function cachePartition(request, url) {
 
 function isSupabaseDataRequest(url) {
   if (url.hostname !== SUPABASE_HOST) return false;
-  return url.pathname.startsWith("/rest/v1/") ||
-         url.pathname.startsWith("/storage/v1/object/") ||
+  // Never intercept PostgREST/API requests. Let Supabase fetch them directly so
+  // authentication, RLS errors, CORS and network failures remain observable.
+  // Only cache Storage media GETs for offline playback.
+  return url.pathname.startsWith("/storage/v1/object/") ||
          url.pathname.startsWith("/storage/v1/render/");
 }
 
