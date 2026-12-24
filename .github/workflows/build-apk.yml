@@ -85,7 +85,7 @@ jobs:
           gradle = Path('android/app/build.gradle')
           if not gradle.exists(): raise SystemExit('Android app build.gradle missing')
           source = gradle.read_text()
-          updated, count = re.subn(r'(?m)(versionCode\\s+)\\d+', lambda m:m.group(1)+os.environ['BUILD_NUMBER'], source, count=1)
+          updated, count = re.subn(r'(?m)(versionCode\s+)\d+', lambda m:m.group(1)+os.environ['BUILD_NUMBER'], source, count=1)
           if count != 1: raise SystemExit('Could not set Android versionCode')
           gradle.write_text(updated)
           print('Permissions and versionCode configured')
