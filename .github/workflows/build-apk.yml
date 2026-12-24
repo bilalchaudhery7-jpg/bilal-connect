@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - "main"
       - "fix/latest-v2-apk"
+  pull_request:
+    branches:
+      - "main"
 
 permissions:
   contents: write
@@ -116,6 +120,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish public APK download release
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
