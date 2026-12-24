@@ -269,6 +269,15 @@
       throw error;
     }
   };
+  // Publish the call entry point immediately after its implementation is defined.
+  // The previous export sat at the very end of this large file, so an unrelated
+  // feature initialization error could leave every call button reporting "not initialized".
+  window.BC_START_CALL = async type => {
+    if (!me) await getUser();
+    if (!me) throw new Error('Please sign in again before starting a call.');
+    if (!currentConversation()) throw new Error('Open a one-to-one chat before calling.');
+    return startCall(type === 'video' ? 'video' : 'audio');
+  };
   const ensureCallSubscription = async () => {
     if (!me) return;
     startCallRecovery();
@@ -990,7 +999,7 @@
   };
   // Expose a guarded, repeatable initializer so the main app can recover controls
   // after cached-script restores, authentication, or a conversation DOM update.
-  window.BC_START_CALL = type => startCall(type === 'video' ? 'video' : 'audio');
+  // BC_START_CALL is exported immediately after startCall is defined above.
   window.BC_UPLOAD_ENCRYPTED_FILE = file => uploadEncryptedFile(file);
   window.BC_TOGGLE_VOICE_RECORDING = button => toggleVoiceRecording(button);
   window.BC_ENSURE_CHAT_CONTROLS = () => {
